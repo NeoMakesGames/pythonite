@@ -60,21 +60,31 @@ public final class EasyClient {
     // ---- drawing ------------------------------------------------------
     /** Colours without transparency (0xRRGGBB) are drawn solid. */
     private static int col(int c) { return (c & 0xFF000000) == 0 ? c | 0xFF000000 : c; }
+    /** Width of the screen, in GUI pixels. */
     public static int get_width(GuiGraphicsExtractor g) { return g.guiWidth(); }
+    /** Height of the screen, in GUI pixels. */
     public static int get_height(GuiGraphicsExtractor g) { return g.guiHeight(); }
+    /** Draws text. */
     public static void text(GuiGraphicsExtractor g, Component text, int x, int y, @Opt("0xFFFFFF") int color, @Opt("true") boolean shadow) { g.text(Minecraft.getInstance().font, text, x, y, col(color), shadow); }
+    /** Draws text centred on x. */
     public static void centered(GuiGraphicsExtractor g, Component text, int x, int y, @Opt("0xFFFFFF") int color) { g.centeredText(Minecraft.getInstance().font, text, x, y, col(color)); }
+    /** How wide a text will be. */
     public static int text_width(GuiGraphicsExtractor g, String text) { return Minecraft.getInstance().font.width(text); }
+    /** Draws a filled rectangle. */
     public static void rect(GuiGraphicsExtractor g, int x, int y, int width, int height, int color) { g.fill(x, y, x + width, y + height, col(color)); }
+    /** Draws a picture: gui.image(mod.id("textures/gui/logo.png"), 5, 5, 16, 16). */
     public static void image(GuiGraphicsExtractor g, Identifier texture, int x, int y, int width, int height) { g.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0f, 0f, width, height, width, height); }
+    /** Draws a bar that is filled by amount, from 0 to 1. */
     public static void bar(GuiGraphicsExtractor g, int x, int y, int width, int height, double amount, int color) {
         g.fill(x - 1, y - 1, x + width + 1, y + height + 1, 0xFF000000);
         g.fill(x, y, x + (int) Math.round(width * Math.max(0, Math.min(1, amount))), y + height, col(color));
     }
     // ---- screens ------------------------------------------------------
+    /** Adds a button that calls a function. */
     public static Button button(Screen s, Component text, int x, int y, int width, int height, Fn.A0 on_click) {
         var b = Button.builder(text, x0 -> on_click.call()).bounds(x, y, width, height).build(); Screens.getWidgets(s).add(b); return b;
     }
+    /** Adds a box to type in. Its text is box.value. */
     public static EditBox text_box(Screen s, int x, int y, int width, int height, @Opt("\"\"") String text) {
         var e = new EditBox(Minecraft.getInstance().font, x, y, width, height, Component.empty()); e.setMaxLength(1024); e.setValue(text); Screens.getWidgets(s).add(e); return e;
     }

@@ -13,7 +13,7 @@ TYPES = {
     "Text": MC + "network/chat/Component", "Identifier": MC + "resources/Identifier",
     "Server": MC + "server/MinecraftServer", "Screen": MC + "client/gui/screens/Screen", "Gui": MC + "client/gui/GuiGraphicsExtractor",
     "Test": MC + "gametest/framework/GameTestHelper", "CommandSource": MC + "commands/CommandSourceStack",
-    "DamageSource": MC + "world/damagesource/DamageSource", "Task": RT + "Task", "Sound": MC + "sounds/SoundEvent",
+    "DamageSource": MC + "world/damagesource/DamageSource", "Task": RT + "Task", "Storage": RT + "Storage", "Sound": MC + "sounds/SoundEvent",
     "Items": MC + "world/item/Items", "Blocks": MC + "world/level/block/Blocks",
 }
 FUNCTIONS = {

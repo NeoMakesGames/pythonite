@@ -1142,7 +1142,7 @@ class Decls:
         code = f"\x03{m.name}:{f.jname}\x04({'t_' if s.args.args else ''})"
         own = any(isinstance(x, ast.Attribute) and x.attr.startswith("succeed") for x in ast.walk(s))
         body = f"return {code};" if r.name == TASK else f"{code}; return null;"
-        self.tests.append((s.name, max(2, round(secs * 20)), f"pythonite.rt.EasyTest.run(t_, {str(not own).lower()}, () -> {{ {body} }});", s.lineno, m))
+        self.tests.append((s.name, max(2, round(secs * 20)), f"pythonite.rt.EasyTest.run_test(t_, {str(not own).lower()}, () -> {{ {body} }});", s.lineno, m))
 
     # ================================================================== classes
 
@@ -1319,10 +1319,15 @@ class Decls:
             raise CompileError("saved[...] fields only work in entities and block entities", s, "for other things use mod.data(...)")
         if save in c.info.methods or load in c.info.methods:
             raise CompileError(f"use either saved[...] fields or your own {save}, not both", s)
-        w, r = [], []
+        w, r, stores = [], [], []
         for n, (ft, _, static, saved) in c.fields.items():
             if saved and not static:
                 j = ident(n)
+                if ft.name == RT + "Storage" and save == "saveAdditional":
+                    stores.append(j)
+                    w.append(f"out.store({q(n)}, pythonite.rt.Storage.CODEC, this.{j});")
+                    r.append(f"in.read({q(n)}, pythonite.rt.Storage.CODEC).ifPresent(this.{j}::load);")
+                    continue
                 k = {"int": "Int", "long": "Long", "double": "Double", "boolean": "Boolean"}.get(ft.name) if ft.kind == "prim" else "String" if ft == STRING else None
                 if ft == STRING:
                     w.append(f"if (this.{j} != null) out.putString({q(n)}, this.{j});")
@@ -1337,6 +1342,10 @@ class Decls:
         V = "net.minecraft.world.level.storage."
         c.extra.append(f"@Override public void {save}({V}ValueOutput out) {{ super.{save}(out); {' '.join(w)} }}")
         c.extra.append(f"@Override public void {load}({V}ValueInput in) {{ super.{load}(in); {' '.join(r)} }}")
+        if stores and "setLevel" not in c.info.methods:
+            c.extra.append(f"@Override public void setLevel(net.minecraft.world.level.Level level) {{ super.setLevel(level); {' '.join(f'this.{j}.own(this);' for j in stores)} }}")
+        if stores and "preRemoveSideEffects" not in c.info.methods:
+            c.extra.append(f"@Override public void preRemoveSideEffects(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {{ super.preRemoveSideEffects(pos, state); {' '.join(f'this.{j}.spill(level, pos);' for j in stores)} }}")
 
     # ================================================================== mixins
 

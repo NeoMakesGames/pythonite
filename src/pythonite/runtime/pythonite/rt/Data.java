@@ -9,9 +9,11 @@ import net.minecraft.network.codec.ByteBufCodecs;
 /** mod.data(...): a value stored on players, entities, worlds, chunks or block entities. */
 @SuppressWarnings("unchecked")
 public final class Data<T> {
-    private final AttachmentType<T> type; private final Supplier<T> def;
+    private final AttachmentType<T> type; private final Supplier<T> def; private final boolean mutable;
     public Data(String name, Supplier<T> def, Codec<T> codec, boolean saved, boolean synced, boolean keep) {
         this.def = def;
+        Object d = def.get();
+        mutable = d instanceof Collection || d instanceof Map || d instanceof net.minecraft.world.Container;
         type = AttachmentRegistry.create(Mods.id(name), b -> {
             b.initializer(def);
             if (saved) b.persistent(codec);
@@ -20,7 +22,7 @@ public final class Data<T> {
         });
     }
     /** Lists and dicts are created on first use, so changing them in place works. */
-    public T get(Object target) { var t = target(target); return def.get() instanceof Collection || def.get() instanceof Map ? t.getAttachedOrCreate(type) : t.getAttachedOrGet(type, def); }
+    public T get(Object target) { var t = target(target); return mutable ? t.getAttachedOrCreate(type) : t.getAttachedOrGet(type, def); }
     public void set(Object target, T v) { target(target).setAttached(type, v); }
     public void reset(Object target) { target(target).removeAttached(type); }
     private static AttachmentTarget target(Object o) {

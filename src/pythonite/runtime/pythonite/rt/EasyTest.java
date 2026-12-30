@@ -15,17 +15,18 @@ public final class EasyTest {
         p.snapTo(c.x(), c.y(), c.z());
         return p;
     }
+    /** The world the test runs in. */
     public static ServerLevel get_world(GameTestHelper t) { return t.getLevel(); }
     /** Turns a position inside the test area into a world position. */
     public static BlockPos at(GameTestHelper t, int x, int y, int z) { return t.absolutePos(new BlockPos(x, y, z)); }
     /** Right-clicks with an item, the way a player would. */
-    public static void use_item(GameTestHelper t, ServerPlayer p, net.minecraft.world.level.ItemLike item) {
+    public static void use_item(GameTestHelper t, ServerPlayer player, net.minecraft.world.level.ItemLike item) {
         var s = new net.minecraft.world.item.ItemStack(item);
-        p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, s);
-        p.gameMode.useItem(p, t.getLevel(), s, net.minecraft.world.InteractionHand.MAIN_HAND);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, s);
+        player.gameMode.useItem(player, t.getLevel(), s, net.minecraft.world.InteractionHand.MAIN_HAND);
     }
     /** Runs one @mod.test: a failed assert or any error fails the test with its message. */
-    public static void run(GameTestHelper t, boolean finish, Fn.F0<Task<?>> body) {
+    public static void run_test(GameTestHelper t, boolean finish, Fn.F0<Task<?>> body) {
         Task<?> task;
         try { task = body.call(); }
         catch (net.minecraft.gametest.framework.GameTestException e) { throw e; }

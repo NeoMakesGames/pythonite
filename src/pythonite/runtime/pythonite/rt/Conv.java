@@ -17,7 +17,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Conversions the compiler inserts: "text" to a Component, "minecraft:stone" to a Block, (x, y, z) to a position... */
 public final class Conv {
-    public static Component text(String s) { return s == null ? null : Component.literal(s.replace('&', '\u00a7').replace("\u00a7\u00a7", "&")); }
+    public static Component text(String s) { return s == null ? null : Component.literal(s.replaceAll("(?<!&)&([0-9a-fk-orA-FK-OR])", "\u00a7$1").replaceAll("&&([0-9a-fk-orA-FK-OR])", "&$1")); }
     public static Identifier id(String s) { return Identifier.parse(s); }
 
     static <T> T find(Registry<T> r, String id, String what) {

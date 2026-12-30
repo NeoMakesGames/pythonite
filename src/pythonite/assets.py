@@ -37,7 +37,15 @@ def shades(color: int):
     return {"#": mix(0, .6), "+": mix(0, 0), "o": mix(255, .55), "-": mix(0, .28), "=": (110, 78, 42, 255), ".": (0, 0, 0, 0)}
 
 
+HUES = {"ruby": 0xE0243C, "blood": 0xA01020, "fire": 0xF07018, "lava": 0xF06010, "flame": 0xF07018, "gold": 0xF5C83A, "sun": 0xFFD040, "emerald": 0x20C060, "poison": 0x70B030,
+        "sapphire": 0x2850E0, "water": 0x3070E0, "ice": 0x90D0F8, "frost": 0x90D0F8, "amethyst": 0x9A5CD0, "magic": 0x9040E0, "void": 0x301050, "shadow": 0x302840, "steel": 0x9AA4AE,
+        "silver": 0xC8D0D8, "copper": 0xD87850, "bronze": 0xB87838, "tin": 0xB8C4C8, "topaz": 0xF0A028, "pink": 0xF080B0, "red": 0xD83030, "green": 0x40B040, "blue": 0x3060D8, "slime": 0x70C050}
+
+
 def color_for(name: str) -> int:
+    for word in name.split("_"):
+        if word in HUES:
+            return HUES[word]
     r, g, b = colorsys.hls_to_rgb((zlib.crc32(name.encode()) % 360) / 360, .52, .68)
     return round(r * 255) << 16 | round(g * 255) << 8 | round(b * 255)
 

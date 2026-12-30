@@ -160,8 +160,9 @@ def returns_value(fn) -> bool:
 
 
 def sig(m: Method, skip=0) -> str:
-    n = m.name if m.name != "<init>" else simple(m.owner)
-    names = m.names or [f"arg{i}" for i in range(len(m.params))]
+    from .helpers import snake
+    n = snake(m.name) if m.name != "<init>" else simple(m.owner)
+    names = [snake(x) for x in m.names] or [f"arg{i}" for i in range(len(m.params))]
     ps = [f"{a}: {show(p)}" + (" (optional)" if m.defaults and i < len(m.defaults) and m.defaults[i] is not None else "")
           for i, (a, p) in enumerate(zip(names, m.params))][skip:]
     r = m.ret

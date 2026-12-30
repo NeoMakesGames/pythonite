@@ -83,7 +83,10 @@ class Ctx:
 
     def touch(self, cname: str, node):
         """Remembers that client-only code is used here."""
-        if cname.startswith(N.CLIENT):
+        if cname == RT + "EasyClient":
+            x = n.func if isinstance(n := node, ast.Call) else n
+            self.uses.append((("client", f"{getattr(x, 'attr', getattr(x, 'id', 'this'))}, which only exists in the player's own game"), node))
+        elif cname.startswith(N.CLIENT):
             self.uses.append((("client", cname), node))
 
     def lookup(self, name) -> Var | None:

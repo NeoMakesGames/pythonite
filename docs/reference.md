@@ -299,7 +299,7 @@ Pythonite adds these to Minecraft's classes. The ones without `()` are values yo
 | `nearby(radius: float, type: a class) -> list[T]` | Every other entity of one type within a distance: player.nearby(10, Zombie). |
 | `looking_at(distance: float = 5.0) -> BlockPos` | The block an entity looks at, or None. |
 | `looking_at_entity(distance: float = 5.0) -> Entity` | The entity an entity looks at, or None. Blocks in between hide it. |
-| `distance(other: Entity) -> float` | How far away another position is. |
+| `distance(other: Entity) -> float` | How far away something else is. |
 
 ### World
 
@@ -341,7 +341,7 @@ Pythonite adds these to Minecraft's classes. The ones without `()` are values yo
 | `up(n: int = 1) -> BlockPos` | The position n blocks above. |
 | `down(n: int = 1) -> BlockPos` | The position n blocks below. |
 | `center -> Vec3` | The middle of the block. |
-| `distance(other: Vec3) -> float` | How far away another position is. |
+| `distance(other: Vec3) -> float` | How far away something else is. |
 | `box_to(corner: BlockPos) -> list[BlockPos]` | All blocks between two corners, corners included. |
 | `sphere(radius: float) -> list[BlockPos]` | All blocks within a radius. |
 
@@ -349,7 +349,7 @@ Pythonite adds these to Minecraft's classes. The ones without `()` are values yo
 
 | | |
 |---|---|
-| `distance(other: Vec3) -> float` | How far away another position is. |
+| `distance(other: Vec3) -> float` | How far away something else is. |
 
 ### ItemStack
 

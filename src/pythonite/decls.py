@@ -332,13 +332,19 @@ class Decls:
     def call(self, ctx, name, node, kw) -> E:
         k = getattr(node, "origin", id(node))
         if k in self.done:
+            if isinstance(self.done[k], CompileError):
+                raise self.done[k]
             return self.done[k]
         c = ctx
         while c.parent:
             c = c.parent
         if name != "id" and c.func is not None and not isinstance(c.func.node, TopNode):
             raise CompileError(f"mod.{name}(...) must be at the top level of a file, not inside a function", node, "the game only accepts new content while it starts")
-        r = getattr(self, "m_" + name)(ctx, node, kw)
+        try:
+            r = getattr(self, "m_" + name)(ctx, node, kw)
+        except CompileError as e:
+            self.done[k] = e.at(node)
+            raise
         if name != "id":
             self.done[k] = r
         return r
@@ -468,6 +474,8 @@ class Decls:
     def look(self, a: Args, name, shape="gem", handheld=False):
         """Name, texture and model of an item."""
         self.a.lang[f"item.{self.modid}.{name}"] = a.const("name", "str") or self.title(name)
+        if shape == "gem" and {"wand", "staff", "rod", "scepter", "stick"} & set(name.split("_")):
+            shape, handheld = "rod", True
         color = a.const("color", "int", color_for(name))
         tex = a.const("texture", "str", name)
         model = a.const("model", "str")
@@ -812,7 +820,9 @@ class Decls:
     # ================================================================== decorators on functions
 
     def compile_function(self, m: Module, s):
-        f = s.func
+        f = getattr(s, "func", None)
+        if f is None:
+            return          # already reported
         plain = True
         for d in s.decorator_list:
             plain = False

@@ -974,7 +974,7 @@ def clone(n):
     """A copy of a syntax tree whose nodes remember where they came from."""
     if isinstance(n, Holder) or not isinstance(n, ast.AST):
         return n
-    c = type(n)()
+    c = type(n).__new__(type(n))
     for f, v in ast.iter_fields(n):
         setattr(c, f, [clone(x) for x in v] if isinstance(v, list) else clone(v))
     c.origin = getattr(n, "origin", id(n))

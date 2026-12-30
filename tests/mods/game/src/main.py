@@ -1,0 +1,421 @@
+from pythonite import *
+from net.minecraft.world.entity.monster import Monster, Creeper
+from net.minecraft.world.entity.animal.pig import Pig
+from net.minecraft.world.entity.ai.goal import FloatGoal, MeleeAttackGoal, WaterAvoidingRandomStrollGoal
+from net.minecraft.world.entity.ai.goal.target import NearestAttackableTargetGoal
+from net.minecraft.world.entity.item import ItemEntity
+from net.minecraft.world.level.block.state.properties import BooleanProperty
+from net.fabricmc.fabric.api.event.lifecycle.v1 import ServerTickEvents
+from net.minecraft.world.level.block import SoundType
+import client
+
+mod = Mod()
+
+# items
+RUBY = mod.item(name="Ruby", rarity="rare", tags=["beacon_payment_items"])
+PIE = mod.food("ruby_pie", food=Food(8, 0.9, always_edible=True))
+MAT = mod.tool_material("ruby", durability=1500, speed=9, damage=4, repair=RUBY)
+SWORD = mod.sword("ruby_sword", material=MAT, damage=3, glint=True)
+PICK = mod.pickaxe("ruby_pickaxe", material="diamond")
+HELMET, CHEST, LEGS, BOOTS = mod.armor("ruby", defense=[4, 9, 7, 4], toughness=2, repair=RUBY)
+mod.tab("magic", name="Magic", icon=RUBY)
+
+
+# block entity
+class CounterEntity(BlockEntity):
+    count: saved[int] = 0
+    label: saved[str] = "none"
+    marks: saved[list[int]] = []
+    ticks_alive: int = 0
+
+    def tick(self):
+        self.ticks_alive += 1
+
+    def add(self, n: int):
+        self.count += n
+        self.marks.append(n)
+        self.set_changed()
+
+
+COUNTER = mod.block("counter", entity=CounterEntity, tool="pickaxe", sound="metal", tab="magic")
+ORE = mod.block("ruby_ore", hardness=3, tool="pickaxe", level="iron", drops=RUBY)
+GLASS = mod.block("ruby_glass", transparent=True, light=8, texture={"side": "ruby_glass", "top": "ruby_glass_top"})
+CROP = mod.block("moss", texture="minecraft:block/moss_block")
+mod.ore(ORE, size=6, per_chunk=10, y=(-64, 30))
+mod.shaped(SWORD, [" r ", " r ", " s "], {"r": RUBY, "s": "stick"})
+mod.shapeless(RUBY, [ORE], count=2)
+mod.smelt(ORE, RUBY, xp=1.0, blasting=True)
+GEMS = mod.tag("gems", [RUBY, Items.DIAMOND])
+mod.loot("chests/simple_dungeon", RUBY, chance=0.5)
+
+MANA = mod.data("mana", 100, synced=True)
+FRIENDS = mod.data("friends", [], type=list[str])
+HOME = mod.data("home", type=BlockPos)
+
+grown = 0
+hurt_log: list[str] = []
+timer = 0
+raw = 0
+
+
+@COUNTER.on_use
+def counter_used(player, world, pos):
+    be = world.get_block_entity(pos)
+    if isinstance(be, CounterEntity):
+        be.add(2)
+        player.actionbar(f"Count: {be.count}")
+
+
+@CROP.on_random_tick
+def grow(world, pos):
+    global grown
+    grown += 1
+
+
+@SWORD.on_hit
+def sword_hit(attacker, target):
+    target.add_effect("poison", 5, level=2)
+    target.set_on_fire(1)
+
+
+@PIE.on_eat
+def ate(player):
+    player.add_effect(bleeding, 10)
+
+
+@mod.effect(name="Bleeding", kind="harmful", color=0xAA0000, every=0.1)
+def bleeding(entity, level):
+    entity.damage(1.0 * level)
+
+
+@mod.block(name="Trampoline", hardness=0.5, sound="wool")
+def trampoline(player):
+    player.launch(0, 2, 0)
+
+
+@mod.item(max_count=1)
+def staff(player, world, stack):
+    if player.sneaking:
+        return False
+    uses = stack.read("uses", 0) + 1
+    stack.write("uses", uses)
+    MANA[player] -= 10
+    client.show_mana(player, MANA[player])
+    return True
+
+
+@mod.block(hardness=1.0)
+class Lamp(Block):
+    LIT = BooleanProperty.create("lit")
+
+    def __init__(self, props):
+        super().__init__(props)
+        self.register_default_state(self.default_block_state().set_value(Lamp.LIT, False))
+
+    def create_block_state_definition(self, builder):
+        builder.add(Lamp.LIT)
+
+    def use_without_item(self, state, level, pos, player, hit):
+        level.set_block(pos, state.cycle(Lamp.LIT), 3)
+        return True
+
+    def get_signal(self, state, level, pos, direction):
+        return 15 if state.get_value(Lamp.LIT) else 0
+
+    def is_signal_source(self, state):
+        return True
+
+
+@mod.item(max_count=4)
+class Bomb(Item):
+    def use(self, level, player, hand):
+        if not level.is_client:
+            level.explosion(player, power=2, break_blocks=False)
+            player.get_item_in_hand(hand).consume(1, player)
+        return True
+
+    def is_foil(self, stack):
+        return True
+
+
+@mod.entity(health=30, speed=0.3, damage=4, size=(0.6, 1.4), spawns_in="overworld", color=0x00AA00)
+class Goblin(Monster):
+    gold: saved[int] = 3
+    angry: bool = False
+
+    def register_goals(self):
+        self.goal_selector.add_goal(0, FloatGoal(self))
+        self.goal_selector.add_goal(2, MeleeAttackGoal(self, 1.2, False))
+        self.goal_selector.add_goal(5, WaterAvoidingRandomStrollGoal(self, 1.0))
+        self.target_selector.add_goal(1, NearestAttackableTargetGoal(self, Player, True))
+
+    def die(self, source):
+        super().die(source)
+        self.world.drop(RUBY, self, count=self.gold)
+
+
+@mod.entity(health=12)
+class RubyPig(Pig):
+    def tick(self):
+        super().tick()
+        if self.tick_count == 5:
+            self.name = "Old pig"
+
+
+@mod.on.entity_hurt
+def no_fall(entity, source, amount):
+    hurt_log.append(f"{entity.name}:{amount:.0f}")
+    if 500 < amount < 5000:
+        return False
+
+
+@mod.on.block_break
+def protect(player, world, pos, state):
+    if state == GLASS:
+        return False
+    return True
+
+
+@mod.on.chat
+def chat(player, message):
+    if message == "secret":
+        return False
+
+
+@mod.on(ServerTickEvents.END_SERVER_TICK)
+def raw_tick(server):
+    global raw
+    raw += 1
+
+
+@mod.every(seconds=0.25)
+def quarter(server):
+    global timer
+    timer += 1
+
+
+@mod.command("game mana")
+def mana(player, amount: int = 5, who: Player | None = None):
+    MANA[player] += amount
+    return f"You have {MANA[player]}"
+
+
+@mod.command(permission="op")
+def fill(source, start: BlockPos, end: BlockPos, block: Block):
+    n = 0
+    for p in start.box_to(end):
+        if source.level.set_block(p, block):
+            n += 1
+    source.reply(f"Placed {n}")
+
+
+@mod.server_call
+def cast(player, spell: str, power: int, targets: list[int]):
+    player.tell(f"{spell} {power} {len(targets)}")
+
+
+@mod.config
+class Config:
+    speed: float = 1.5
+    greeting = "hi"
+    limits: list[int] = [1, 2]
+
+
+# mixins
+@mixin(Creeper, "tick", at="tail")
+def creeper_tick(self):
+    if self.tick_count == 3:
+        self.name = "Boo"
+
+
+@mixin.modify_return(LivingEntity, "getMaxHealth")
+def more_health(self, result):
+    if isinstance(self, Creeper):
+        return result + 5
+    return result
+
+
+@mixin(Creeper, "ignite")
+def no_ignite(self, ci):
+    ci.cancel()
+
+
+@mixin.wrap_method(LivingEntity, "heal")
+def heal_twice(self, heal, original):
+    original.call([heal * 2 if isinstance(self, Goblin) else heal])
+
+
+@python
+def average(values: list[float], name: str) -> dict[str, float]:
+    import statistics
+    print("in real python", name)
+    return {"mean": statistics.mean(values), "n": len(values)}
+
+
+@python
+def broken(n: int) -> int:
+    return 1 // 0
+
+
+# tests
+@mod.test
+def blocks(test):
+    w = test.world
+    p = test.at(1, 2, 1)
+    w.set_block(p, COUNTER)
+    pl = test_player(test)
+    test.use_block(BlockPos(1, 2, 1), pl)
+    test.use_block(BlockPos(1, 2, 1), pl)
+    be = w.get_block_entity(p)
+    assert isinstance(be, CounterEntity)
+    assert be.count == 4 and be.marks == [2, 2], f"count {be.count}"
+    saved_tag = be.save_with_full_metadata(w.registry_access())
+    again = BlockEntity.load_static(p, be.get_block_state(), saved_tag, w.registry_access())
+    assert isinstance(again, CounterEntity)
+    assert again.count == 4 and again.marks == [2, 2] and again.label == "none"
+    q = test.at(2, 2, 2)
+    w.set_block(q, "minecraft:oak_planks")
+    assert w.get_block(q) == "minecraft:oak_planks" and w.get_block(q) in (Blocks.STONE, Blocks.OAK_PLANKS)
+    w.set_block(q, CROP)
+    test.random_tick(BlockPos(2, 2, 2))
+    assert grown == 1
+    w.set_block(q, Lamp)
+    assert w.get_signal(q, "up") == 0
+    test.use_block(BlockPos(2, 2, 2), pl)
+    assert w.get_signal(q, "up") == 15
+    w.set_block(q, GLASS)
+    assert w.get_state(q).get_light_emission() == 8
+
+
+@mod.test
+async def items(test):
+    p = test_player(test)
+    test.use_item(p, staff)
+    assert p.held_item.read("uses", 0) == 1 and MANA[p] == 90
+    test.use_item(p, Bomb)
+    assert SWORD.id == "game:ruby_sword"
+    z = test.world.spawn("minecraft:cow", p.pos + (1, 0, 0))
+    SWORD.hurt_enemy(ItemStack(SWORD), z, p)
+    assert z.has_effect("minecraft:poison") and z.is_on_fire()
+    p.add_effect("speed", 5)
+    cow = test.world.spawn("cow", p.pos + (0, 0, 1))
+    cow.add_effect(bleeding, 5)
+    h = cow.health
+    await sleep(1)
+    assert cow.health < h, "bleeding should hurt"
+    assert p.take(RUBY) == False
+    p.give(RUBY, 3)
+    assert p.has(RUBY, 3) and p.take(RUBY, 2) and p.count_item(RUBY) == 1
+    FRIENDS[p].append("Ann")
+    assert FRIENDS[p] == ["Ann"] and HOME[p] is None
+    HOME[p] = p.block_pos
+    assert HOME[p] == p.block_pos
+    assert RUBY in GEMS_items(test)
+
+
+def GEMS_items(test: Test) -> list[Item]:
+    return [i for i in [RUBY, SWORD, Items.DIAMOND] if ItemStack(i).is_(GEMS)]
+
+
+@mod.test(seconds=10)
+async def mobs(test):
+    w = test.world
+    g = w.spawn(Goblin, test.at(2, 2, 2))
+    assert g.health == 30 and g.gold == 3 and g.get_attribute("movement_speed") == 0.3
+    pig = w.spawn(RubyPig, test.at(4, 2, 4))
+    c = w.spawn("creeper", test.at(5, 2, 5))
+    assert isinstance(c, Creeper)
+    assert c.get_max_health() == 25.0
+    c.ignite()
+    assert not c.is_ignited()
+    g.health = 10
+    g.heal(2)
+    assert g.health == 14
+    await sleep(0.5)
+    assert pig.name == "Old pig" and c.name == "Boo"
+    assert g.damage(1000) == False
+    pos = g.pos
+    g.kill()
+    await sleep(0.5)
+    drops = [e for e in w.entities_near(pos, 4) if isinstance(e, ItemEntity)]
+    assert len(drops) > 0
+    assert timer > 0 and raw > 5
+    assert any("Goblin:1000" in x for x in hurt_log)
+
+
+@mod.test
+def commands(test):
+    s = server()
+    a, b = test.at(0, 3, 0), test.at(2, 3, 2)
+    s.run(f"fill {a.x} {a.y} {a.z} {b.x} {b.y} {b.z} game:counter")
+    p = test_player(test)
+    s.run("game")
+    assert Config.speed == 1.5 and Config.limits == [1, 2]
+    assert server().recipe_manager is not None
+
+
+@mod.test(seconds=30)
+async def real_python(test):
+    r = await average([1.0, 2.0, 6.0], "bob")
+    assert r["mean"] == 3 and r["n"] == 3
+    assert await failing() == "failed"
+
+
+async def failing() -> str:
+    t = broken(1)
+    while not t.done():
+        await ticks(1)
+    return "failed" if t.future.is_completed_exceptionally() else "ok"
+
+
+class CrateEntity(BlockEntity):
+    items: saved[Storage] = Storage(27)
+
+
+CRATE = mod.block("crate", entity=CrateEntity, sound="wood", tool="axe")
+BAG = mod.data("bag", Storage(9))
+
+
+@CRATE.on_use
+def open_crate(player, world, pos):
+    crate = world.get_block_entity(pos)
+    if isinstance(crate, CrateEntity):
+        crate.items.open(player, "Crate")
+
+
+@mod.test
+def storage(test):
+    w, p = test.world, test_player(test)
+    pos = test.at(3, 2, 3)
+    w.set_block(pos, CRATE)
+    crate = w.get_block_entity(pos)
+    assert isinstance(crate, CrateEntity)
+    crate.items.add_item(ItemStack(RUBY, 5))
+    tag = crate.save_with_full_metadata(w.registry_access())
+    again = BlockEntity.load_static(pos, crate.get_block_state(), tag, w.registry_access())
+    assert isinstance(again, CrateEntity) and again.items.get_item(0).count == 5
+    w.break_block(pos)
+    assert any(isinstance(e, ItemEntity) and e.get_item().id == "game:ruby" for e in w.entities_near(pos, 2))
+    BAG[p].add_item(ItemStack(RUBY, 2))
+    assert BAG[p].count_item(RUBY) == 2
+    ball = p.shoot("snowball", speed=2)
+    assert ball.get_owner() == p
+    assert w.fill(test.at(4, 3, 4), test.at(5, 4, 5), "stone") == 8
+
+
+@mixin.wrap_call(LivingEntity, "heal", LivingEntity.setHealth)
+def heal_more(self, instance, health, original):
+    original(instance, health + 1 if isinstance(self, RubyPig) else health)
+
+
+@mixin.modify_value(LivingEntity, "heal", LivingEntity.getHealth)
+def heal_from(self, value):
+    return value + 2 if isinstance(self, RubyPig) else value
+
+
+@mod.test
+def call_mixins(test):
+    pig = test.world.spawn(RubyPig, test.at(2, 2, 2))
+    pig.health = 5
+    pig.heal(1)
+    assert pig.health == 9

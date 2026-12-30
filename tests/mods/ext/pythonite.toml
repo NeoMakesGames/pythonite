@@ -1,0 +1,3 @@
+id = "ext"
+name = "Ext"
+libraries = ["libs/plain.jar"]

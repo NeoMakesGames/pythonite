@@ -1,0 +1,46 @@
+"""Mistakes that beginners make must give a clear message on the right line."""
+import pytest
+
+from pythonite.errors import CompileErrors
+
+HEAD = "from pythonite import *\nmod = Mod()\n"
+CASES = {
+    "misspelled method": ("@mod.item()\ndef a(player):\n    player.tel('x')", 5, "Player has no `tel`", "did you mean `tell`"),
+    "misspelled name": ("RUBY = mod.item()\nmod.shapeless(RUBI, ['stick'])", 4, "`RUBI` is not defined", "RUBY"),
+    "missing import": ("@mod.item()\ndef a(player):\n    x = AABB(player.block_pos)", 5, "`AABB` is not defined", "from net.minecraft.world.phys import AABB"),
+    "wrong game id": ("@mod.item()\ndef a(player):\n    player.give('dimond')", 5, 'no item called "dimond"', "diamond"),
+    "wrong option": ("RUBY = mod.item(max_cout=1)", 3, "no option `max_cout`", "max_count"),
+    "bad id": ("RUBY = mod.item('My Ruby')", 3, "can't be used as an id", "my_ruby"),
+    "same id twice": ("A = mod.item('x')\nB = mod.item('x')", 4, 'two items called "x"', ""),
+    "not every entity has health": ("@mod.item()\ndef a(player):\n    t = player.looking_at_entity()\n    t.health = 3", 6, "Entity has no `health`", ""),
+    "unknown parameter": ("@mod.item()\ndef a(player, wrld):\n    pass", 4, "`wrld` is not available here", "world"),
+    "missing type": ("def f(x):\n    return x\nprint(f(1))", 3, "parameter `x` needs a type hint", "x: int"),
+    "empty list": ("NAMES = []", 3, "`NAMES` needs a type hint", "list[str]"),
+    "text plus number": ("@mod.item()\ndef a(player):\n    player.tell('n: ' + 3)", 5, "can't add str and int", "f-string"),
+    "wrong argument": ("@mod.item()\ndef a(player):\n    player.launch('up')", 5, "", ""),
+    "client code on the server": ("@mod.item()\ndef a(player):\n    close_screen()", 5, "close_screen", "client_call"),
+    "python package outside": ("import numpy", 3, "`numpy` can't be imported here", "@python"),
+    "unknown event": ("@mod.on.player_joined\ndef a(player):\n    pass", 3, "no event `player_joined`", "player_join"),
+    "decorator as call": ("X = mod.key('G')", 3, "used as a decorator", "@mod.key"),
+    "item inside a function": ("@mod.item()\ndef a(player):\n    mod.item('b')", 5, "must be at the top level", ""),
+    "yield": ("def f() -> int:\n    yield 1", 4, "yield", "list"),
+    "bad mixin method": ("from net.minecraft.world.entity.monster import Creeper\n@mixin(Creeper, 'tock')\ndef a(self):\n    pass", 4, "no method `tock`", "tick"),
+    "missing player in call": ("@mod.server_call\ndef a(n: int):\n    pass", 4, "must be `player`", ""),
+    "await in try": ("@mod.item()\nasync def a(player):\n    try:\n        await sleep(1)\n    except Exception:\n        pass", 5, "`await`", "own async function"),
+    "missing abstract method": ("from net.minecraft.world.entity.ai.goal import Goal\nclass G(Goal):\n    pass", 4, "still needs", "can_use"),
+    "python syntax": ("def f(:\n    pass", 3, "", ""),
+}
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_message(case, make):
+    code, line, message, hint = CASES[case]
+    with pytest.raises(CompileErrors) as e:
+        make({"src/main.py": HEAD + code})
+    err = e.value.errors[0]
+    text = e.value.render()
+    print(text)
+    assert message in err.message
+    assert hint in f"{err.hint} {err.message}"
+    assert err.line == line
+    assert "Traceback" not in text and "Java did not accept" not in text

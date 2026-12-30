@@ -63,7 +63,7 @@ class RubyZombie(Zombie):
 
 You get a spawn egg, and `spawns_in="overworld"` makes them appear at night by themselves. For your own look, save a picture as `textures/ruby_zombie.png` with the layout of the zombie texture. `RubyZombie` works anywhere a creature is expected: `world.spawn(RubyZombie, player)`.
 
-![A goblin next to several blocks](../images/creatures.png)
+![Two creatures made with classes, before giving them their own pictures](../images/creatures.png)
 
 ## Deciding what it does
 

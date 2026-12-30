@@ -18,16 +18,13 @@ from pathlib import Path
 
 from .errors import PythoniteError
 from .index import Index
+from .settings import home
 
 HERE = Path(__file__).parent
 MOJANG = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 FABRIC = "https://maven.fabricmc.net/"
 WINDOWS = os.name == "nt"
 JAVA = 25
-
-
-def home() -> Path:
-    return Path(os.environ.get("PYTHONITE_HOME") or Path.home() / ".pythonite")
 
 
 def say(text):
@@ -281,6 +278,11 @@ class Toolchain:
         rt = sorted((HERE / "runtime/pythonite/rt").glob("*.java"))
         return f"{self.mc}-{self.loader}-{self.fapi}-{digest(HERE / 'javatool/PyTool.java', HERE / 'index.py', HERE / 'toolchain.py', *rt)}"
 
+    @property
+    def ready(self) -> bool:
+        """Has everything been downloaded and prepared already?"""
+        return (self.home / "prepared" / self.key / "index.db").exists()
+
     def prepare(self) -> Path:
         """Makes the widened game jar and the class index. Takes a few seconds, once per version."""
         out = self.home / "prepared" / self.key
@@ -306,16 +308,22 @@ class Toolchain:
         if r.returncode:
             raise PythoniteError("Pythonite's helpers do not fit this Minecraft version yet:\n" + r.stderr[:3000])
         self.tool_run("index", out / "index.tsv", "jdk:java.base,java.desktop,java.net.http,java.logging", out / "minecraft.jar", rt, *mods, *libs)
-        ids: dict = {"item": set(), "block": set(), "entity": set(), "effect": set()}
+        ids: dict = {"item": set(), "block": set(), "entity": set(), "effect": set(), "attribute": set(), "particle": set()}
         with zipfile.ZipFile(jar) as z:      # the English texts name everything in the game
             for k in json.loads(z.read("assets/minecraft/lang/en_us.json")):
                 p = k.split(".")
                 if len(p) == 3 and p[1] == "minecraft" and p[0] in ids:
                     ids[p[0]].add(p[2])
+                elif p[:2] == ["attribute", "name"] and len(p) == 3:
+                    ids["attribute"].add(p[2])
+            ids["particle"] |= {Path(n).stem for n in z.namelist() if n.startswith("assets/minecraft/particles/")}
             ids["item"] |= {Path(n).stem for n in z.namelist() if n.startswith("assets/minecraft/items/")}
             ids["block"] |= {Path(n).stem for n in z.namelist() if n.startswith("assets/minecraft/blockstates/")}
         Index.build(out / "index.tsv", out / "index.db", ids)
         (out / "index.tsv").unlink()
+        for old in out.parent.glob(f"{self.mc}-{self.loader}-{self.fapi}-*"):      # made by another version of Pythonite
+            if old != out:
+                shutil.rmtree(old, ignore_errors=True)
         return out
 
     def tool_run(self, *args):
@@ -382,7 +390,7 @@ class Toolchain:
 
     def client_command(self, run: Path, name: str) -> list[str]:
         root, idx = self.assets()
-        nat = run / "natives"
+        nat = self.home / "natives" / self.mc
         nat.mkdir(parents=True, exist_ok=True)
         v = {"natives_directory": nat, "launcher_name": "pythonite", "launcher_version": "1", "classpath": self.game_path(), "auth_player_name": name, "version_name": self.mc,
              "game_directory": run, "assets_root": root, "assets_index_name": idx, "auth_uuid": "0" * 32, "auth_access_token": "0", "clientid": "0", "auth_xuid": "0", "version_type": "release"}

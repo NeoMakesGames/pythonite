@@ -1,0 +1,2 @@
+Creatures
+a goblin with its own behavior, a tougher zombie and a potion effect

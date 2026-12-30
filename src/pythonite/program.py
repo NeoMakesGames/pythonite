@@ -275,6 +275,10 @@ class Module:
         return k
 
 
+def assigned(node, name) -> bool:
+    return any(isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, ast.Store) for n in ast.walk(node))
+
+
 class Program:
     Ctx = Body = None        # filled in by exprs.py and stmts.py
     decls = None
@@ -395,6 +399,9 @@ class Program:
                 t = self.ann(x.annotation, f.module)
                 if base is not None and (base.kind == "prim" or t.kind == "prim"):
                     t = base
+                known = f.hint_params[i] if f.hint_params and i < len(f.hint_params) else None
+                if known is not None and known != t and known.kind == t.kind == "class" and self.index.is_sub(known, t.name) and not assigned(f.node, x.arg):
+                    t = known       # `player: Player` on a server function is still a ServerPlayer
             elif base is not None:
                 t = erase_var(base, f.override)
             elif f.hint_params and i < len(f.hint_params) and f.hint_params[i] is not None:

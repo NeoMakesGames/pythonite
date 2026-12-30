@@ -26,7 +26,10 @@ class CompileError(PythoniteError):
 
     def render(self) -> str:
         out = []
-        where = f"{self.path}:{self.line}" if self.path and self.line else str(self.path or "")
+        path = self.path
+        if path and path.is_absolute() and path.is_relative_to(Path.cwd()):
+            path = path.relative_to(Path.cwd()).as_posix()
+        where = f"{path}:{self.line}" if path and self.line else str(path or "")
         out.append(f"error: {self.message}" if not where else f"{where}: error: {self.message}")
         if self.path and self.line and self.path.exists():
             lines = self.path.read_text(encoding="utf-8").splitlines()

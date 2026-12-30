@@ -1,0 +1,67 @@
+from pythonite import *
+
+mod = Mod()
+
+WANDS = mod.tab("wands", name="{{name}}", icon="blaze_rod")
+
+# Everyone starts with 100 mana. It is saved with the world.
+MANA = mod.data("mana", 100)
+
+
+@mod.item(max_count=1, cooldown=0.5, tab="wands")
+def lightning_wand(player: Player, world: World):
+    """Right-click to strike whatever you are looking at."""
+    target = player.looking_at(50)
+    if target:
+        world.strike_lightning(target)
+
+
+@mod.item(max_count=1, cooldown=0.3, tab="wands", tooltip="&9Costs 10 mana")
+def fire_wand(player: Player):
+    """Shoots a fireball, if you have enough mana."""
+    if MANA[player] < 10:
+        player.actionbar("&9Not enough mana")
+        return
+    MANA[player] -= 10
+    player.shoot("small_fireball", speed=1.5)
+    player.actionbar(f"&9{MANA[player]} mana left")
+
+
+@mod.item(max_count=1, cooldown=2, tab="wands")
+def feather_wand(player: Player, world: World):
+    """Throws you up, and lets you fall slowly."""
+    player.launch(0, 1.2, 0)
+    player.add_effect("slow_falling", 5)
+    world.particles("cloud", player, count=20)
+
+
+@mod.item(max_count=1, cooldown=5, tab="wands")
+async def meteor_wand(player: Player, world: World):
+    """Something is coming down..."""
+    target = player.looking_at(60)
+    if not target:
+        return
+    for height in range(20, 0, -2):
+        world.particles("flame", target.up(height), count=30, spread=0.5)
+        await ticks(2)
+    world.explosion(target, power=3)
+
+
+@mod.every(seconds=1)
+def recharge(server: Server):
+    """Gives everyone some mana back."""
+    for player in server.players:
+        MANA[player] = min(100, MANA[player] + 2)
+
+
+mod.shaped(lightning_wand, ["  l", " s ", "s  "], {"l": "lightning_rod", "s": "stick"})
+mod.shaped(fire_wand, ["  b", " s ", "s  "], {"b": "blaze_powder", "s": "stick"})
+mod.shaped(feather_wand, ["  f", " s ", "s  "], {"f": "feather", "s": "stick"})
+mod.shaped(meteor_wand, ["  m", " s ", "s  "], {"m": "magma_block", "s": "stick"})
+
+
+@mod.test
+def fire_costs_mana(test: Test):
+    player = test_player(test)
+    test.use_item(player, fire_wand)
+    assert MANA[player] == 90

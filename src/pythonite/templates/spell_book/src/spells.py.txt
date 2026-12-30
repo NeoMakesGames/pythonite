@@ -1,0 +1,23 @@
+"""What each spell does. Add yours to both places."""
+from pythonite import *
+
+# name: how much mana it costs
+SPELLS: dict[str, int] = {"Fireball": 20, "Heal": 30, "Blink": 15, "Storm": 60}
+
+
+def cast(player: Player, spell: str):
+    world = player.world
+    match spell:
+        case "Fireball":
+            player.shoot("fireball", speed=1.5)
+        case "Heal":
+            player.heal(8)
+            world.particles("heart", player, count=8)
+        case "Blink":
+            target = player.looking_at(20)
+            if target:
+                player.teleport(target.up())
+                world.sound("entity.enderman.teleport", player)
+        case "Storm":
+            for enemy in player.nearby(12, Mob):
+                world.strike_lightning(enemy)

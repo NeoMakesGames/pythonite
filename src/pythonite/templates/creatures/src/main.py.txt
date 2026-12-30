@@ -1,0 +1,83 @@
+import random
+
+from pythonite import *
+from net.minecraft.world.entity.ai.goal import FloatGoal, Goal, MeleeAttackGoal, RandomLookAroundGoal, WaterAvoidingRandomStrollGoal
+from net.minecraft.world.entity.ai.goal.target import HurtByTargetGoal, NearestAttackableTargetGoal
+from net.minecraft.world.entity.monster import Monster
+from net.minecraft.world.entity.monster.zombie import Zombie
+
+mod = Mod()
+
+
+@mod.effect(kind="harmful", color=0xAA0000, every=1)
+def bleeding(entity: LivingEntity, level: int):
+    """A potion effect that takes half a heart per second."""
+    entity.damage(level)
+    entity.world.particles("damage_indicator", entity, count=3)
+
+
+@mod.entity(health=30, damage=4, speed=0.3, size=(0.6, 1.4), spawns_in="overworld")
+class Goblin(Monster):
+    """Small, fast and always jumping."""
+
+    def register_goals(self):
+        # Smaller numbers are more important.
+        self.goal_selector.add_goal(0, FloatGoal(self))
+        self.goal_selector.add_goal(1, JumpGoal(self))
+        self.goal_selector.add_goal(2, MeleeAttackGoal(self, 1.2, False))
+        self.goal_selector.add_goal(5, WaterAvoidingRandomStrollGoal(self, 1.0))
+        self.goal_selector.add_goal(6, RandomLookAroundGoal(self))
+        self.target_selector.add_goal(1, HurtByTargetGoal(self))
+        self.target_selector.add_goal(2, NearestAttackableTargetGoal(self, Player, True))
+
+    def do_hurt_target(self, level: ServerWorld, target: Entity):
+        hit = super().do_hurt_target(level, target)
+        if hit and isinstance(target, LivingEntity):
+            target.add_effect(bleeding, 4)
+        return hit
+
+
+class JumpGoal(Goal):
+    """Now and then, the goblin jumps for no reason."""
+
+    def __init__(self, goblin: Goblin):
+        super().__init__()
+        self.goblin = goblin
+
+    def can_use(self):
+        return self.goblin.on_ground() and random.random() < 0.02
+
+    def start(self):
+        self.goblin.launch(0, 0.5, 0)
+
+
+@mod.entity(health=60, damage=6, spawns_in="overworld", spawn_weight=10)
+class AngryZombie(Zombie):
+    """Gets faster when you hit it, and explodes at the end."""
+    hits: saved[int] = 0
+
+    def is_sun_sensitive(self):
+        return False
+
+    def hurt_server(self, level: ServerWorld, source: DamageSource, damage: float):
+        self.hits += 1
+        if self.hits == 5:
+            self.name = "&4Very Angry Zombie"
+            self.set_attribute("movement_speed", 0.4)
+        return super().hurt_server(level, source, damage)
+
+    def die(self, source: DamageSource):
+        super().die(source)
+        self.world.explosion(self, power=2, break_blocks=False)
+
+
+mod.loot("entities/zombie", "emerald", chance=0.1)
+
+
+@mod.test
+def zombie_gets_angry(test: Test):
+    zombie = test.world.spawn(AngryZombie, test.at(3, 1, 3))
+    for i in range(5):
+        zombie.invulnerable_time = 0
+        zombie.damage(1)
+    assert "Very Angry" in zombie.name

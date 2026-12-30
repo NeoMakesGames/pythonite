@@ -1,0 +1,54 @@
+from pythonite import *
+
+mod = Mod()
+
+RUBY = mod.item()
+RUBY_PIE = mod.food(food=Food(8, 0.8))
+
+RUBY_ORE = mod.block(hardness=3, tool="pickaxe", level="iron", drops=RUBY)
+RUBY_BLOCK = mod.block(hardness=5, tool="pickaxe", level="iron", sound="metal")
+RUBY_LAMP = mod.block(light=15, sound="glass")
+
+# Puts the ore underground in new parts of the world.
+mod.ore(RUBY_ORE, size=6, per_chunk=6, y=(-64, 32))
+mod.loot("chests/simple_dungeon", RUBY, chance=0.5, count=2)
+
+# Tools
+RUBY_METAL = mod.tool_material("ruby", durability=1800, speed=9, damage=3.5, repair=RUBY)
+SWORD = mod.sword("ruby_sword", material=RUBY_METAL)
+PICKAXE = mod.pickaxe("ruby_pickaxe", material=RUBY_METAL)
+AXE = mod.axe("ruby_axe", material=RUBY_METAL)
+SHOVEL = mod.shovel("ruby_shovel", material=RUBY_METAL)
+HOE = mod.hoe("ruby_hoe", material=RUBY_METAL)
+HELMET, CHESTPLATE, LEGGINGS, BOOTS = mod.armor("ruby", defense=[3, 8, 6, 3], toughness=2, repair=RUBY)
+
+
+@SWORD.on_hit
+def burn(attacker: LivingEntity, target: LivingEntity, world: World):
+    """The sword sets things on fire."""
+    target.set_on_fire(3)
+    world.particles("flame", target, count=15)
+
+
+# Recipes. In a pattern, a space is an empty slot.
+mod.smelt(RUBY_ORE, RUBY, xp=1, blasting=True)
+mod.shaped(RUBY_BLOCK, ["rrr", "rrr", "rrr"], {"r": RUBY})
+mod.shapeless(RUBY, [RUBY_BLOCK], count=9, id="ruby_from_block")
+mod.shaped(RUBY_LAMP, [" r ", "rtr", " r "], {"r": RUBY, "t": "torch"})
+mod.shapeless(RUBY_PIE, [RUBY, "sugar", "egg"])
+mod.shaped(SWORD, ["r", "r", "s"], {"r": RUBY, "s": "stick"})
+mod.shaped(PICKAXE, ["rrr", " s ", " s "], {"r": RUBY, "s": "stick"})
+mod.shaped(AXE, ["rr", "rs", " s"], {"r": RUBY, "s": "stick"})
+mod.shaped(SHOVEL, ["r", "s", "s"], {"r": RUBY, "s": "stick"})
+mod.shaped(HOE, ["rr", " s", " s"], {"r": RUBY, "s": "stick"})
+mod.shaped(HELMET, ["rrr", "r r"], {"r": RUBY})
+mod.shaped(CHESTPLATE, ["r r", "rrr", "rrr"], {"r": RUBY})
+mod.shaped(LEGGINGS, ["rrr", "r r", "r r"], {"r": RUBY})
+mod.shaped(BOOTS, ["r r", "r r"], {"r": RUBY})
+
+
+@mod.test
+def sword_burns(test: Test):
+    cow = test.world.spawn("cow", test.at(2, 1, 2))
+    SWORD.hurt_enemy(ItemStack(SWORD), cow, test_player(test))
+    assert cow.is_on_fire()

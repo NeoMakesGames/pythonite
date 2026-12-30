@@ -1,0 +1,87 @@
+from pythonite import *
+from spells import SPELLS, cast
+
+mod = Mod()
+
+# synced=True: the player's own computer gets a copy, so the mana bar can show it.
+MANA = mod.data("mana", 100, synced=True)
+
+
+@mod.every(seconds=1)
+def recharge(server: Server):
+    for player in server.players:
+        MANA[player] = min(100, MANA[player] + 5)
+
+
+# ---- on the screen of each player
+
+@mod.hud
+def mana_bar(gui: Gui, player: Player):
+    gui.bar(10, gui.height - 20, 80, 6, MANA[player] / 100, 0x3366FF)
+    gui.text(f"{MANA[player]} mana", 10, gui.height - 32)
+
+
+class SpellBook(Screen):
+    """One button for each spell."""
+
+    def __init__(self):
+        super().__init__("Spell Book")
+
+    def init(self):
+        y = 60
+        for name, cost in SPELLS.items():
+            self.button(f"{name} ({cost} mana)", self.width // 2 - 75, y, 150, 20, lambda: self.choose(name))
+            y += 25
+
+    def choose(self, spell: str):
+        ask_to_cast(spell)
+        self.on_close()
+
+    def extract_render_state(self, gui: Gui, mouse_x: int, mouse_y: int, a: float):
+        super().extract_render_state(gui, mouse_x, mouse_y, a)
+        gui.centered(self.title, self.width // 2, 35)
+
+
+@mod.key("B", name="Open spell book")
+def open_book(player: Player):
+    open_screen(SpellBook())
+
+
+@mod.key("G", name="Quick fireball")
+def quick_fireball(player: Player):
+    ask_to_cast("Fireball")
+
+
+# ---- from the player's computer to the server, and back
+
+@mod.server_call
+def ask_to_cast(player: Player, spell: str):
+    """Runs on the server. A cheater could send anything, so everything is checked here."""
+    cost = SPELLS.get(spell, 0)
+    if cost == 0 or MANA[player] < cost:
+        player.actionbar("&9Not enough mana")
+        return
+    MANA[player] -= cost
+    cast(player, spell)
+
+
+@mod.client_call
+def show_book(player: Player):
+    open_screen(SpellBook())
+
+
+@mod.item(max_count=1, texture="minecraft:item/enchanted_book")
+def spell_book(player: Player):
+    show_book(player)
+
+
+mod.shapeless(spell_book, ["book", "lapis_lazuli"])
+
+
+@mod.test
+def casting_costs_mana(test: Test):
+    player = test_player(test)
+    cast(player, "Heal")
+    player.health = 5
+    cast(player, "Heal")
+    assert player.health > 5

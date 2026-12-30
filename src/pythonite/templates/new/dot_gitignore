@@ -1,3 +1,5 @@
 build/
 run/
-typings/
+typings
+.jedi/
+.idea/workspace.xml

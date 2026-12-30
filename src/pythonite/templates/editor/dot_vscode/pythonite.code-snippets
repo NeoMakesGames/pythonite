@@ -1,0 +1,94 @@
+{
+  "Item with a right-click": {
+    "scope": "python",
+    "prefix": "moditem",
+    "body": [
+      "@mod.item()",
+      "def ${1:my_item}(player: Player, world: World, stack: ItemStack):",
+      "    ${0:player.tell(\"Hello\")}"
+    ],
+    "description": "Pythonite: item with a right-click"
+  },
+  "Block with a right-click": {
+    "scope": "python",
+    "prefix": "modblock",
+    "body": [
+      "@mod.block(sound=\"${2:stone}\")",
+      "def ${1:my_block}(player: Player, world: World, pos: BlockPos):",
+      "    ${0:player.tell(\"Hello\")}"
+    ],
+    "description": "Pythonite: block with a right-click"
+  },
+  "Command": {
+    "scope": "python",
+    "prefix": "modcommand",
+    "body": [
+      "@mod.command",
+      "def ${1:hello}(player: Player):",
+      "    ${0:return \"Hello\"}"
+    ],
+    "description": "Pythonite: command"
+  },
+  "When a player joins": {
+    "scope": "python",
+    "prefix": "modjoin",
+    "body": [
+      "@mod.on.player_join",
+      "def ${1:welcome}(player: Player):",
+      "    ${0:player.tell(f\"Welcome, {player.name}!\")}"
+    ],
+    "description": "Pythonite: when a player joins"
+  },
+  "Every second": {
+    "scope": "python",
+    "prefix": "modevery",
+    "body": [
+      "@mod.every(seconds=${1:1})",
+      "def ${2:tick}(server: Server):",
+      "    for player in server.players:",
+      "        ${0:pass}"
+    ],
+    "description": "Pythonite: every second"
+  },
+  "Potion effect": {
+    "scope": "python",
+    "prefix": "modeffect",
+    "body": [
+      "@mod.effect(kind=\"${2|beneficial,harmful,neutral|}\", every=${3:1})",
+      "def ${1:my_effect}(entity: LivingEntity, level: int):",
+      "    ${0:entity.heal(level)}"
+    ],
+    "description": "Pythonite: potion effect"
+  },
+  "Draw on the screen": {
+    "scope": "python",
+    "prefix": "modhud",
+    "body": [
+      "@mod.hud",
+      "def ${1:my_hud}(gui: Gui, player: Player):",
+      "    ${0:gui.text(\"Hello\", 10, 10)}"
+    ],
+    "description": "Pythonite: draw on the screen"
+  },
+  "Key": {
+    "scope": "python",
+    "prefix": "modkey",
+    "body": [
+      "@mod.key(\"${2:G}\", name=\"${3:My key}\")",
+      "def ${1:my_key}(player: Player):",
+      "    ${0:pass}"
+    ],
+    "description": "Pythonite: key"
+  },
+  "Test": {
+    "scope": "python",
+    "prefix": "modtest",
+    "body": [
+      "@mod.test",
+      "def ${1:works}(test: Test):",
+      "    player = test_player(test)",
+      "    ${0:assert player.health == 20}"
+    ],
+    "description": "Pythonite: test"
+  }
+}

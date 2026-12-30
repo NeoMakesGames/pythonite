@@ -1,7 +1,0 @@
-{
-  "python.analysis.stubPath": "typings",
-  "python.analysis.typeCheckingMode": "off",
-  "python.analysis.diagnosticSeverityOverrides": {
-    "reportMissingModuleSource": "none"
-  }
-}

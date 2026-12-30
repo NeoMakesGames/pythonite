@@ -40,8 +40,39 @@ def project_or_none():
 # ---------------------------------------------------------------------- commands
 
 def new(a):
-    """makes a new mod"""
-    name = a.name.strip()
+    """makes a new, empty mod"""
+    root = create(a.name.strip())
+    say(f"Made {root.name}/\n\n  cd {root.name}\n  pythonite run      start Minecraft with your mod\n\nYour code goes in {root.name}/src/main.py. For a mod that already does something, see: pythonite template")
+
+
+def templates() -> dict:
+    """The name of each template -> (folder, what it shows)."""
+    out = {}
+    for f in sorted((HERE / "templates").glob("*/about.txt")):
+        name, about = f.read_text(encoding="utf-8").strip().split("\n", 1)
+        out[name] = f.parent, about.strip()
+    return out
+
+
+def template(a):
+    """makes a mod from a ready-made one, or lists those: pythonite template "Magic Wands\""""
+    have = templates()
+    plain = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+    if not a.template:
+        say("Ready-made mods to start from:\n")
+        for n, (_, about) in have.items():
+            say(f"  {n:<16} {about}")
+        say(f"\nMake one with:  pythonite template \"{next(iter(have))}\"\nOr with a name of your own:  pythonite template \"{next(iter(have))}\" \"My Mod\"")
+        return
+    hit = next((n for n in have if plain(n) == plain(a.template)), None)
+    if not hit:
+        s = did_you_mean(a.template.title(), have)
+        raise PythoniteError(f"there is no template called \"{a.template}\"" + (f". Did you mean \"{s}\"?" if s else "") + "\nThere are: " + ", ".join(have))
+    root = create((a.name or hit).strip(), have[hit][0])
+    say(f"Made {root.name}/ from {hit}: {have[hit][1]}\n\n  cd {root.name}\n  pythonite run      start Minecraft with it\n\nThe code is in {root.name}/src/. Change anything you like.")
+
+
+def create(name: str, extra: Path | None = None) -> Path:
     modid = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
     if not re.fullmatch(r"[a-z][a-z0-9_]{1,63}", modid):
         raise PythoniteError(f"\"{name}\" can't be used as a mod name. Start with a letter, and use at least two letters or numbers")
@@ -50,16 +81,39 @@ def new(a):
     root = Path.cwd() / modid
     if root.exists() and any(root.iterdir()):
         raise PythoniteError(f"there is already a folder called {modid} here. Delete it, or choose another name")
+    if root.exists():
+        root.rmdir()
     title = name if name != name.lower() or " " in name else name.replace("_", " ").replace("-", " ").title()
-    for f in sorted((HERE / "templates/new").rglob("*")):
-        if f.is_file() and f.suffix != ".pyc":
-            t = root / f.relative_to(HERE / "templates/new").as_posix().replace("dot_", ".").removesuffix(".txt")
-            t.parent.mkdir(parents=True, exist_ok=True)
-            t.write_text(f.read_text(encoding="utf-8").replace("{{id}}", modid).replace("{{name}}", title.replace('"', "'")), encoding="utf-8")
+    title = title.replace('"', "'")
+    for base in (HERE / "templates/new", extra):
+        if base:
+            copy_files(base, root, modid, title)
+    copy_files(HERE / "templates/editor", root, modid, title)
     for d in ("textures", "sounds"):
-        (root / d).mkdir()
-    say(f"Made {modid}/\n\n  cd {modid}\n  pythonite run      start Minecraft with your mod\n\nYour code is in {modid}/src/main.py. The first run downloads Minecraft and Fabric, which takes a few minutes.")
+        (root / d).mkdir(exist_ok=True)
+    p = Project.load(root)
+    tc = toolchain(p)
+    if tc.ready:
+        write_stubs(p, tc)
+    else:
+        say("The first build or run downloads Minecraft and Fabric, which takes a few minutes.\nAfter that, your editor can complete Minecraft's names too.\n")
+    return root
 
+
+def copy_files(base: Path, root: Path, modid: str, title: str, keep=False):
+    for f in sorted(base.rglob("*")):
+        n = f.relative_to(base).as_posix().replace("dot_", ".")
+        if f.is_file() and f.suffix != ".pyc" and n != "about.txt":
+            t = root / n.removesuffix(".txt")
+            if keep and t.exists():
+                continue
+            t.parent.mkdir(parents=True, exist_ok=True)
+            t.write_text(f.read_text(encoding="utf-8").replace("{{id}}", modid).replace("{{name}}", title).replace("{{root}}", root.resolve().as_posix()), encoding="utf-8")
+
+
+def editor_files(p: Project):
+    """Settings that tell each editor where typings/ is. Yours are never changed."""
+    copy_files(HERE / "templates/editor", p.root, p.id, p.name, keep=True)
 
 def do_build(p: Project, testing=False):
     from .builder import build as make
@@ -73,24 +127,99 @@ def do_build(p: Project, testing=False):
         if missing:
             shown = ", ".join(missing[:6]) + (f" and {len(missing) - 6} more" if len(missing) > 6 else "")
             say(f"Using stand-in pictures for {shown}")
+        n = len(unhinted(b.compiler))
+        if n:
+            say(f"{n} parameter{'s have' if n > 1 else ' has'} no type hint, so editors can't complete {'them' if n > 1 else 'it'}. To add what is known: pythonite hints")
         say(f"Built {b.jar.relative_to(p.root)} in {time.time() - t:.1f} s")
     return b, tc
 
 
 def write_stubs(p: Project, tc, force=False):
-    """The typings/ folder, which lets editors complete Minecraft's names."""
-    mark = p.root / "typings" / "made-for.txt"
+    """The typings/ folder, which lets editors complete Minecraft's names. It is a link to the shared cache."""
+    from .settings import home, is_link, remember, share, tidy_typings
     from .toolchain import digest
-    want = f"{tc.key} {digest(HERE / 'stubs.py', HERE / 'api.pyi', HERE / 'names.py')}"
-    if not force and mark.exists() and mark.read_text() == want:
-        return
-    if not force and (p.root / "typings").exists() and not mark.exists() and any((p.root / "typings").iterdir()):
+    at = p.root / "typings"
+    if at.exists() and not is_link(at) and not (at / "made-for.txt").exists() and any(at.iterdir()):
         return      # somebody else's folder
-    from .stubs import write
-    ix = tc.index
-    say("Writing typings/ so your editor knows Minecraft's classes")
-    write(ix, p.root / "typings")
-    mark.write_text(want)
+    want = f"{tc.mc}-{digest(HERE / 'stubs.py', HERE / 'api.pyi', HERE / 'names.py')}-{tc.key.rsplit('-', 1)[-1]}"
+    mark = at / "made-for.txt"
+    if not force and mark.exists() and mark.read_text(encoding="utf-8") == want:
+        return
+    shared = home() / "typings" / want
+    if force or not (shared / "made-for.txt").exists():
+        from .stubs import write
+        ix = tc.index
+        say("Writing the type files, so your editor knows Minecraft's classes")
+        write(ix, shared)
+        (shared / "made-for.txt").write_text(want, encoding="utf-8")
+    share(shared, at)
+    remember(p.root)
+    tidy_typings(shared)
+    editor_files(p)
+
+
+def config(a):
+    """shows or changes the settings of this computer: pythonite config cache_location D:/pythonite"""
+    from . import settings as S
+    if a.key not in (None, "cache_location"):
+        raise PythoniteError(f"there is no setting \"{a.key}\". There is: cache_location")
+    now = S.home()
+    if a.value is None:
+        say(f"cache_location = {now}   ({S.size(now) / 1e6:.0f} MB, shared by all your mods)")
+        if not a.key:
+            say(f"\nTo change it:  pythonite config cache_location FOLDER\nTo go back:    pythonite config cache_location default\nSettings file: {S.base()[0] / 'config.json'}")
+        return
+    if os.environ.get("PYTHONITE_HOME"):
+        raise PythoniteError("the environment variable PYTHONITE_HOME decides where the cache is. Remove it first.")
+    new = S.cache_folder(a.value)
+    if new.resolve() == now.resolve():
+        say(f"The cache is already in {now}")
+    elif now.resolve() in new.resolve().parents or new.resolve() in now.resolve().parents:
+        raise PythoniteError(f"one of the folders is inside the other: {now} and {new}")
+    else:
+        mb = S.size(now) / 1e6
+        if mb:
+            say(f"Moving {mb:.0f} MB from {now} to {new}")
+            mods = [(r, (r / "typings").resolve().relative_to(now.resolve())) for r in S.projects() if S.is_link(r / "typings") and (r / "typings").exists() and (r / "typings").resolve().is_relative_to(now.resolve())]
+            S.move(now, new)
+            for r, x in mods:
+                if (new / x).is_dir():
+                    S.share(new / x, r / "typings")
+        say(f"The cache is now in {new}")
+    c = S.load()
+    c.pop("cache_location", None)
+    if a.value != "default":
+        c["cache_location"] = str(new)
+    S.save(c)
+
+
+def unhinted(c) -> list:
+    from .hints import missing
+    return [x for m in c.prog.modules.values() for x in missing(c.prog, m)]
+
+
+def hints(a):
+    """adds the type hints that are known to your files, so editors can complete everything"""
+    from .hints import missing, rewrite
+    from .output import Compiler
+    p = Project.find(Path.cwd())
+    tc = toolchain(p)
+    write_stubs(p, tc)
+    c = Compiler(tc.with_extras(p)[0], p.id, p.name, p.root, True)      # with the tests
+    c.compile(p.sources)
+    total = 0
+    for m in c.prog.modules.values():
+        todo = missing(c.prog, m)
+        if todo:
+            raw = m.path.read_bytes()
+            new = rewrite(m.src, todo)
+            m.path.write_bytes((b"\xef\xbb\xbf" if raw[:3] == b"\xef\xbb\xbf" else b"") + (new.replace("\n", "\r\n") if b"\r\n" in raw else new).encode())
+            say(f"{m.path.relative_to(p.root).as_posix()}: added {len(todo)}")
+            total += len(todo)
+    if not total:
+        say("Nothing to add")
+    if c.prog.errors:
+        say(f"Your code has {len(c.prog.errors)} mistake{'s' * (len(c.prog.errors) > 1)}, so some hints may be missing. See them with: pythonite build")
 
 
 def build(a):
@@ -99,7 +228,7 @@ def build(a):
 
 
 def mods_folder(p: Project, run: Path, jar: Path, tc, *more):
-    """Puts exactly the jars this run needs into run/mods, and keeps other mods you put there."""
+    """Puts your mod into run/mods, next to other mods you put there. Returns Java options for the other jars it needs."""
     from .builder import other_mods
     mods = run / "mods"
     mods.mkdir(parents=True, exist_ok=True)
@@ -109,11 +238,10 @@ def mods_folder(p: Project, run: Path, jar: Path, tc, *more):
             (mods / n).unlink(missing_ok=True)
         except PermissionError:
             raise PythoniteError(f"{n} is in use. Close the Minecraft window from the last run first.")
-    libs = [x for x in other_mods([p.root / x for x in p.libraries])]
-    jars = [jar, tc.fabric_api_jar, *libs, *more]
-    for j in jars:
-        shutil.copy2(j, mods / j.name)
-    mine.write_text("\n".join(j.name for j in jars), encoding="utf-8")
+    shutil.copy2(jar, mods / jar.name)
+    mine.write_text(jar.name, encoding="utf-8")
+    # The rest is used from where it is, instead of being copied into each project.
+    return [f"-Dfabric.addMods={os.pathsep.join(map(str, [tc.fabric_api_jar, *other_mods([p.root / x for x in p.libraries]), *more]))}", f"-Dpythonite.envs={tc.home / 'envs'}"]
 
 
 def run(a):
@@ -122,8 +250,10 @@ def run(a):
     p = Project.find(Path.cwd())
     b, tc = do_build(p)
     folder = p.root / "run"
-    mods_folder(p, folder, b.jar, tc)
+    props = mods_folder(p, folder, b.jar, tc)
+    shutil.rmtree(folder / "natives", ignore_errors=True)       # versions before 0.2 kept them here
     cmd = tc.client_command(folder, a.name)
+    cmd[1:1] = props
     say("Starting Minecraft. Your changes appear after you run this again.")
     r = subprocess.run(cmd, cwd=folder, env=java_env())
     if r.returncode not in (0, 130, 143):
@@ -156,12 +286,12 @@ def test(a):
     if not b.compiler.d.tests:
         raise PythoniteError("there are no tests yet. Write one like this:\n\n@mod.test\ndef works(test):\n    assert 1 + 1 == 2")
     run_ = p.build / "test/run"
-    mods_folder(p, run_, b.jar, tc, tc.gametest_jar)
+    props = mods_folder(p, run_, b.jar, tc, tc.gametest_jar)
     report, log = run_ / "report.xml", run_ / "log.txt"
     say(f"Running {len(b.compiler.d.tests)} tests in Minecraft")
     with open(log, "wb") as f:
         try:
-            subprocess.run(tc.server_command("-Dfabric-api.gametest", f"-Dfabric-api.gametest.report-file={report}"), cwd=run_, stdout=f, stderr=f, env=java_env(), timeout=a.timeout)
+            subprocess.run(tc.server_command(*props, "-Dfabric-api.gametest", f"-Dfabric-api.gametest.report-file={report}"), cwd=run_, stdout=f, stderr=f, env=java_env(), timeout=a.timeout)
         except subprocess.TimeoutExpired:
             raise PythoniteError(f"the tests took longer than {a.timeout} seconds and were stopped. The log is in {log}")
     text = log.read_text(encoding="utf-8", errors="replace")
@@ -180,6 +310,8 @@ def test(a):
     if bad:
         w = explain(text)
         raise PythoniteError(f"{bad} of {n} tests failed.\n{w}\nEverything the game printed is in {log}")
+    for x in ("world", ".fabric", "logs"):      # about 15 MB that nobody needs now
+        shutil.rmtree(run_ / x, ignore_errors=True)
     say(f"All {n} tests passed")
 
 
@@ -303,15 +435,16 @@ def find(a):
         raise PythoniteError(f"nothing in Minecraft {tc.mc} is called \"{a.text}\"")
 
 
-def stubs(a):
-    """writes typings/ again, for your editor"""
+def editor(a):
+    """sets up your editor again: typings/ and the settings that are missing"""
     p = Project.find(Path.cwd())
     write_stubs(p, toolchain(p), force=True)
 
 
 def doctor(a):
     """checks that everything Pythonite needs is there"""
-    from .toolchain import home, java_version
+    from .settings import home, size
+    from .toolchain import java_version
     say(f"Pythonite  {__version__}, Python {sys.version.split()[0]}, {sys.platform}")
     p = project_or_none()
     say(f"Mod        {p.id} {p.version} in {p.root}" if p else "Mod        none in this folder")
@@ -320,8 +453,7 @@ def doctor(a):
     say(f"Minecraft  {tc.mc}, Fabric Loader {tc.loader}, Fabric API {tc.fapi}")
     n = sum(1 for _ in tc.index.names())
     say(f"Classes    {n} known")
-    size = sum(f.stat().st_size for f in home().rglob("*") if f.is_file())
-    say(f"Downloads  {size / 1e6:.0f} MB in {home()}")
+    say(f"Cache      {size(home()) / 1e6:.0f} MB in {home()}")
     say("Everything is ready")
 
 
@@ -332,11 +464,17 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="pythonite", description="Write Minecraft mods in Python.")
     ap.add_argument("--version", action="version", version=f"pythonite {__version__}")
     sub = ap.add_subparsers(dest="cmd", metavar="command")
-    for f in (new, run, build, test, install, show, find, java, stubs, doctor):
+    for f in (new, template, run, build, test, install, hints, show, find, java, editor, config, doctor):
         c = sub.add_parser(f.__name__, help=f.__doc__, description=f.__doc__)
         c.set_defaults(f=f)
         if f is new:
             c.add_argument("name", help="the name of your mod, such as magic_wands")
+        elif f is template:
+            c.add_argument("template", nargs="?", help="which one; leave it out to see them all")
+            c.add_argument("name", nargs="?", help="another name for your mod")
+        elif f is config:
+            c.add_argument("key", nargs="?", metavar="setting", help="cache_location")
+            c.add_argument("value", nargs="?", help="a folder, or: default")
         elif f is run:
             c.add_argument("--name", default="Dev", help="the player name to use")
         elif f is test:

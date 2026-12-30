@@ -70,7 +70,7 @@ public final class Worker {
         for (String n : names) Files.writeString(dir.resolve(n), resource(n));
         List<String> py = findPython();
         if (!req.isEmpty()) {
-            Path env = dir.resolve("env-" + Integer.toHexString((req + py).hashCode())), done = env.resolve("ready");
+            Path env = Path.of(System.getProperty("pythonite.envs", dir.toString())).resolve("env-" + Integer.toHexString((req + py).hashCode())), done = env.resolve("ready");
             Path exe = env.resolve(System.getProperty("os.name").startsWith("Windows") ? "Scripts/python.exe" : "bin/python");
             if (!Files.exists(done)) {
                 Py.LOG.info("Installing Python packages for {}: {}. This happens once.", Mods.MOD, req.replace("\n", ", "));

@@ -289,7 +289,7 @@ class Decls:
             if hasattr(g, "func"):
                 k, call = next(x for x in (self.mod_part(g.module, d) for d in s.decorator_list) if x[0] in ("item", "block", "effect", "key"))
                 g.type = {"item": cls(RT + "EasyItem"), "block": cls(RT + "EasyBlock"), "effect": cls(HOLDER, cls(EFFECT)), "key": cls(MC + "client/KeyMapping")}[k]
-                self.ids[f"\x03{g.module.name}:{g.jname}\x04"] = f"{self.modid}:{g.name.lower()}"
+                self.ids[f"\x03{g.module.name}:{g.jname}\x04"] = f"{self.modid}:{call.args[0].value if isinstance(call, ast.Call) and call.args and isinstance(call.args[0], ast.Constant) else g.name.lower()}"
                 return
             if isinstance(s, ast.AnnAssign):
                 g.type = self.p.ann(s.annotation, g.module)
@@ -307,7 +307,11 @@ class Decls:
                 self.ids.setdefault(f"\x03{g.module.name}:{g.jname}\x04", self.ids.get(e.code))
             else:
                 b = self.p.Body(self.p, g.module, None, None)
-                ps = b.parts(c.value(s.value), len(t.elts), s) if not isinstance(s.value, ast.Tuple) else [c.value(x) for x in s.value.elts]
+                whole = None if isinstance(s.value, ast.Tuple) else c.value(s.value)
+                ps = [c.value(x) for x in s.value.elts] if whole is None else b.parts(whole, len(t.elts), s)
+                for i, x in enumerate(t.elts):
+                    if getattr(x, "id", "") == g.name:      # HELMET, CHEST, LEGS, BOOTS = mod.armor(...)
+                        self.ids.setdefault(f"\x03{g.module.name}:{g.jname}\x04", self.ids.get(ps[i].code if whole is None else f"{whole.code}/{i}"))
                 gt = next(widen_local(p.type) for x, p in zip(t.elts, ps) if getattr(x, "id", "") == g.name)
             if gt.kind in ("null", "unknown") or any(a.kind == "unknown" for a in gt.args):
                 ex = {LIST: "list[str]", MAP: "dict[str, int]"}.get(gt.name, "Player | None")
@@ -1027,7 +1031,7 @@ class Decls:
         params = s.args.args
         hints = [None] * len(params)
         for i, x in enumerate(params):
-            if x.annotation is None and x.arg in ("player", "source") and i == 0:
+            if x.arg in ("player", "source") and i == 0:
                 hints[i] = cls(SERVERPLAYER if x.arg == "player" else SOURCE)
         f.hint_params = hints
         ps, args, call = self.p.signature(f), [], []
@@ -1099,7 +1103,7 @@ class Decls:
         a = f.node.args.args
         if not a or a[0].arg != "player":
             raise CompileError(f"the first parameter of a @mod.{f.remote} function must be `player`", f.node, f"def {f.name}(player, ...):")
-        if f.params is None and a[0].annotation is None:
+        if f.params is None:
             f.hint_params = [cls(SERVERPLAYER if f.remote == "server_call" else PLAYER)]
         return self.p.signature(f)
 

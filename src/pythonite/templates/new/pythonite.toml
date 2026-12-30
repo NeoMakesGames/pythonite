@@ -1,7 +1,7 @@
 id = "{{id}}"
 name = "{{name}}"
 version = "1.0.0"
-description = "My first mod"
+description = ""
 authors = ["Me"]
 license = "MIT"
 

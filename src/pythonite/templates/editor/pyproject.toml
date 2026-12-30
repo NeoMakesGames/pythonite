@@ -1,0 +1,33 @@
+# Tells editors and type checkers where Minecraft's classes are.
+# Pythonite checks your code when you build, so their own checks are off:
+# they don't know that "diamond" can be an item, for example.
+
+[tool.pyright]
+stubPath = "typings"
+extraPaths = ["src", "typings"]
+typeCheckingMode = "off"
+reportMissingModuleSource = false
+
+[tool.basedpyright]
+stubPath = "typings"
+extraPaths = ["src", "typings"]
+typeCheckingMode = "off"
+reportMissingModuleSource = false
+
+[tool.ty.environment]
+extra-paths = ["src", "typings"]
+
+[tool.ty.rules]
+all = "ignore"
+
+[tool.pyrefly]
+search-path = ["src", "typings"]
+disable-type-errors-in-ide = true
+
+[tool.mypy]
+mypy_path = "src,typings"
+ignore_errors = true
+
+[tool.zuban]
+mypy_path = "src,typings"
+ignore_errors = true

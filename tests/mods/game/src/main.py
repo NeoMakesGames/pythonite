@@ -419,3 +419,6 @@ def call_mixins(test):
     pig.health = 5
     pig.heal(1)
     assert pig.health == 9
+
+
+mod.shaped(HELMET, ["ddd", "d d"], {"d": "dirt"}, id="helm_from_dirt")

@@ -1,0 +1,11 @@
+{
+  "python.analysis.stubPath": "typings",
+  "python.analysis.extraPaths": ["src", "typings"],
+  "python.analysis.typeCheckingMode": "off",
+  "python.analysis.autoImportCompletions": true,
+  "python.analysis.diagnosticSeverityOverrides": { "reportMissingModuleSource": "none" },
+  "python.autoComplete.extraPaths": ["src", "typings"],
+  "editor.quickSuggestions": { "strings": "on" },
+  "files.watcherExclude": { "run/**": true, "build/**": true },
+  "search.exclude": { "typings": true, "run": true, "build": true }
+}

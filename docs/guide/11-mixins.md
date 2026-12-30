@@ -39,7 +39,7 @@ If the method returns something, use `ci.return_value = ...` and it is cancelled
 
 ```python
 @mixin.modify_return(LivingEntity, "getMaxHealth")
-def tougher_creepers(self, result):
+def tougher_creepers(self: LivingEntity, result: float):
     if isinstance(self, Creeper):
         return result * 2
     return result
@@ -51,7 +51,7 @@ def tougher_creepers(self, result):
 
 ```python
 @mixin.wrap_method(LivingEntity, "heal")
-def better_healing(self, heal, original):
+def better_healing(self: LivingEntity, heal: float, original):
     original(heal * 1.5)
 ```
 

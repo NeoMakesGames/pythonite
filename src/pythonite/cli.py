@@ -177,9 +177,8 @@ def config(a):
     elif now.resolve() in new.resolve().parents or new.resolve() in now.resolve().parents:
         raise PythoniteError(f"one of the folders is inside the other: {now} and {new}")
     else:
-        mb = S.size(now) / 1e6
-        if mb:
-            say(f"Moving {mb:.0f} MB from {now} to {new}")
+        if any((now / x).exists() for x in S.PARTS):
+            say(f"Moving {S.size(now) / 1e6:.0f} MB from {now} to {new}")
             mods = [(r, (r / "typings").resolve().relative_to(now.resolve())) for r in S.projects() if S.is_link(r / "typings") and (r / "typings").exists() and (r / "typings").resolve().is_relative_to(now.resolve())]
             S.move(now, new)
             for r, x in mods:

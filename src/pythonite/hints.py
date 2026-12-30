@@ -59,6 +59,9 @@ def missing(prog, mod) -> list:
             if a.annotation is None and (d is None or f.node.args.args.index(a) < plain):
                 n, need = name_of(t)
                 if n:
+                    base = mod.pkg.replace("/", ".")            # classes of your own files
+                    root = base[:len(base) - len(mod.name)]
+                    need = {(p[len(root):] if p.startswith(root) else p, c) for p, c in need if p != base}
                     out.append((a, n, need))
     return out
 

@@ -48,7 +48,7 @@ GEMS = mod.tag("gems", [RUBY, "diamond", "emerald"])
 
 
 @mod.item()
-def gem_finder(player):
+def gem_finder(player: Player):
     for i in range(9):
         stack = player.inventory.get_item(i)
         if stack.is_(GEMS):

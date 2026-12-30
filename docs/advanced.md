@@ -29,13 +29,13 @@ class TrashMenu(AbstractContainerMenu):
             self.add_slot(Slot(self.trash, i, 62 + i * 18, 20))
         self.add_standard_inventory_slots(inventory, 8, 51)
 
-    def quick_move_stack(self, player, slot_index):
+    def quick_move_stack(self, player: Player, slot_index: int):
         slot = self.slots[slot_index]
         if slot_index >= 3 and slot.has_item():
             slot.set_by_player(ItemStack.EMPTY)
         return ItemStack.EMPTY
 
-    def still_valid(self, player):
+    def still_valid(self, player: Player):
         return True
 
 
@@ -46,7 +46,7 @@ class TrashScreen(AbstractContainerScreen[TrashMenu]):
     def __init__(self, menu: TrashMenu, inventory: Inventory, title: Text):
         super().__init__(menu, inventory, title, 176, 133)
 
-    def extract_contents(self, gui, mouse_x, mouse_y, a):
+    def extract_contents(self, gui: Gui, mouse_x: int, mouse_y: int, a: float):
         gui.rect(self.left_pos, self.top_pos, self.image_width, self.image_height, 0xC6C6C6)
         for slot in self.menu.slots:
             gui.rect(self.left_pos + slot.x - 1, self.top_pos + slot.y - 1, 18, 18, 0x8B8B8B)
@@ -57,7 +57,7 @@ MenuScreens.register(TRASH_MENU, TrashScreen)
 
 
 @mod.block()
-def trash_can(player):
+def trash_can(player: Player):
     player.open_menu(SimpleMenuProvider(lambda id, inventory, p: TrashMenu(id, inventory), "Trash"))
 ```
 
@@ -95,7 +95,7 @@ PEDESTAL = mod.block(entity=PedestalEntity, transparent=True)
 
 
 @PEDESTAL.on_use
-def place_item(player, world, pos, state):
+def place_item(player: Player, world: World, pos: BlockPos, state: BlockState):
     e = world.get_block_entity(pos)
     if isinstance(e, PedestalEntity):
         e.item = player.held_item.copy_with_count(1)
@@ -115,12 +115,12 @@ class PedestalRenderer(BlockEntityRenderer[PedestalEntity, PedestalState]):
     def create_render_state(self):
         return PedestalState()
 
-    def extract_render_state(self, block_entity, state, partial_ticks, camera_position, break_progress):
+    def extract_render_state(self, block_entity: PedestalEntity, state: PedestalState, partial_ticks: float, camera_position: Vec3, break_progress):
         super().extract_render_state(block_entity, state, partial_ticks, camera_position, break_progress)
         state.angle = (block_entity.level.game_time + partial_ticks) * 4
         self.models.update_for_top_item(state.item, block_entity.item, ItemDisplayContext.GROUND, block_entity.level, None, 0)
 
-    def submit(self, state, pose, collector, camera):
+    def submit(self, state: PedestalState, pose, collector, camera):
         pose.push_pose()
         pose.translate(0.5, 1.2, 0.5)
         pose.scale(1.5, 1.5, 1.5)
@@ -167,7 +167,7 @@ EntityRendererRegistry.register(ROCK, ThrownItemRenderer)
 
 
 @ROCK_ITEM.on_use
-def throw_rock(player, stack):
+def throw_rock(player: Player, stack: ItemStack):
     player.shoot(ROCK, speed=1.5)
     stack.shrink(1)
 ```

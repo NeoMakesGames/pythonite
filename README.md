@@ -9,14 +9,14 @@ mod = Mod()
 
 
 @mod.item(max_count=1, cooldown=0.5)
-def lightning_wand(player):
+def lightning_wand(player: Player):
     target = player.looking_at(50)
     if target:
         player.world.strike_lightning(target)
 
 
 @mod.command
-def heal(player):
+def heal(player: Player):
     player.health = player.max_health
     return "Good as new"
 ```
@@ -29,6 +29,7 @@ That is a whole mod: a wand with its name, picture and cooldown, and a `/heal` c
 - **Nothing is out of reach.** The objects you get are Minecraft's own, and every class of the game, the Fabric API and other mods can be imported, extended and changed, with mixins if needed.
 - **It is a real Fabric mod.** Your Python is compiled, so there is no Python in the game to slow it down. Players need Fabric Loader, the Fabric API and your jar, nothing else.
 - **Python packages work too.** Functions marked `@python` run in real Python next to the game, with NumPy or anything from PyPI.
+- **Your editor helps.** Completion and documentation for all of Minecraft, in VS Code, PyCharm and any editor with a Python language server.
 - **Mistakes are found early.** Wrong names, types, item ids, and client code used on the server are errors when you build, with the line and a hint.
 
 ## Start
@@ -37,7 +38,7 @@ You need Python 3.11 or newer. Java, Minecraft and Fabric are downloaded for you
 
 ```
 pip install pythonite
-pythonite new "Magic Wands"
+pythonite template "Magic Wands"
 cd magic_wands
 pythonite run
 ```

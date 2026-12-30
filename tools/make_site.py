@@ -71,7 +71,7 @@ HOME = """
 <section class="hero" id="home"><div><h1>Minecraft mods, written in Python</h1>
 <p>Pythonite turns short Python files into normal Fabric mods. Make a wand in five lines, or change anything in the game.</p>
 <pre>pip install pythonite
-pythonite new "Magic Wands"
+pythonite template "Magic Wands"
 cd magic_wands
 pythonite run</pre>
 <a class="go" href="#first-mod">Make your first mod</a></div><img src="images/wand.png" alt="A player using a wand that calls lightning"></section>

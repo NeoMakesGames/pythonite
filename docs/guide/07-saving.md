@@ -17,7 +17,7 @@ HOME = mod.data("home", type=BlockPos)
 
 
 @mod.item()
-def fireball_staff(player, world):
+def fireball_staff(player: Player, world: World):
     if MANA[player] < 20:
         player.actionbar("&9Not enough mana")
         return
@@ -26,7 +26,7 @@ def fireball_staff(player, world):
 
 
 @mod.every(seconds=1)
-def recharge(server):
+def recharge(server: Server):
     for player in server.players:
         MANA[player] = min(100, MANA[player] + 5)
 ```
@@ -51,7 +51,7 @@ COUNTER = mod.block(entity=CounterEntity)
 
 
 @COUNTER.on_use
-def count(player, world, pos):
+def count(player: Player, world: World, pos: BlockPos):
     counter = world.get_block_entity(pos)
     if isinstance(counter, CounterEntity):
         counter.clicks += 1
@@ -77,7 +77,7 @@ BIG_CHEST = mod.block(entity=BigChestEntity, tool="axe", sound="wood")
 
 
 @BIG_CHEST.on_use
-def open_chest(player, world, pos):
+def open_chest(player: Player, world: World, pos: BlockPos):
     chest = world.get_block_entity(pos)
     if isinstance(chest, BigChestEntity):
         chest.items.open(player, "Big Chest")
@@ -90,7 +90,7 @@ BACKPACK_ITEMS = mod.data("backpack", Storage(27))
 
 
 @mod.item(max_count=1)
-def backpack(player):
+def backpack(player: Player):
     BACKPACK_ITEMS[player].open(player, "Backpack")
 ```
 
@@ -107,7 +107,7 @@ class Settings:
 
 
 @mod.item()
-def jump_boots(player):
+def jump_boots(player: Player):
     player.launch(0, Settings.jump_height, 0)
     player.tell(Settings.greeting)
 ```

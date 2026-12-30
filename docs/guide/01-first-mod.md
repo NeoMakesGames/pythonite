@@ -10,16 +10,18 @@ You need Python 3.11 or newer. In a terminal:
 
 ```
 pip install pythonite
-pythonite new "Magic Wands"
+pythonite template "Magic Wands"
 cd magic_wands
 pythonite run
 ```
 
-If you got Pythonite as a file, use its name instead: `pip install pythonite-0.1.1-py3-none-any.whl`.
+If you got Pythonite as a file, use its name instead: `pip install pythonite-0.2.0-py3-none-any.whl`.
 
-The first `run` downloads Minecraft, Fabric and Java into a folder called `.pythonite` in your home folder, so it takes a few minutes. After that, a build takes a few seconds. The game opens with a test player called Dev, and your normal Minecraft is not touched.
+`pythonite template` makes a mod that already does something, so you have code to play with. When you want to start from nothing, use `pythonite new "My Mod"`. To see all the ready-made ones, use `pythonite template` alone.
 
-Create a world in **Creative** mode. Press `E`, go to the last page of tabs, and you will find a tab with your mod's name. Take the lightning wand, look at the ground and right-click.
+The first `run` downloads Minecraft, Fabric and, if you don't have it, Java 25, so it takes a few minutes. After that, a build takes a few seconds. The game opens with a test player called Dev, and your normal Minecraft is not touched.
+
+Create a world in **Creative** mode. Press `E`, go to the last page of tabs, and you will find the Magic Wands tab. Take the lightning wand, look at the ground and right-click.
 
 ![A player holding a wand while lightning strikes](../images/wand.png)
 
@@ -31,13 +33,14 @@ Create a world in **Creative** mode. Press `E`, go to the last page of tabs, and
 | `pythonite.toml` | the name, version and settings of your mod |
 | `textures/` | your pictures (`.png`) |
 | `sounds/` | your sounds (`.ogg`) |
-| `typings/` | made by Pythonite, so your editor can complete names |
+| `typings/` | made by Pythonite, so your editor can complete names. It is a link to a folder that all your mods share |
+| `pyproject.toml`, `.vscode/`, `.idea/`, `.jedi/` | settings that tell editors about `typings/` |
 | `run/` | the test game: its worlds and settings |
 | `build/` | the finished jar |
 
 ## Reading the code
 
-Open `src/main.py`. This is the important part:
+Open `src/main.py`. This is the first wand:
 
 ```python
 from pythonite import *
@@ -46,7 +49,7 @@ mod = Mod()
 
 
 @mod.item(max_count=1, cooldown=0.5)
-def lightning_wand(player):
+def lightning_wand(player: Player):
     """Right-click to strike whatever you are looking at."""
     target = player.looking_at(50)
     if target:
@@ -56,7 +59,7 @@ def lightning_wand(player):
 - `mod = Mod()` is your mod. Everything you add to the game starts with `mod.`
 - `@mod.item()` above a function makes a new item. The function runs when a player right-clicks with it.
 - The function's name becomes the item's id, `magic_wands:lightning_wand`, and its name in the game, "Lightning Wand".
-- `player` is the player who clicked. You choose which things you want to receive: a function with `player, world, stack` gets the world and the item stack too.
+- `player: Player` is the player who clicked. The part after the colon is a *type hint*. Pythonite would know it anyway, but your editor needs it to list what a player can do. You choose which things you want to receive: a function with `player, world, stack` gets the world and the item stack too.
 - `player.looking_at(50)` gives the position of the block the player looks at, up to 50 blocks away, or `None` if that is only sky. That is why there is an `if`.
 
 ## Change something
@@ -66,7 +69,7 @@ Close the game, change the code, and use `pythonite run` again. Make the wand ex
 <!-- alone -->
 ```python
 @mod.item(max_count=1, cooldown=0.5)
-def lightning_wand(player, world):
+def lightning_wand(player: Player, world: World):
     target = player.looking_at(50)
     if target:
         world.strike_lightning(target)
@@ -89,19 +92,36 @@ src/main.py:11: error: Player has no `tel`
 
 Fix the line the arrow points at and try again.
 
-## Set up your editor
+## Your editor
 
-In **VS Code**, install the Python extension and open your mod's folder. That is all: completion works because of the `typings/` folder. In **PyCharm**, right-click `typings` and choose *Mark Directory as > Sources Root*.
+Open the mod's folder (not just the file) in your editor. After the first build, it completes the names of Pythonite, Minecraft and Fabric, and shows what they do. In **VS Code** you only need the Python extension. **PyCharm** and editors that use Pyright, Pylance, Jedi, ty, Pyrefly or Zuban find their settings in the folder.
 
-An editor can't know what `player` is in `def lightning_wand(player)`. Pythonite does know, so the code works, but if you want the editor to list everything a player can do, say it:
+For parameters, an editor can only help if the type is written: `player: Player`. You can leave it out and let Pythonite add it:
 
-<!-- alone -->
-```python
-@mod.item()
-def jump_stick(player: Player, world: ServerWorld):
-    player.launch(0, 1, 0)
+```
+$ pythonite hints
+src/main.py: added 3
 ```
 
-Type hints like `player: Player` are optional almost everywhere. The [reference](../reference.md#python-in-pythonite) says where they are needed.
+This changes only the lines that define functions. It is safe to use as often as you like.
+
+In VS Code there is more:
+
+- Type `moditem`, `modblock`, `modcommand`, `modkey` or `modtest` to insert a whole function. `mod` lists them all.
+- `Ctrl+Shift+B` builds, and shows mistakes in the *Problems* list, where a click takes you to the line.
+- *Terminal > Run Task* has "run Minecraft", "test" and "add type hints".
+
+Many editors also complete ids inside quotes, such as `player.give("dia...")`. If yours doesn't, `Items.DIAMOND` works in all of them.
+
+If names stop completing, use `pythonite editor` to set it up again.
+
+## Disk space
+
+What all mods need (Minecraft, its textures and sounds, Fabric, the type files, Python packages) is kept once for all of them. To see where, or to move it to another drive:
+
+```
+pythonite config
+pythonite config cache_location D:\pythonite
+```
 
 Next: [Items](02-items.md)

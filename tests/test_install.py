@@ -13,6 +13,9 @@ def test_new_from_wheel(tmp_path):
     venv.create(tmp_path / "env", with_pip=True)
     exe = tmp_path / "env" / ("Scripts" if os.name == "nt" else "bin")
     subprocess.run([exe / "python", "-m", "pip", "install", "-q", "--compile", *(tmp_path / "dist").glob("*.whl")], check=True)
-    subprocess.run([exe / "pythonite", "new", "My Mod"], check=True, cwd=tmp_path)
+    subprocess.run([exe / "pythonite", "new", "My Mod"], check=True, cwd=tmp_path, env={**os.environ, "PYTHONITE_HOME": str(tmp_path / "cache")})
     made = {p.relative_to(tmp_path / "my_mod").as_posix() for p in (tmp_path / "my_mod").rglob("*") if p.is_file()}
-    assert made == {"pythonite.toml", ".gitignore", ".vscode/settings.json", "src/main.py"}
+    assert {"pythonite.toml", ".gitignore", ".vscode/settings.json", ".idea/pythonite.iml", ".jedi/project.json", "pyproject.toml", "src/main.py"} <= made
+    assert not any(n.endswith((".pyc", ".txt")) for n in made)
+    listed = subprocess.run([exe / "pythonite", "template"], check=True, cwd=tmp_path, capture_output=True, text=True).stdout
+    assert "Magic Wands" in listed and "Spell Book" in listed

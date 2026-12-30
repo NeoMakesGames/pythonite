@@ -44,7 +44,7 @@ COOKIE = mod.food("sky_cookie", food=Food(2, 0.3, always_edible=True))
 
 
 @COOKIE.on_eat
-def ate_cookie(player):
+def ate_cookie(player: Player):
     player.add_effect("levitation", 3)
     player.add_effect("slow_falling", 10)
 ```
@@ -72,7 +72,7 @@ WOODEN_SPOON = mod.shovel(material="wood", name="Giant Spoon")
 
 
 @RUBY_SWORD.on_hit
-def sword_hit(attacker, target, world):
+def sword_hit(attacker: LivingEntity, target: LivingEntity, world: World):
     target.set_on_fire(4)
     world.particles("flame", target, count=20)
 ```
@@ -95,12 +95,12 @@ Two wands of the same kind can have different contents. `read` and `write` store
 
 ```python
 @mod.item(max_count=1)
-def soul_jar(player, stack):
+def soul_jar(player: Player, stack: ItemStack):
     player.tell(f"This jar holds {stack.read('souls', 0)} souls")
 
 
 @soul_jar.on_hit
-def collect(attacker, target, stack):
+def collect(attacker: LivingEntity, target: LivingEntity, stack: ItemStack):
     souls = stack.read("souls", 0) + 1
     stack.write("souls", souls)
     stack.name = f"Soul Jar ({souls})"

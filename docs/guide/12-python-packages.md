@@ -18,7 +18,7 @@ def analyse(heights: list[int]) -> dict[str, float]:
 
 
 @mod.command
-async def terrain(player, size: int = 20):
+async def terrain(player: Player, size: int = 20):
     world = player.world
     x, z = player.block_pos.x, player.block_pos.z
     heights = [world.surface(x + i, z + j).y for i in range(size) for j in range(size)]
@@ -63,7 +63,7 @@ def mood_of(text: str) -> str:
 
 
 @mod.on.chat
-async def read_mood(player, message):
+async def read_mood(player: Player, message: str):
     if await mood_of(message) == "NEGATIVE":
         player.tell("Cheer up! Have a cake.")
         player.give("cake")
@@ -85,7 +85,7 @@ def count_primes(limit: int) -> int:
 
 
 @mod.command
-async def primes(player, limit: int):
+async def primes(player: Player, limit: int):
     n = await background(lambda: count_primes(limit))
     player.tell(f"{n} primes below {limit}")
 ```

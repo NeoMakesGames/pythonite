@@ -24,7 +24,7 @@ mod = Mod()
 
 
 @mod.item()
-def statue_wand(player):
+def statue_wand(player: Player):
     target = player.looking_at_entity(20)
     if isinstance(target, Mob):
         target.set_no_ai(True)
@@ -62,7 +62,7 @@ from net.minecraft.world.phys import AABB
 
 
 @mod.item()
-def pig_counter(player, world):
+def pig_counter(player: Player, world: World):
     box = AABB(player.block_pos).inflate(30)
     pigs = world.get_entities_of_class(Pig, box)
     player.tell(f"{len(pigs)} pigs nearby")
@@ -90,7 +90,7 @@ class TeleportSnowball(Snowball):
 
 
 @mod.item(max_count=16)
-def teleport_ball(player, world, stack):
+def teleport_ball(player: Player, world: World, stack: ItemStack):
     ball = TeleportSnowball(world, player, stack)
     ball.shoot_from_rotation(player, player.x_rot, player.y_rot, 0, 1.5, 0)
     world.add_fresh_entity(ball)
@@ -110,7 +110,7 @@ from net.minecraft.world.entity.monster import Creeper
 
 
 @mod.on.entity_load
-def fast_creepers(entity):
+def fast_creepers(entity: Entity):
     if isinstance(entity, Creeper):
         entity.max_swell = 5
         entity.explosion_radius = 6

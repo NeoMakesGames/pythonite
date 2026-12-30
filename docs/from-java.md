@@ -60,7 +60,7 @@ class Chisel(Item):
             return True
         return super().use_on(context)
 
-    def get_name(self, stack):
+    def get_name(self, stack: ItemStack):
         return "Chisel of Doom"
 ```
 

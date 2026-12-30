@@ -12,7 +12,8 @@
 
 | | |
 |---|---|
-| `pythonite new NAME` | makes a new mod |
+| `pythonite new NAME` | makes an empty mod |
+| `pythonite template [WHICH] [NAME]` | makes a mod from a ready-made one: "Magic Wands", "Gem Tools", "Creatures" or "Spell Book". Alone, lists them |
 | `pythonite run` | builds it and starts Minecraft with it (`--name Alex` changes the player's name) |
 | `pythonite build` | makes the jar in `build/` |
 | `pythonite test` | runs the `@mod.test` functions in the game |
@@ -20,12 +21,16 @@
 | `pythonite show CLASS [WORD]` | lists what a class has |
 | `pythonite find WORD` | searches classes and ids |
 | `pythonite java` | lists the Java made from your code |
-| `pythonite stubs` | writes `typings/` again |
+| `pythonite hints` | adds the type hints that are known to your code, so editors can complete it |
+| `pythonite editor` | sets up `typings/` and missing editor settings again |
+| `pythonite config [SETTING] [VALUE]` | shows or changes the settings of this computer |
 | `pythonite doctor` | shows versions and folders, and checks that everything is there |
 
 Other mods that you want in the test game go in `run/mods`.
 
-Environment variables: `PYTHONITE_HOME` is where downloads go (normally `.pythonite` in your home folder), `PYTHONITE_JAVA` is a JDK to use, and `PYTHONITE_PYTHON` is the Python that `@python` functions use.
+**The cache.** Downloads, the game's textures and sounds, type files and Python packages are shared by all your mods. Normally they are in `%LOCALAPPDATA%\pythonite\cache` on Windows, `~/Library/Caches/pythonite` on macOS and `~/.cache/pythonite` on Linux. `pythonite config cache_location D:\pythonite` moves them, and `pythonite config cache_location default` moves them back. You can delete the folder; what is needed is downloaded again.
+
+Environment variables: `PYTHONITE_HOME` is a cache folder that wins over the setting, `PYTHONITE_JAVA` is a JDK to use, and `PYTHONITE_PYTHON` is the Python that `@python` functions use.
 
 ## pythonite.toml
 

@@ -11,19 +11,19 @@ mod = Mod()
 
 
 @mod.on.player_join
-def welcome(player):
+def welcome(player: Player):
     player.title("Welcome!", player.name)
     player.server.broadcast(f"&a{player.name} is here")
 
 
 @mod.on.player_kill
-def reward(player, target):
+def reward(player: Player, target: LivingEntity):
     player.give_xp(5)
     player.actionbar(f"You defeated {target.name}")
 
 
 @mod.on.block_broken
-def lucky(player, world, pos, state):
+def lucky(player: Player, world: World, pos: BlockPos, state: BlockState):
     if state == "stone" and random.random() < 0.01:
         world.drop("diamond", pos)
 ```
@@ -40,13 +40,13 @@ Some events come *before* the thing happens. Return `False` to stop it:
 
 ```python
 @mod.on.entity_hurt
-def no_fall_damage(entity, source, amount):
+def no_fall_damage(entity: LivingEntity, source: DamageSource, amount: float):
     if isinstance(entity, Player) and source.get_msg_id() == "fall":
         return False
 
 
 @mod.on.block_break
-def protect_spawn(player, world, pos):
+def protect_spawn(player: Player, world: World, pos: BlockPos):
     if pos.distance(world.get_respawn_data().pos()) < 16 and not player.creative:
         player.tell("&cYou can't build here")
         return False
@@ -61,7 +61,7 @@ from net.fabricmc.fabric.api.entity.event.v1 import EntityElytraEvents
 
 
 @mod.on(EntityElytraEvents.ALLOW)
-def no_elytra(entity):
+def no_elytra(entity: LivingEntity):
     return entity.y < 200
 ```
 
@@ -71,26 +71,26 @@ The parameters of the function become the arguments of the command. What you ret
 
 ```python
 @mod.command
-def heal(player):
+def heal(player: Player):
     player.health = player.max_health
     return "&aGood as new"
 
 
 @mod.command(permission="op")
-def smite(player, target: Player, times: int = 1):
+def smite(player: Player, target: Player, times: int = 1):
     for i in range(times):
         target.world.strike_lightning(target)
     return f"{target.name} was struck {times} times"
 
 
 @mod.command("home set")
-def home_set(player):
+def home_set(player: Player):
     HOME[player] = player.block_pos
     return "Home saved"
 
 
 @mod.command("home go")
-def home_go(player):
+def home_go(player: Player):
     home = HOME[player]
     if home is None:
         return "&cYou have no home yet"

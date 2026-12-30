@@ -33,7 +33,7 @@ class Project:
         for d in (start.resolve(), *start.resolve().parents):
             if (d / "pythonite.toml").exists():
                 return cls.load(d)
-        raise PythoniteError("there is no pythonite.toml here. Go into your mod's folder, or make a new mod with: pythonite new mymod")
+        raise PythoniteError("there is no pythonite.toml here. Go into your mod's folder, or make a new mod with: pythonite new \"My Mod\"")
 
     @classmethod
     def load(cls, root: Path) -> "Project":

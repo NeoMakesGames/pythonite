@@ -21,7 +21,7 @@ MANA = mod.data("mana", 100, synced=True)
 
 
 @mod.hud
-def mana_bar(gui, player):
+def mana_bar(gui: Gui, player: Player):
     gui.bar(10, gui.height - 20, 80, 6, MANA[player] / 100, 0x3366FF)
     gui.text(f"{MANA[player]} mana", 10, gui.height - 32)
 ```
@@ -34,7 +34,7 @@ This runs on every frame. `synced=True` is needed because `MANA` belongs to the 
 
 ```python
 @mod.key("G", name="Cast spell")
-def cast_key(player):
+def cast_key(player: Player):
     cast("fire", 2)
 ```
 
@@ -46,7 +46,7 @@ A key is pressed on the client, but only the server may shoot a fireball. `@mod.
 
 ```python
 @mod.server_call
-def cast(player, spell: str, power: int):
+def cast(player: Player, spell: str, power: int):
     if spell != "fire" or MANA[player] < 10:
         return
     power = clamp(power, 1, 3)
@@ -65,13 +65,13 @@ shake = 0
 
 
 @mod.client_call
-def start_shaking(player, strength: int):
+def start_shaking(player: Player, strength: int):
     global shake
     shake = strength
 
 
 @mod.on.player_death
-def died(player):
+def died(player: Player):
     start_shaking(player, 10)
 ```
 
@@ -94,13 +94,13 @@ class SpellBook(Screen):
         cast("fire", power)
         self.on_close()
 
-    def extract_render_state(self, gui, mouse_x, mouse_y, a):
+    def extract_render_state(self, gui: Gui, mouse_x: int, mouse_y: int, a: float):
         super().extract_render_state(gui, mouse_x, mouse_y, a)
         gui.centered(self.title, self.width // 2, 30)
 
 
 @mod.key("B", name="Open spell book")
-def open_book(player):
+def open_book(player: Player):
     open_screen(SpellBook())
 ```
 
@@ -112,12 +112,12 @@ To open a screen from an item, which runs on the server, go through a client cal
 
 ```python
 @mod.client_call
-def show_book(player):
+def show_book(player: Player):
     open_screen(SpellBook())
 
 
 @mod.item(max_count=1)
-def spell_book(player):
+def spell_book(player: Player):
     show_book(player)
 ```
 

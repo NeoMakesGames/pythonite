@@ -13,7 +13,7 @@ mod = Mod()
 
 
 @mod.item(cooldown=10)
-async def time_bomb(player, world):
+async def time_bomb(player: Player, world: World):
     pos = player.block_pos
     for i in range(5, 0, -1):
         world.sound("block.note_block.hat", pos)
@@ -26,7 +26,7 @@ async def time_bomb(player, world):
 
 ```python
 @mod.item(cooldown=3)
-async def fire_wave(player, world):
+async def fire_wave(player: Player, world: World):
     direction = player.look
     pos = player.pos
     for step in range(20):
@@ -46,7 +46,7 @@ If the player leaves in the middle, the rest of the function is dropped. You don
 
 ```python
 @mod.every(seconds=1)
-def regenerate(server):
+def regenerate(server: Server):
     for player in server.players:
         if player.food == 20 and player.health < player.max_health:
             player.heal(0.5)
@@ -58,7 +58,7 @@ def regenerate(server):
 
 ```python
 @mod.item()
-def delayed_jump(player):
+def delayed_jump(player: Player):
     player.tell("Get ready...")
     after(2, lambda: player.launch(0, 1.5, 0))
 ```
@@ -68,14 +68,14 @@ def delayed_jump(player):
 Calling an `async` function starts it. If you don't `await` it, both go on together:
 
 ```python
-async def ring(world, pos: Vec3, color: str):
+async def ring(world: World, pos: Vec3, color: str):
     for i in range(10):
         world.particles(color, pos, count=20, spread=i / 3)
         await ticks(2)
 
 
 @mod.item(cooldown=2)
-async def double_ring(player, world):
+async def double_ring(player: Player, world: World):
     ring(world, player.pos, "flame")
     ring(world, player.pos, "soul_fire_flame")
     await sleep(1)

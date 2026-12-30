@@ -9,7 +9,7 @@ mod = Mod()
 
 
 @mod.item()
-def army_horn(player, world):
+def army_horn(player: Player, world: World):
     for i in range(5):
         wolf = world.spawn("wolf", player.pos + (random.uniform(-3, 3), 0, random.uniform(-3, 3)))
         wolf.name = f"Guard {i + 1}"
@@ -20,7 +20,7 @@ def army_horn(player, world):
 
 
 @mod.item()
-def freeze_wand(player):
+def freeze_wand(player: Player):
     target = player.looking_at_entity(20)
     if isinstance(target, LivingEntity):
         target.add_effect("slowness", 5, level=10)
@@ -49,14 +49,14 @@ class RubyZombie(Zombie):
     def is_sun_sensitive(self):
         return False
 
-    def hurt_server(self, level, source, damage):
+    def hurt_server(self, level: World, source: DamageSource, damage: float):
         self.rage += 1
         if self.rage == 5:
             self.name = "&4Angry Zombie"
             self.set_attribute("movement_speed", 0.45)
         return super().hurt_server(level, source, damage)
 
-    def die(self, source):
+    def die(self, source: DamageSource):
         super().die(source)
         self.world.explosion(self, power=2, break_blocks=False)
 ```
@@ -113,13 +113,13 @@ A potion effect is a function that runs while someone has it:
 
 ```python
 @mod.effect(kind="harmful", color=0xAA0000, every=1)
-def bleeding(entity, level):
+def bleeding(entity: LivingEntity, level: int):
     entity.damage(level)
     entity.world.particles("damage_indicator", entity, count=3)
 
 
 @mod.item()
-def poisoned_apple(player):
+def poisoned_apple(player: Player):
     player.add_effect(bleeding, 8, level=2)
 ```
 

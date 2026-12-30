@@ -41,17 +41,17 @@ Like items, a function under `@mod.block()` runs on right-click:
 
 ```python
 @mod.block(sound="slime", hardness=0.5)
-def trampoline(player, world, pos):
+def trampoline(player: Player, world: World, pos: BlockPos):
     player.tell("Jump on me!")
 
 
 @trampoline.on_step
-def bounce(entity):
+def bounce(entity: Entity):
     entity.launch(0, 1.2, 0)
 
 
 @CLOUD.on_place
-def cloud_placed(player, world, pos):
+def cloud_placed(player: Player, world: World, pos: BlockPos):
     world.particles("cloud", pos, count=30)
 ```
 
@@ -72,14 +72,14 @@ All of them can receive `world`, `pos` and `state`.
 
 ```python
 @mod.item()
-def builder(player, world):
+def builder(player: Player, world: World):
     corner = player.block_pos.up(5)
     world.fill(corner, corner + (4, 4, 4), "glass")
     world.set_block(corner + (2, 2, 2), RUBY_LAMP)
 
 
 @mod.item()
-def sponge_wand(player, world):
+def sponge_wand(player: Player, world: World):
     removed = 0
     for pos in player.block_pos.sphere(6):
         if world.get_block(pos) == "water":
@@ -109,14 +109,14 @@ class Switch(Block):
     def create_block_state_definition(self, builder):
         builder.add(Switch.ON)
 
-    def use_without_item(self, state, level, pos, player, hit):
+    def use_without_item(self, state: BlockState, level: World, pos: BlockPos, player: Player, hit):
         level.set_block(pos, state.cycle(Switch.ON))
         return True
 
-    def is_signal_source(self, state):
+    def is_signal_source(self, state: BlockState):
         return True
 
-    def get_signal(self, state, level, pos, direction):
+    def get_signal(self, state: BlockState, level, pos: BlockPos, direction: Direction):
         return 15 if state.get_value(Switch.ON) else 0
 ```
 

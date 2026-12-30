@@ -14,19 +14,19 @@ RUBY_ORE = mod.block(drops=RUBY)
 
 
 @mod.effect(every=0.1)
-def bleeding(entity, level):
+def bleeding(entity: LivingEntity, level: int):
     entity.damage(level)
 
 
 @mod.test
-def ore_can_be_placed(test):
+def ore_can_be_placed(test: Test):
     pos = test.at(1, 1, 1)
     test.world.set_block(pos, RUBY_ORE)
     assert test.world.get_block(pos) == RUBY_ORE
 
 
 @mod.test
-def giving_and_taking(test):
+def giving_and_taking(test: Test):
     player = test_player(test)
     player.give(RUBY, 5)
     assert player.take(RUBY, 2)
@@ -34,7 +34,7 @@ def giving_and_taking(test):
 
 
 @mod.test(seconds=10)
-async def bleeding_hurts(test):
+async def bleeding_hurts(test: Test):
     cow = test.world.spawn("cow", test.at(2, 1, 2))
     before = cow.health
     cow.add_effect(bleeding, 2)

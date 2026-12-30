@@ -10,7 +10,7 @@ For bigger things, see the [advanced examples](advanced.md).
 
 ```python
 @mod.item(max_count=1, cooldown=0.5)
-def snow_wand(player):
+def snow_wand(player: Player):
     player.shoot("snowball", speed=2)
 ```
 
@@ -20,7 +20,7 @@ Try `"arrow"`, `"small_fireball"`, `"wither_skull"`, `"trident"` or `"egg"`. `sh
 
 ```python
 @mod.item(max_count=1)
-def grapple(player):
+def grapple(player: Player):
     target = player.looking_at(40)
     if target:
         player.velocity = (target.center - player.pos).normalize() * 1.8
@@ -34,12 +34,12 @@ from net.minecraft.world.entity.item import ItemEntity
 
 
 @mod.item(max_count=1)
-def magnet(player):
+def magnet(player: Player):
     player.tell("Keep me in your inventory")
 
 
 @magnet.on_tick
-def pull(holder):
+def pull(holder: Entity):
     for item in holder.nearby(8, ItemEntity):
         item.velocity = (holder.pos - item.pos).normalize() * 0.4
 ```
@@ -51,7 +51,7 @@ HAMMER = mod.pickaxe(material="diamond", name="Hammer")
 
 
 @HAMMER.on_mine
-def mine_more(player, world, pos, stack):
+def mine_more(player: Player, world: World, pos: BlockPos, stack: ItemStack):
     if player.sneaking:
         return
     for p in (pos + (-1, -1, -1)).box_to(pos + (1, 1, 1)):
@@ -69,7 +69,7 @@ VAMPIRE_SWORD = mod.sword(material="iron", damage=5)
 
 
 @VAMPIRE_SWORD.on_hit
-def drink(attacker, target):
+def drink(attacker: LivingEntity, target: LivingEntity):
     if random.random() < 0.3:
         attacker.heal(2)
         attacker.world.particles("heart", attacker, count=3)
@@ -82,7 +82,7 @@ FROST_HELMET, FROST_CHEST, FROST_LEGS, FROST_BOOTS = mod.armor("frost")
 
 
 @mod.every(seconds=1)
-def frost_armor(server):
+def frost_armor(server: Server):
     for player in server.players:
         if player.get_item_by_slot("feet").item == FROST_BOOTS:
             player.add_effect("speed", 2, particles=False)
@@ -92,7 +92,7 @@ def frost_armor(server):
 
 ```python
 @mod.item(durability=50)
-def fire_starter(player, world, stack):
+def fire_starter(player: Player, world: World, stack: ItemStack):
     pos = player.looking_at()
     if pos and world.is_air(pos.up()):
         world.set_block(pos.up(), "fire")
@@ -105,12 +105,12 @@ def fire_starter(player, world, stack):
 
 ```python
 @mod.block(name="Landmine", hardness=0.5)
-def landmine(player):
+def landmine(player: Player):
     player.tell("Careful with that")
 
 
 @landmine.on_step
-def boom(entity, world, pos):
+def boom(entity: Entity, world: World, pos: BlockPos):
     if isinstance(entity, LivingEntity):
         world.set_block(pos, "air")
         world.explosion(pos, power=3)
@@ -130,7 +130,7 @@ TELEPORTER = mod.block(entity=TeleporterEntity, light=10)
 
 
 @TELEPORTER.on_place
-def link(player, world, pos):
+def link(player: Player, world: World, pos: BlockPos):
     here = world.get_block_entity(pos)
     other_pos = WAITING[player]
     if other_pos is None:
@@ -146,7 +146,7 @@ def link(player, world, pos):
 
 
 @TELEPORTER.on_use
-def travel(player, world, pos):
+def travel(player: Player, world: World, pos: BlockPos):
     e = world.get_block_entity(pos)
     if isinstance(e, TeleporterEntity) and e.target:
         player.teleport(e.target.up())
@@ -174,12 +174,12 @@ GENERATOR = mod.block("cobble_generator", entity=GeneratorEntity, tool="pickaxe"
 
 ```python
 @mod.block(sound="grass", hardness=0, solid=False, transparent=True)
-def magic_seed(player):
+def magic_seed(player: Player):
     player.tell("Not yet...")
 
 
 @magic_seed.on_random_tick
-def grow(world, pos):
+def grow(world: World, pos: BlockPos):
     world.set_block(pos, "oak_log")
     world.fill(pos.up(1), pos.up(4), "oak_log")
 ```
@@ -190,7 +190,7 @@ def grow(world, pos):
 
 ```python
 @mod.command(permission="op")
-async def cake_rain(player, seconds: int = 10):
+async def cake_rain(player: Player, seconds: int = 10):
     for i in range(seconds * 4):
         spot = player.pos + (random.uniform(-10, 10), 15, random.uniform(-10, 10))
         player.world.drop("cake", spot)
@@ -201,7 +201,7 @@ async def cake_rain(player, seconds: int = 10):
 
 ```python
 @mod.item()
-def instant_house(player, world):
+def instant_house(player: Player, world: World):
     a = player.block_pos + (2, 0, 2)
     b = a + (6, 4, 6)
     world.fill(a, b, "oak_planks")
@@ -217,7 +217,7 @@ was_night = False
 
 
 @mod.every(seconds=5)
-def night_falls(server):
+def night_falls(server: Server):
     global was_night
     night = 13000 < server.overworld().time < 23000
     if night and not was_night:
@@ -232,7 +232,7 @@ from net.minecraft.world.level import Level
 
 
 @mod.command
-def nether(player):
+def nether(player: Player):
     world = player.server.get_level(Level.NETHER)
     if world:
         player.teleport(world, player.pos)
@@ -249,7 +249,7 @@ HAS_KIT = mod.data("has_kit", False)
 
 
 @mod.on.player_join
-def starter_kit(player):
+def starter_kit(player: Player):
     if not HAS_KIT[player]:
         HAS_KIT[player] = True
         player.give("iron_sword")
@@ -264,7 +264,7 @@ MONEY = mod.data("money", 0, synced=True)
 
 
 @mod.command
-def pay(player, target: Player, amount: int):
+def pay(player: Player, target: Player, amount: int):
     if amount <= 0 or MONEY[player] < amount:
         return "&cYou don't have that much"
     MONEY[player] -= amount
@@ -280,7 +280,7 @@ jumps = 0
 
 
 @mod.key("SPACE", name="Double jump")
-def air_jump(player):
+def air_jump(player: Player):
     if not player.on_ground():
         jump_again()
 
@@ -289,7 +289,7 @@ CAN_JUMP = mod.data("can_jump", True, saved=False)
 
 
 @mod.server_call
-def jump_again(player):
+def jump_again(player: Player):
     if CAN_JUMP[player] and not player.on_ground():
         CAN_JUMP[player] = False
         player.velocity = (player.velocity.x, 0.6, player.velocity.z)
@@ -297,7 +297,7 @@ def jump_again(player):
 
 
 @mod.every(ticks=1)
-def landed(server):
+def landed(server: Server):
     for player in server.players:
         if player.on_ground():
             CAN_JUMP[player] = True
@@ -310,12 +310,12 @@ KILLS = mod.data("kills", 0, synced=True)
 
 
 @mod.on.player_kill
-def count_kill(player):
+def count_kill(player: Player):
     KILLS[player] += 1
 
 
 @mod.hud
-def show_kills(gui, player):
+def show_kills(gui: Gui, player: Player):
     label = f"Kills: {KILLS[player]}"
     gui.rect(gui.width - gui.text_width(label) - 12, 6, gui.text_width(label) + 8, 14, 0x80000000)
     gui.text(label, gui.width - gui.text_width(label) - 8, 9)
@@ -330,7 +330,7 @@ from net.minecraft.world.entity.animal.chicken import Chicken
 
 
 @mod.on.entity_load
-def giant_chickens(entity):
+def giant_chickens(entity: Entity):
     if isinstance(entity, Chicken) and random.random() < 0.1:
         entity.set_attribute("scale", 4)
 ```
@@ -347,13 +347,13 @@ from net.minecraft.world import BossEvent
 class ZombieKing(Zombie):
     bar: ServerBossEvent | None = None
 
-    def start_seen_by_player(self, player):
+    def start_seen_by_player(self, player: Player):
         super().start_seen_by_player(player)
         if self.bar is None:
             self.bar = ServerBossEvent(self.uuid, "Zombie King", BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS)
         self.bar.add_player(player)
 
-    def stop_seen_by_player(self, player):
+    def stop_seen_by_player(self, player: Player):
         super().stop_seen_by_player(player)
         if self.bar:
             self.bar.remove_player(player)
@@ -386,6 +386,6 @@ def fetch_joke() -> str:
 
 
 @mod.command
-async def joke(player):
+async def joke(player: Player):
     player.tell(await fetch_joke())
 ```

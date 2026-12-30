@@ -399,7 +399,7 @@ class Program:
                 t = self.ann(x.annotation, f.module)
                 if base is not None and (base.kind == "prim" or t.kind == "prim"):
                     t = base
-                known = f.hint_params[i] if f.hint_params and i < len(f.hint_params) else None
+                known = erase_var(base, f.override) if base is not None else f.hint_params[i] if f.hint_params and i < len(f.hint_params) else None
                 if known is not None and known != t and known.kind == t.kind == "class" and self.index.is_sub(known, t.name) and not assigned(f.node, x.arg):
                     t = known       # `player: Player` on a server function is still a ServerPlayer
             elif base is not None:

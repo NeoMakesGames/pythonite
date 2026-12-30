@@ -8,7 +8,7 @@ import java.util.*;
 import java.util.function.Function;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.*;
-import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.*;
 
 /** @mod.command: builds a Brigadier command from a function's parameters. */
 public final class Cmd {
@@ -20,7 +20,7 @@ public final class Cmd {
         public boolean has(String n) { return given.contains(n); }
     }
     static PermissionCheck level(String s) {
-        return switch (s) { case "everyone" -> Commands.LEVEL_ALL; case "moderator" -> Commands.LEVEL_MODERATORS; case "op" -> Commands.LEVEL_GAMEMASTERS; case "admin" -> Commands.LEVEL_ADMINS; default -> Commands.LEVEL_OWNERS; };
+        return new PermissionCheck.Require(switch (s) { case "moderator" -> Permissions.COMMANDS_MODERATOR; case "op" -> Permissions.COMMANDS_GAMEMASTER; case "admin" -> Permissions.COMMANDS_ADMIN; default -> Permissions.COMMANDS_OWNER; });
     }
     public static void register(String path, String permission, Body body, Arg... args) {
         CommandRegistrationCallback.EVENT.register((d, reg, env) -> {

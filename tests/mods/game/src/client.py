@@ -41,9 +41,9 @@ class SpellScreen(Screen):
         cast("fire", self.clicks, [])
         self.on_close()
 
-    def extract_render_state(self, graphics, mouse_x, mouse_y, a):
-        super().extract_render_state(graphics, mouse_x, mouse_y, a)
-        graphics.centered(self.title, self.width // 2, 20)
+    def draw(self, gui):
+        gui.centered(self.title, self.width // 2, 20)
+        gui.rect(gui.mouse_x, gui.mouse_y, 2, 2, 0xFF0000)
 
     def is_pause_screen(self):
         return False

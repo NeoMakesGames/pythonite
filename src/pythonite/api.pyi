@@ -1,3 +1,6 @@
+MINECRAFT: str
+"""The version this jar is made for. Decided while building: if MINECRAFT >= "26.4":"""
+
 class Food:
     """How filling a food is: Food(8, 0.9, always_edible=True)"""
     def __init__(self, nutrition: int = 4, saturation: float = 0.6, always_edible: bool = False) -> None: ...

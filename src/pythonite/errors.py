@@ -18,6 +18,7 @@ class CompileError(PythoniteError):
         self.col = getattr(node, "col_offset", None)
         self.end_col = getattr(node, "end_col_offset", None) if getattr(node, "end_lineno", None) == self.line else None
         self.path: Path | None = None
+        self.only: str = ""             # the Minecraft versions it happens on, when not on all
 
     def at(self, node):
         if self.line is None:
@@ -30,7 +31,8 @@ class CompileError(PythoniteError):
         if path and path.is_absolute() and path.is_relative_to(Path.cwd()):
             path = path.relative_to(Path.cwd()).as_posix()
         where = f"{path}:{self.line}" if path and self.line else str(path or "")
-        out.append(f"error: {self.message}" if not where else f"{where}: error: {self.message}")
+        on = f" (only on Minecraft {self.only})" if self.only else ""
+        out.append(f"error: {self.message}{on}" if not where else f"{where}: error: {self.message}{on}")
         if self.path and self.line and self.path.exists():
             lines = self.path.read_text(encoding="utf-8").splitlines()
             if 0 < self.line <= len(lines):
@@ -46,13 +48,15 @@ class CompileError(PythoniteError):
 
 
 class CompileErrors(PythoniteError):
+    built = ""        # the versions that did work
+
     def __init__(self, errors: list[CompileError]):
         self.errors = errors
         super().__init__(f"{len(errors)} error(s)")
 
     def render(self) -> str:
         n = len(self.errors)
-        return "\n\n".join(e.render() for e in self.errors) + f"\n\n{n} error{'s' if n != 1 else ''}. Nothing was built."
+        return "\n\n".join(e.render() for e in self.errors) + f"\n\n{n} error{'s' if n != 1 else ''}. " + (f"Built only for Minecraft {self.built}." if self.built else "Nothing was built.")
 
 
 def did_you_mean(name: str, options) -> str | None:

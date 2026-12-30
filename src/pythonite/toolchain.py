@@ -19,6 +19,7 @@ from pathlib import Path
 from .errors import PythoniteError
 from .index import Index
 from .settings import home
+from .versions import java_for
 
 HERE = Path(__file__).parent
 MOJANG = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
@@ -267,6 +268,16 @@ class Toolchain:
         self.test_module("client-gametest", "fabric-client-gametest-api-v1")
         self.assets(sounds=False)
 
+    def helpers(self, to: Path, package="pythonite.rt") -> list[Path]:
+        """Writes Pythonite's Java helpers for this Minecraft version."""
+        to.mkdir(parents=True, exist_ok=True)
+        out = []
+        for f in sorted((HERE / "runtime/pythonite/rt").glob("*.java")):
+            t = java_for(f.read_text(encoding="utf-8"), self.mc).replace("package pythonite.rt;", f"package {package};").replace("pythonite.rt.", f"{package}.")
+            (to / f.name).write_text(t, encoding="utf-8")
+            out.append(to / f.name)
+        return out
+
     # -- prepared once per version
     @property
     def tool(self) -> Path:
@@ -285,7 +296,7 @@ class Toolchain:
     @property
     def key(self) -> str:
         rt = sorted((HERE / "runtime/pythonite/rt").glob("*.java"))
-        return f"{self.mc}-{self.loader}-{self.fapi}-{digest(HERE / 'javatool/PyTool.java', HERE / 'index.py', HERE / 'toolchain.py', *rt)}"
+        return f"{self.mc}-{self.loader}-{self.fapi}-{digest(HERE / 'javatool/PyTool.java', HERE / 'index.py', HERE / 'toolchain.py', HERE / 'versions.py', *rt)}"
 
     @property
     def ready(self) -> bool:
@@ -294,12 +305,13 @@ class Toolchain:
 
     def prepare(self) -> Path:
         """Makes the widened game jar and the class index. Takes a few seconds, once per version."""
-        out = self.home / "prepared" / self.key
-        if (out / "index.db").exists():
-            return out
+        done = self.home / "prepared" / self.key
+        if (done / "index.db").exists():
+            return done
         say(f"Getting Minecraft {self.mc} and Fabric ready (only the first time)")
         jar, libs = self.client_jar, self.libraries() + self.loader_libs()
         mods = self.fabric_modules() + self.extras + [self.gametest_jar]
+        out = done.with_name(f"{done.name}.{os.getpid()}.tmp")       # so that nobody sees it half made
         out.mkdir(parents=True, exist_ok=True)
         rules = []
         for m in mods:
@@ -312,7 +324,8 @@ class Toolchain:
         rt = out / "rt"
         rt.mkdir(exist_ok=True)
         cp = os.pathsep.join(map(str, [out / "minecraft.jar", *mods, *libs]))
-        (out / "javac.txt").write_text("\n".join(["-parameters", "-nowarn", "-proc:none", "-encoding", "UTF-8", "-d", quote(rt), "-cp", quote(cp), *(quote(p) for p in sorted((HERE / "runtime/pythonite/rt").glob("*.java")))]))
+        src = self.helpers(out / "helpers/pythonite/rt")
+        (out / "javac.txt").write_text("\n".join(["-parameters", "-nowarn", "-proc:none", "-encoding", "UTF-8", "-d", quote(rt), "-cp", quote(cp), *map(quote, src)]), encoding="utf-8")
         r = subprocess.run([str(self.java / "bin" / "javac"), f"@{out / 'javac.txt'}"], env=java_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             raise PythoniteError("Pythonite's helpers do not fit this Minecraft version yet:\n" + r.stderr[:3000])
@@ -330,15 +343,24 @@ class Toolchain:
             ids["block"] |= {Path(n).stem for n in z.namelist() if n.startswith("assets/minecraft/blockstates/")}
         Index.build(out / "index.tsv", out / "index.db", ids)
         (out / "index.tsv").unlink()
-        for old in out.parent.glob(f"{self.mc}-{self.loader}-{self.fapi}-*"):      # made by another version of Pythonite
-            if old != out:
+        if done.exists() and not (done / "index.db").exists():
+            shutil.rmtree(done, ignore_errors=True)
+        try:
+            out.replace(done)
+        except OSError:
+            if not (done / "index.db").exists():
+                raise
+            shutil.rmtree(out, ignore_errors=True)      # another Pythonite was faster
+        for old in done.parent.glob(f"{self.mc}-{self.loader}-{self.fapi}-*"):      # made by another version of Pythonite
+            if old != done and old.suffix != ".tmp":
                 shutil.rmtree(old, ignore_errors=True)
-        return out
+        return done
 
     def tool_run(self, *args):
         r = run_java(self.java, ["-Xmx1g", "-cp", self.tool, "PyTool", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             raise PythoniteError(f"{args[0]} failed:\n{r.stderr[-3000:]}")
+        return r.stdout
 
     @property
     def index(self) -> Index:
@@ -369,7 +391,7 @@ class Toolchain:
                 r = subprocess.run([str(self.java / "bin" / "javac"), f"@{out / 'javac.txt'}"], env=java_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
                 if r.returncode:
                     shutil.rmtree(out, ignore_errors=True)
-                    raise PythoniteError("your java/ folder does not compile:\n" + r.stderr[-4000:])
+                    raise PythoniteError(f"your java/ folder does not compile with Minecraft {self.mc}:\n" + r.stderr[-4000:])
             self.attach(ix, out, out / "classes")
         return ix, libs
 
@@ -385,6 +407,20 @@ class Toolchain:
         p = self.prepare()
         libs = self.libraries() + self.loader_libs()
         return [p / "minecraft.jar", *self.fabric_modules(), *self.extras, self.gametest_jar, *libs]
+
+    def fits(self, other: "Toolchain", classes: Path, access: Path) -> list[str]:
+        """What a mod made for this version uses that another version doesn't have. Empty: it works in both."""
+        if self.packs != other.packs:
+            return ["how recipes, models and other data are written"]
+        a, b = ([t.client_jar, *t.fabric_modules()] for t in (self, other))
+        out = self.tool_run("fits", classes, access, *(os.pathsep.join(map(str, x)) for x in (a, b)))
+        return [re.sub(r".*/", "", x).replace("$", ".") for x in out.splitlines()]
+
+    @property
+    def packs(self) -> tuple:
+        with zipfile.ZipFile(self.client_jar) as z:
+            v = json.loads(z.read("version.json"))["pack_version"]
+        return v["data_major"], v["resource_major"]
 
     # -- running
     def assets(self, sounds=True) -> tuple[Path, str]:

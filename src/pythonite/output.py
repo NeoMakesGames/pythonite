@@ -13,6 +13,7 @@ from .decls import Decls, Step
 from .errors import CompileError, CompileErrors, suggest
 from .exprs import Ctx, PY, guard
 from .index import ABSTRACT, OBJECT, STRING, VOID, Index, T, _P, box, erase, java, simple
+from .project import MINECRAFT
 from .program import E, Func, Module, Program, UClass, ident, own_nodes, q, zero
 from . import stmts  # noqa: F401  (registers Body)
 
@@ -44,8 +45,8 @@ class JavaFile:
 
 
 class Compiler:
-    def __init__(self, index: Index, modid: str, modname: str, root: Path, testing=False):
-        self.prog = Program(index, modid)
+    def __init__(self, index: Index, modid: str, modname: str, root: Path, testing=False, minecraft=MINECRAFT, patches=False):
+        self.prog = Program(index, modid, minecraft, patches)
         self.assets = Assets(modid, root)
         self.assets.modname = modname
         self.d = Decls(self.prog, self.assets, testing)
@@ -431,7 +432,7 @@ class Compiler:
             entry["fabric-gametest"] = [f"{m.pkg.replace('/', '.')}.Tests" for m in self.prog.modules.values() if any(t[4] is m for t in d.tests)]
         meta = {"schemaVersion": 1, "id": self.modid, "version": conf.version, "name": self.modname, "description": conf.description, "authors": conf.authors,
                 "license": conf.license, "environment": "*", "entrypoints": entry,
-                "depends": {"fabricloader": f">={conf.loader}", "minecraft": f"~{conf.minecraft}", "java": ">=25", "fabric-api": "*", **{m: "*" for m in mods}, **conf.depends}}
+                "depends": {"fabricloader": f">={conf.loader}", "minecraft": conf.accepts, "java": ">=25", "fabric-api": "*", **{m: "*" for m in mods}, **conf.depends}}
         if jars:
             meta["jars"] = [{"file": n} for n in jars]
         if conf.homepage:

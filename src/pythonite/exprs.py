@@ -588,6 +588,8 @@ class Ctx:
         ids = self.ix.ids.get(kind, ())
         if ids and name not in ids:
             raise CompileError(f"there is no {kind} called \"{e.const}\"", node, suggest(name, ids))
+        if kind == "entity":
+            holder = N.entity_types(self.ix).removeprefix(MC)
         f = self.ix.get(MC + holder)
         f = f.fields.get(name.upper()) if f else None
         return E(f"{java(cls(MC + holder))}.{name.upper()}", f.type, simple=True) if f and f.static else None

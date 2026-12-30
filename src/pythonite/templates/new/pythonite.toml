@@ -5,5 +5,9 @@ description = ""
 authors = ["Me"]
 license = "MIT"
 
+# The Minecraft version it is for, or several: ["26.3", "26.4"]
+# "26.4" is for 26.4 and its patches, such as 26.4.1
+minecraft = {{minecraft}}
+
 # Python packages for your @python functions
 requirements = []

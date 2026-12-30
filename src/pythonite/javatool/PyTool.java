@@ -15,6 +15,7 @@ import javax.tools.*;
  * Pythonite's helper for everything that needs a JDK:
  *   index  - read class signatures out of jars (and the JDK) into a tab separated file
  *   widen  - apply access wideners to a jar, so javac sees the same access as the running game
+ *   fits   - would classes made for one Minecraft version also work in another?
  *   build  - widen single classes, run javac, then rewrite line numbers to point at Python files
  * It uses only the JDK (java.lang.classfile is final since Java 24).
  */
@@ -26,8 +27,116 @@ public class PyTool {
             case "index" -> index(Path.of(a[1]), Arrays.asList(a).subList(2, a.length));
             case "widen" -> widenJar(Path.of(a[1]), Path.of(a[2]), Files.readAllLines(Path.of(a[3])));
             case "build" -> System.exit(build(Path.of(a[1])));
+            case "fits" -> fits(Path.of(a[1]), Path.of(a[2]), a[3].split(File.pathSeparator), a[4].split(File.pathSeparator));
             default -> throw new IllegalArgumentException(a[0]);
         }
+    }
+
+    // ---------------------------------------------------------------- fits
+
+    /** The classes of one Minecraft version and its Fabric API. */
+    static final class Side {
+        final Map<String, ZipFile> where = new HashMap<>(); final Map<String, ClassModel> read = new HashMap<>();
+        Side(String[] jars) throws IOException {
+            for (var j : jars) { var z = new ZipFile(j); z.stream().filter(e -> e.getName().endsWith(".class")).forEach(e -> where.putIfAbsent(e.getName().substring(0, e.getName().length() - 6), z)); }
+        }
+        ClassModel get(String n) {
+            var z = where.get(n); if (z == null) return null;
+            return read.computeIfAbsent(n, k -> { try (var in = z.getInputStream(z.getEntry(k + ".class"))) { return ClassFile.of().parse(in.readAllBytes()); } catch (IOException e) { throw new UncheckedIOException(e); } });
+        }
+        /** Every class above this one, itself first. */
+        void walk(String n, java.util.function.Consumer<String> f, Set<String> done) {
+            if (!done.add(n)) return; f.accept(n); var c = get(n); if (c == null) return;
+            c.superclass().ifPresent(s -> walk(s.asInternalName(), f, done)); for (var i : c.interfaces()) walk(i.asInternalName(), f, done);
+        }
+        boolean has(String owner, String name, String desc) {
+            var ok = new boolean[1];
+            walk(owner, n -> {
+                var c = get(n);
+                if (c == null) { if (!n.equals("java/lang/Object") || OBJECT.contains(name)) ok[0] = true; return; }
+                if (desc.startsWith("(")) { for (var m : c.methods()) if (m.methodName().equalsString(name) && m.methodType().equalsString(desc)) ok[0] = true; }
+                else for (var m : c.fields()) if (m.fieldName().equalsString(name) && m.fieldType().equalsString(desc)) ok[0] = true;
+            }, new HashSet<>());
+            return ok[0];
+        }
+        /** Methods with this flag that a class would inherit. */
+        Set<String> flagged(String owner, AccessFlag f) {
+            var out = new TreeSet<String>();
+            walk(owner, n -> { var c = get(n); if (c != null) for (var m : c.methods()) if (m.flags().has(f)) out.add(m.methodName() + " " + m.methodType()); }, new HashSet<>());
+            return out;
+        }
+    }
+    static final Set<String> OBJECT = Set.of("hashCode", "equals", "toString", "getClass", "clone", "finalize", "notify", "notifyAll", "wait", "<init>");
+
+    static void fits(Path classes, Path widener, String[] now, String[] old) throws Exception {
+        var a = new Side(now); var b = new Side(old); var bad = new TreeSet<String>();
+        List<Path> files; try (var s = Files.walk(classes)) { files = s.filter(p -> p.toString().endsWith(".class")).toList(); }
+        for (var p : files) {
+            var c = ClassFile.of().parse(p); var sup = new ArrayList<String>();
+            c.superclass().ifPresent(s -> sup.add(s.asInternalName())); for (var i : c.interfaces()) sup.add(i.asInternalName());
+            for (var e : c.constantPool()) {
+                switch (e) {
+                    case java.lang.classfile.constantpool.ClassEntry k -> { if (a.get(k.asInternalName()) != null && b.get(k.asInternalName()) == null) bad.add(k.asInternalName()); }
+                    case java.lang.classfile.constantpool.MemberRefEntry m -> member(a, b, m.owner().asInternalName(), m.name().stringValue(), m.type().stringValue(), bad);
+                    case java.lang.classfile.constantpool.InvokeDynamicEntry d -> {       // a lambda: the method it stands for
+                        var t = d.type().stringValue(); var i = t.substring(t.lastIndexOf(')') + 1); var args = d.bootstrap().arguments();
+                        if (i.startsWith("L") && !args.isEmpty() && args.get(0) instanceof java.lang.classfile.constantpool.MethodTypeEntry mt) member(a, b, i.substring(1, i.length() - 1), d.name().stringValue(), mt.descriptor().stringValue(), bad);
+                    }
+                    default -> { }
+                }
+            }
+            for (var s : sup) {
+                if (a.get(s) == null || b.get(s) == null) continue;
+                for (var m : c.methods()) if (!m.flags().has(AccessFlag.STATIC) && !m.methodName().equalsString("<init>")) member(a, b, s, m.methodName().stringValue(), m.methodType().stringValue(), bad);
+                var more = b.flagged(s, AccessFlag.ABSTRACT); more.removeAll(a.flagged(s, AccessFlag.ABSTRACT));
+                if (!c.flags().has(AccessFlag.ABSTRACT)) for (var m : more) bad.add(s + "." + m.split(" ")[0]);
+            }
+            for (var t : mixed(c)) {
+                var x = a.get(t); var y = b.get(t); if (x == null || y == null) { if (x != null) bad.add(t); continue; }
+                for (var m : c.methods()) for (var an : notes(m)) for (var w : strings(an, "method")) {
+                    int k = w.indexOf('('); var n = k < 0 ? w : w.substring(0, k); n = n.substring(n.lastIndexOf(';') + 1);
+                    if (!body(x, n).equals(body(y, n))) bad.add(t + "." + n + " (changed by a mixin)");
+                }
+            }
+        }
+        for (var l : Files.readAllLines(widener)) {
+            var w = l.trim().split("\\s+");
+            if (w.length == 5 && (w[1].equals("method") || w[1].equals("field"))) member(a, b, w[2], w[3], w[4], bad);
+            else if (w.length == 3 && w[1].equals("class") && a.get(w[2]) != null && b.get(w[2]) == null) bad.add(w[2]);
+        }
+        bad.forEach(System.out::println);
+    }
+    static void member(Side a, Side b, String owner, String name, String desc, Set<String> bad) {
+        if (a.get(owner) == null) return;
+        if (b.get(owner) == null) bad.add(owner);
+        else if (a.has(owner, name, desc) && !b.has(owner, name, desc)) bad.add(owner + "." + name);
+    }
+    static List<Annotation> notes(AttributedElement e) {
+        var out = new ArrayList<Annotation>();
+        e.findAttribute(Attributes.runtimeVisibleAnnotations()).ifPresent(x -> out.addAll(x.annotations())); e.findAttribute(Attributes.runtimeInvisibleAnnotations()).ifPresent(x -> out.addAll(x.annotations()));
+        return out;
+    }
+    static List<String> mixed(ClassModel c) {
+        for (var n : notes(c)) if (n.className().equalsString("Lorg/spongepowered/asm/mixin/Mixin;")) {
+            var out = new ArrayList<String>();
+            for (var t : strings(n, "value")) out.add(t.substring(1, t.length() - 1)); for (var t : strings(n, "targets")) out.add(t.replace('.', '/'));
+            return out;
+        }
+        return List.of();
+    }
+    static List<String> strings(Annotation n, String key) {
+        var out = new ArrayList<String>();
+        for (var e : n.elements()) if (e.name().equalsString(key)) for (var v : e.value() instanceof AnnotationValue.OfArray l ? l.values() : List.of(e.value()))
+            if (v instanceof AnnotationValue.OfString s) out.add(s.stringValue()); else if (v instanceof AnnotationValue.OfClass k) out.add(k.className().stringValue());
+        return out;
+    }
+    /** What the methods with this name do, to compare them. */
+    static String body(ClassModel c, String name) {
+        var out = new StringBuilder();
+        for (var m : c.methods()) if (m.methodName().equalsString(name)) {
+            out.append(m.methodType()).append('\n'); m.code().ifPresent(k -> k.forEach(e -> { if (e instanceof Instruction i) out.append(i instanceof java.lang.classfile.instruction.BranchInstruction x ? x.opcode().toString() : i instanceof java.lang.classfile.instruction.LookupSwitchInstruction || i instanceof java.lang.classfile.instruction.TableSwitchInstruction ? "switch" : i.toString()).append('\n'); }));
+        }
+        return out.toString();
     }
 
     // ---------------------------------------------------------------- index

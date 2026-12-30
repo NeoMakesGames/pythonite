@@ -67,13 +67,16 @@ pythonite run
 
 ## Versions
 
-Pythonite 0.1 is made for Minecraft 26.3 with Fabric Loader 0.20.1 and Fabric API 0.167.0.
+Minecraft 26.1, 26.2, 26.3 and 26.4, with Fabric. One mod can be for several of them: `minecraft = ["26.3", "26.4"]` in `pythonite.toml` makes one jar for each. See [several Minecraft versions](docs/guide/14-sharing.md#several-minecraft-versions).
+
+Newer versions are looked up and tried. Versions before 26.1 don't work.
 
 ## Working on Pythonite
 
 ```
 pip install -e . pytest
-pytest                  # compiles every example in the docs and runs the tests inside Minecraft
+pytest                  # compiles every example in the docs and runs the tests inside Minecraft, in every version
+                        # only some versions: PYTHONITE_TEST_MC="26.3 26.4.1" pytest
 python tools/make_reference.py
 ```
 

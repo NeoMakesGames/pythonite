@@ -94,8 +94,7 @@ class SpellBook(Screen):
         cast("fire", power)
         self.on_close()
 
-    def extract_render_state(self, gui: Gui, mouse_x: int, mouse_y: int, a: float):
-        super().extract_render_state(gui, mouse_x, mouse_y, a)
+    def draw(self, gui: Gui):
         gui.centered(self.title, self.width // 2, 30)
 
 
@@ -104,7 +103,7 @@ def open_book(player: Player):
     open_screen(SpellBook())
 ```
 
-`extract_render_state` is the game's name for "draw this screen". `self.word.value` is what the player typed.
+`draw` runs for every frame, after the buttons are drawn. The mouse is at `gui.mouse_x` and `gui.mouse_y`. `self.word.value` is what the player typed.
 
 ![A screen with two buttons and a text box](../images/screen.png)
 

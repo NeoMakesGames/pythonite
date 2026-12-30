@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import names as N
 from .errors import CompileError, CompileErrors, suggest
+from .versioned import decide
 from .index import (ABSTRACT, BOOL, DOUBLE, ENUM, FINAL, INT, INTERFACE, LIST, LONG, MAP, NULL, OBJECT, PRIVATE, PROTECTED, PUBLIC, SET,
                     STATIC, STRING, VOID, FLOAT, ClassInfo, Field, Index, Method, T, box, cls, erase, show, simple)
 
@@ -252,11 +253,14 @@ class Module:
     def __init__(self, prog, name: str, path: Path, src: str):
         self.prog, self.name, self.path, self.src = prog, name, path, src
         try:
-            self.tree = ast.parse(src, str(path))
+            self.tree = decide(ast.parse(src, str(path)), prog.minecraft, prog.patches)
         except SyntaxError as e:
             err = CompileError(f"Python syntax error: {e.msg}")
             err.line, err.col, err.path = e.lineno, (e.offset or 1) - 1, path
             raise CompileErrors([err])
+        except CompileError as e:
+            e.path = path
+            raise CompileErrors([e])
         self.pkg = f"pythonite/mods/{prog.modid.replace('-', '_')}/" + "/".join(ident(p) for p in name.split("."))
         self.names: dict[str, E] = {}
         self.funcs: dict[str, Func] = {}
@@ -283,8 +287,9 @@ class Program:
     Ctx = Body = None        # filled in by exprs.py and stmts.py
     decls = None
 
-    def __init__(self, index: Index, modid: str):
-        self.index, self.modid = index, modid
+    def __init__(self, index: Index, modid: str, minecraft: str, patches=False):
+        self.patches = patches          # is this jar for all patches of a line?
+        self.index, self.modid, self.minecraft = index, modid, minecraft
         self.modules: dict[str, Module] = {}
         self.errors: list[CompileError] = []
         self.wideners: set[str] = set()
@@ -446,9 +451,15 @@ class Program:
 
     def prepare_class(self, c: UClass):
         """Fills in a user class's ClassInfo: parents, methods and fields."""
-        if c.ready:
-            return
-        c.ready = True
+        if not c.ready:
+            c.ready = True
+            try:
+                self.fill_class(c)
+            except CompileError as e:       # told now, because nothing asks for this class a second time
+                self.report(e, c.module, c.node)
+                raise
+
+    def fill_class(self, c: UClass):
         mod, node, info = c.module, c.node, c.info
         sup, ifs = OBJECT, []
         for b in node.bases:
@@ -583,7 +594,7 @@ class Program:
                 return m
             near = near or ms
         if near and (camel(name) != name or any(m.flags & ABSTRACT for m in near)):
-            raise CompileError(f"`{near[0].name}` in {simple(near[0].owner)} has different parameters", node, "after self, it is:\n" + listing(near))
+            raise CompileError(f"`{near[0].name}` in {simple(near[0].owner)} has different parameters", node, "after self, it is:\n" + listing(near) + ("\n        To draw, write `def draw(self, gui)` instead. It is the same in every Minecraft version." if near[0].name == "extractRenderState" and self.index.is_sub(c.info.super, N.TYPES["Screen"]) else ""))
         return None
 
     def widen_class(self, name, how, node):

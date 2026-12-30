@@ -13,7 +13,7 @@ from pythonite import names as N                                            # no
 from pythonite.decls import SOUNDS                                          # noqa: E402
 from pythonite.helpers import docs, helpers                                 # noqa: E402
 from pythonite.index import BOOL, PUBLIC, T, show, simple                   # noqa: E402
-from pythonite.project import FABRIC_API, LOADER, MINECRAFT                 # noqa: E402
+from pythonite.project import KNOWN, LOADER, LAST                 # noqa: E402
 from pythonite.toolchain import Toolchain                                   # noqa: E402
 
 FRIENDLY = {"Level": "World", "ServerLevel": "World", "BlockGetter": "World", "LevelWriter": "World", "MinecraftServer": "Server", "CommandSourceStack": "CommandSource",
@@ -77,4 +77,4 @@ def fill(text, ix):
 
 if __name__ == "__main__":
     p = ROOT / "docs/reference.md"
-    p.write_text(fill(p.read_text(encoding="utf-8"), Toolchain(MINECRAFT, LOADER, FABRIC_API).index), encoding="utf-8")
+    p.write_text(fill(p.read_text(encoding="utf-8"), Toolchain(LAST, LOADER, KNOWN[LAST]).index), encoding="utf-8")

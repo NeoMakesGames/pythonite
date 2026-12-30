@@ -2,6 +2,13 @@
 RT = "pythonite/rt/"
 MC = "net/minecraft/"
 
+
+
+def entity_types(ix) -> str:
+    """The class that lists the creatures: EntityTypes, or EntityType itself in 26.1."""
+    return MC + "world/entity/EntityType" + "s" * bool(ix.get(MC + "world/entity/EntityTypes"))
+
+
 TYPES = {
     "Player": MC + "world/entity/player/Player", "ServerPlayer": MC + "server/level/ServerPlayer",
     "World": MC + "world/level/Level", "ServerWorld": MC + "server/level/ServerLevel",
@@ -22,9 +29,10 @@ FUNCTIONS = {
     "sleep": (RT + "Task", "sleep"), "ticks": (RT + "Task", "ticks"), "background": (RT + "Task", "background"),
     "after": (RT + "Clock", "later"), "server": (RT + "Clock", "server"), "clamp": (RT + "Py", "clamp"),
     "open_screen": (RT + "EasyClient", "open_screen"), "close_screen": (RT + "EasyClient", "close_screen"),
-    "minecraft": (RT + "EasyClient", "minecraft"), "test_player": (RT + "EasyTest", "player"),
+    "minecraft": (RT + "EasyClient", "minecraft"), "entity_renderer": (RT + "EasyClient", "entity_renderer"),
+    "block_entity_renderer": (RT + "EasyClient", "block_entity_renderer"), "menu_screen": (RT + "EasyClient", "menu_screen"), "test_player": (RT + "EasyTest", "player"),
 }
-SPECIAL = {"Mod", "mixin", "python", "long", "saved", "Food"}
+SPECIAL = {"MINECRAFT", "Mod", "mixin", "python", "long", "saved", "Food"}
 MODULES = {"math": RT + "PyMath", "random": RT + "PyRandom", "time": RT + "PyTime"}
 EXCEPTIONS = {
     "Exception": "java/lang/Exception", "BaseException": "java/lang/Throwable", "ValueError": "java/lang/IllegalArgumentException",

@@ -4,6 +4,8 @@ from __future__ import annotations
 import keyword
 import re
 import shutil
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from . import names as N
@@ -99,7 +101,7 @@ class Writer:
     def creatures(self) -> dict:
         """class -> the ids of its entities, so that spawn("wolf") is known to give a Wolf."""
         out = {}
-        for f in self.ix.get(N.MC + "world/entity/EntityTypes").fields.values():
+        for f in self.ix.get(N.entity_types(self.ix)).fields.values():
             if f.static and f.type.name == N.MC + "world/entity/EntityType" and f.type.args and f.type.args[0].kind == "class":
                 out.setdefault(f.type.args[0].name, []).append(f.name.lower())
         return out
@@ -126,8 +128,8 @@ class Writer:
                 out.append(f"{n}: {self.type(p, True, tv)}" + (f" = {d}" if d is not None else ""))
         return out
 
-    def klass(self, i: ClassInfo, ind: str, out: list, children: dict, outer=()):
-        if not ind:
+    def klass(self, i: ClassInfo, children: dict, outer=(), top=True) -> "Node":
+        if top:
             self.hidden = set()
             for c in self.family(i.name, children):
                 k = self.ix.get(c)
@@ -136,17 +138,16 @@ class Writer:
         bases = [self.type(s, False, tv) for s in ((i.super,) if i.super and i.super != OBJECT else ()) + tuple(i.ifaces) if s.name in self.known and s.name not in SIMPLE]
         if tv:
             bases.append(f"_t.Generic[{', '.join(tv.values())}]")
-        out.append(f"{ind}class {simple(i.name).rsplit('.', 1)[-1]}{'(' + ', '.join(dict.fromkeys(bases)) + ')' if bases else ''}:")
-        ind += "    "
-        n0 = len(out)
+        node = Node(i.name, list(dict.fromkeys(bases)))
         for c in children.get(i.name, ()):
-            self.klass(self.ix.get(c), ind, out, children, (*outer, *tv.values()))
+            node.inner.append(self.klass(self.ix.get(c), children, (*outer, *tv.values()), False))
+        attr = lambda n, ty, doc="": node.members.append(Member(n, None, ty, doc))
         taken = {snake(k) for k in i.methods}
         for f in i.fields.values():
             if f.flags & (PUBLIC | PROTECTED) and f.name.isidentifier() and "$" not in f.name and snake(f.name) not in taken:
                 n = snake(f.name)
                 ty = self.type(f.type, False, tv)
-                out.append(f"{ind}{n + '_' if keyword.iskeyword(n) else n}: {f'_t.ClassVar[{ty}]' if f.static and not has_var(f.type) else ty}")
+                attr(n + "_" * keyword.iskeyword(n), f"_t.ClassVar[{ty}]" if f.static and not has_var(f.type) else ty)
         props, defs, mine = {}, {}, self.helpers.get(i.name, ())
         for name, ms in i.methods.items():
             n = "__init__" if name == "<init>" else snake(name)
@@ -160,14 +161,12 @@ class Writer:
         fixed = {h.name for h in mine if h.prop}
         for p, ty in props.items():
             if p not in taken and p not in fixed and p.isidentifier() and not keyword.iskeyword(p):
-                out.append(f"{ind}{p}: {ty}")
+                attr(p, ty)
         for h in mine:
             if not h.prop:
                 defs.setdefault(h.name, []).append((h.m, 1, h.doc))
             elif h.m.name[0] == "g" or not any(x.prop == h.prop and x.m.name[0] == "g" for x in mine):
-                out.append(f"{ind}{h.name}: {self.type(h.m.ret if h.m.name[0] == 'g' else h.m.params[1], False, tv)}")
-                if h.doc:
-                    out.append(f'{ind}"""{h.doc}"""')
+                attr(h.name, self.type(h.m.ret if h.m.name[0] == "g" else h.m.params[1], False, tv), h.doc)
         for x in list(self.ix.walk(T("class", i.name)))[1:]:       # a class that has its own set_block must not hide the easy one
             for h in self.helpers.get(x.name, ()):
                 if not h.prop and h.name in defs:
@@ -176,35 +175,86 @@ class Writer:
             for m, skip, doc in sorted(ms, key=lambda x: -x[1]):
                 mt = self.method_vars(m, tv)
                 static = m.static and not skip
-                spawn = skip and n in ("spawn", "shoot")
-                if len(ms) > 1 or spawn:
-                    out.append(f"{ind}@_t.overload")
-                if static:
-                    out.append(f"{ind}@staticmethod")
                 ps = self.params(m, mt, skip)
+                spawn = skip and n in ("spawn", "shoot")
                 if spawn:
                     ps[0] = f"{ps[0].partition(':')[0]}: {self.type(m.params[1], False, mt)}"
-                out.append(f"{ind}def {n}({', '.join(ps if static else ['self', *ps])}) -> {'None' if n == '__init__' else self.type(m.ret, False, mt)}:" + ("" if doc else " ..."))
-                if doc:
-                    out.append(f'{ind}    """{doc}"""')
+                add = lambda q, ret, doc="": node.members.append(Member(n, tuple(q if static else ["self", *q]), ret, doc, static))
+                add(ps, "None" if n == "__init__" else self.type(m.ret, False, mt), doc)
                 if spawn:       # one more for each kind of creature that has a class of its own
                     first = ps[0].partition(":")[0]
-                    rest, text = ", ".join(["self", "{}", *ps[1:]]), self.word("str")
                     for c, names in self.spawns.items():
                         if c in self.known:
                             self.used.add(c.rpartition("/")[0])
-                            lit = ", ".join(f'"{x}"' for x in names)
-                            out += [f"{ind}@_t.overload", f"{ind}def {n}({rest.format(f'{first}: _t.Literal[{lit}]')}) -> {dotted(c)}: ..."]
-                    e = dotted(N.TYPES["Entity"])
-                    out += [f"{ind}@_t.overload", f"{ind}def {n}({rest.format(f'{first}: {text}')}) -> {e}: ..."]
-        me = simple(i.name)
-        if me in ("Vec3", "BlockPos"):
+                            add([f"{first}: _t.Literal[" + ", ".join(f'"{x}"' for x in names) + "]", *ps[1:]], dotted(c))
+                    add([f"{first}: {self.word('str')}", *ps[1:]], dotted(N.TYPES["Entity"]))
+        if simple(i.name) in ("Vec3", "BlockPos"):
             for o in ("add", "sub", "mul"):
-                out.append(f"{ind}def __{o}__(self, other: _t.Any) -> {dotted(i.name)}: ...")
+                node.members.append(Member(f"__{o}__", ("self", "other: _t.Any"), dotted(i.name)))
         if i.name == N.RT + "Task":
-            out.append(f"{ind}def __await__(self) -> _t.Generator[_t.Any, _t.Any, T]: ...")
-        if len(out) == n0:
+            node.members.append(Member("__await__", ("self",), "_t.Generator[_t.Any, _t.Any, T]"))
+        return node
+
+
+@dataclass
+class Member:
+    name: str
+    params: tuple | None        # None: an attribute
+    type: str
+    doc: str = ""
+    static: bool = False
+
+    @property
+    def key(self):
+        """The same for two versions when only the names of the parameters differ."""
+        ps = self.params and tuple(re.sub(r"^(\*?)\w+:", r"\1", p) for p in self.params)
+        return self.name, ps, self.static, self.type.replace("_b.", ""), *((p.replace("_b.", "") for p in ps) if ps else ())
+
+
+    def short(self, types: bool) -> str:
+        """The parameters, for people: gui, mouse_x, mouse_y"""
+        out = []
+        for p in self.params:
+            n, _, t = p.partition(": ")
+            if n != "self":
+                t = re.sub(r"[\w.]+\.(\w+)", r"\1", t.removeprefix("_t.Union["))
+                out.append(f"{n}: {re.split(r'[,\[\]]', t)[0]}" if types and t else n)
+        return ", ".join(out) + (f" -> {re.sub(r'[\w.]+[.](\w+)', r'\1', self.type)[:60]}" if types and self.type != "None" else "")
+
+
+@dataclass
+class Node:
+    """A class, before it is written."""
+    full: str
+    bases: list
+    members: list = field(default_factory=list)
+    inner: list = field(default_factory=list)
+    doc: str = ""
+
+    def lines(self, ind="") -> list[str]:
+        out = [f"{ind}class {simple(self.full).rsplit('.', 1)[-1]}{'(' + ', '.join(self.bases) + ')' if self.bases else ''}:"]
+        ind += "    "
+        if self.doc:
+            out.append(f'{ind}"""{self.doc}"""')
+        for x in self.inner:
+            out += x.lines(ind)
+        many = Counter(m.name for m in self.members if m.params is not None)
+        for m in self.members:
+            if m.params is None:
+                out.append(f"{ind}{m.name}: {m.type}")
+                if m.doc:
+                    out.append(f'{ind}"""{m.doc}"""')
+                continue
+            if many[m.name] > 1:
+                out.append(f"{ind}@_t.overload")
+            if m.static:
+                out.append(f"{ind}@staticmethod")
+            out.append(f"{ind}def {m.name}({', '.join(m.params)}) -> {m.type}:" + ("" if m.doc else " ..."))
+            if m.doc:
+                out.append(f'{ind}    """{m.doc}"""')
+        if len(out) == 1:
             out.append(f"{ind}pass")
+        return out
 
 
 HEAD = "import typing as _t\nimport builtins as _b\nfrom pythonite import ids as _ids\n"
@@ -218,41 +268,149 @@ def declare(names) -> str:
     return "".join(f'{v} = _t.TypeVar("{v}")\n' for v in sorted(names))
 
 
-def ids(ix: Index) -> str:
+def ids(*every: Index) -> str:
     """The ids of the game, so that editors can complete them inside quotes."""
-    names = {"ItemId": ix.ids["item"], "BlockId": ix.ids["block"], "EntityId": ix.ids["entity"], "EffectId": ix.ids["effect"], "AttributeId": ix.ids["attribute"], "ParticleId": ix.ids["particle"]}
-    return "import typing as _t\n" + "".join(f"{k} = _t.Literal[\n    " + ",\n    ".join(f'"{x}"' for x in sorted(v)) + "\n]\n" for k, v in names.items())
+    names = {"ItemId": "item", "BlockId": "block", "EntityId": "entity", "EffectId": "effect", "AttributeId": "attribute", "ParticleId": "particle"}
+    return "import typing as _t\n" + "".join(f"{k} = _t.Literal[\n    " + ",\n    ".join(f'"{x}"' for x in sorted(set().union(*(ix.ids[v] for ix in every)))) + "\n]\n" for k, v in names.items())
 
 
-def write(ix: Index, out: Path):
-    """All stubs, one file per package."""
-    w = Writer(ix)
+class Side:
+    """Everything one Minecraft version has."""
+    def __init__(self, label: str, ix: Index, jdk=True):
+        self.label, self.ix, self.w = label, ix, Writer(ix)
+        w, pkgs, children = self.w, {}, {}
+        for n in sorted(w.known):
+            i = ix.get(n)
+            if not i.flags & (PUBLIC | PROTECTED) and "$" not in n:
+                continue
+            if "$" in n:
+                if i.flags & (PUBLIC | PROTECTED):
+                    children.setdefault(n.rpartition("$")[0], []).append(n)
+            else:
+                pkgs.setdefault(n.rpartition("/")[0], []).append(i)
+        w.known = {i.name for v in pkgs.values() for i in v} | {c for v in children.values() for c in v}
+        self.packages, self.nodes, self.names = {}, {}, {}
+        for pkg, classes in pkgs.items():
+            if jdk or not pkg.startswith("java/"):
+                w.used, w.vars = set(), set()
+                self.packages[pkg] = [w.klass(i, children) for i in classes], w.used, w.vars
+        for ns, _, _ in self.packages.values():
+            for n in ns:
+                self.keep(n)
+                self.names.setdefault(simple(n.full), []).append(n.full)
+
+    def keep(self, n):
+        self.nodes[n.full] = n
+        for x in n.inner:
+            self.keep(x)
+
+    def above(self, full, name) -> list:
+        """What a class gets from its parents under this name."""
+        out = []
+        for x in list(self.ix.walk(T("class", full)))[1:]:
+            if x.name in self.nodes:
+                out += [m for m in self.nodes[x.name].members if m.name == name]
+        return out
+
+
+def listed(labels) -> str:
+    labels = list(labels)
+    return labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " and " + labels[-1]
+
+
+def merged(found: list, every: list) -> Node:
+    """One class out of the same class in several versions, oldest first: found = [(Side, Node)]. What differs says so."""
+    here, news = [s for s, _ in found], found[-1][1]
+    gone = [s for s in every if s not in here]
+    out = Node(news.full, news.bases)
+    if gone:
+        out.doc = f"Only in Minecraft {listed(s.label for s in here)}."
+        moved = {}
+        for s in gone:
+            other = s.names.get(simple(news.full), [])
+            if len(other) == 1 and "$" not in news.full:
+                moved.setdefault(dotted(other[0]).rpartition(".")[0], []).append(s.label)
+        out.doc += "".join(f" In {listed(v)} it is in {k}." for k, v in moved.items())
+    inner = {}
+    for s, n in found:
+        for x in n.inner:
+            inner.setdefault(x.full, []).append((s, x))
+    out.inner = [merged(v, here) for v in inner.values()]
+    if len({tuple(m.key for m in n.members) for _, n in found}) == 1:
+        out.members = news.members
+        return out
+    names = dict.fromkeys(m.name for _, n in reversed(found) for m in n.members)
+    by = {}
+    for s, n in found:
+        for m in n.members:
+            by.setdefault(m.name, {}).setdefault(m.key, []).append((s, m))
+    for name in names:
+        kinds = by[name]
+        has = {s: {k for k, v in kinds.items() if any(a is s for a, _ in v)} for s in here}
+        for s in here:
+            if not has[s] or len(has[s]) < len(kinds):
+                has[s] |= {m.key for m in s.above(news.full, name)}         # inherited counts too
+        some = [s for s in here if has[s]]
+        attrs, forms = [], []
+        for key, v in kinds.items():        # the forms that are not everywhere, oldest first
+            on = [s.label for s in here if key in has[s]]
+            if len(on) < len(some) and v[-1][1].params is not None:
+                forms.append((listed(on), v[-1][1], on))
+        everywhere = {s.label for s in some} == {x for _, _, l in forms for x in l}
+        forms = [f[:2] for f in forms]
+        plain = len({m.short(False) for _, m in forms}) == len(forms)
+        differs = "" if len(forms) > 6 else "Differs: " + "; ".join(f"{on} ({m.short(not plain)})" for on, m in forms) + "." if everywhere else " ".join(f"({m.short(not plain)}) is only in {on}." for on, m in forms)
+        for key, v in sorted(kinds.items(), key=lambda x: -here.index(x[1][-1][0])):
+            m = replace(v[-1][1])
+            on = [s for s in here if key in has[s]]
+            if len(some) < len(here):
+                note = f"Only in Minecraft {listed(s.label for s in some)}." + (f" {differs}" if len(on) < len(some) and differs else "")
+            elif len(on) < len(here):
+                note = differs or f"Minecraft {listed(s.label for s in on)}. Different in {listed(s.label for s in here if s not in on)}."
+            else:
+                note = ""
+            m.doc = " ".join(filter(None, (note, m.doc)))
+            if m.params is None:
+                attrs.append(m)
+            else:
+                out.members.append(m)
+        if len(attrs) > 1:          # one attribute can be written only once, so it gets both types
+            strip = lambda t: re.sub(r"^_t\.ClassVar\[(.*)\]$", r"\1", t)
+            u = f"_t.Union[{', '.join(strip(m.type) for m in attrs)}]"
+            attrs = [Member(name, None, f"_t.ClassVar[{u}]" if attrs[0].type.startswith("_t.ClassVar") else u, " ".join(f"{listed(s.label for s in here if m.key in has[s])}: {strip(m.type).replace(chr(34), chr(39))}." for m in attrs))]
+        if attrs and not any(k[1] is not None for k in kinds):
+            out.members += attrs
+    return out
+
+
+def write(ix, out: Path):
+    """All stubs, one file per package. For several versions: [("26.3", index), ("26.4", index)], oldest first."""
+    many = ix if isinstance(ix, list) else [("", ix)]
+    sides = [Side(label, x, jdk=x is many[-1][1]) for label, x in many]
+    ix = many[-1][1]
     tmp = out.with_name(out.name + ".new")
     shutil.rmtree(tmp, ignore_errors=True)
-    pkgs, children = {}, {}
-    for n in sorted(w.known):
-        i = ix.get(n)
-        if not i.flags & (PUBLIC | PROTECTED) and "$" not in n:
-            continue
-        if "$" in n:
-            if i.flags & (PUBLIC | PROTECTED):
-                children.setdefault(n.rpartition("$")[0], []).append(n)
+    for pkg in dict.fromkeys(p for s in reversed(sides) for p in s.packages):
+        have = [s for s in sides if pkg in s.packages]
+        if len(sides) == 1 or pkg.startswith("java/"):
+            nodes = have[-1].packages[pkg][0]
         else:
-            pkgs.setdefault(n.rpartition("/")[0], []).append(i)
-    w.known = {i.name for v in pkgs.values() for i in v} | {c for v in children.values() for c in v}
-    for pkg, classes in pkgs.items():
-        w.used, w.vars, body = set(), set(), []
-        for i in classes:
-            w.klass(i, "", body, children)
+            found = {}
+            for s in have:
+                for n in s.packages[pkg][0]:
+                    found.setdefault(n.full, []).append((s, n))
+            nodes = [merged(found[k], sides) for k in sorted(found)]
+        used, names = (set().union(*(s.packages[pkg][k] for s in have)) for k in (1, 2))
         d = tmp / pkg
         d.mkdir(parents=True, exist_ok=True)
-        (d / "__init__.pyi").write_text(HEAD + "".join(f"import {u.replace('/', '.')}\n" for u in sorted(w.used)) + declare(w.vars) + "\n" + "\n".join(body) + "\n", encoding="utf-8")
+        body = [l for n in nodes for l in n.lines()]
+        (d / "__init__.pyi").write_text(HEAD + "".join(f"import {u.replace('/', '.')}\n" for u in sorted(used)) + declare(names) + "\n" + "\n".join(body) + "\n", encoding="utf-8")
     for d in list(tmp.rglob("*")):
         if d.is_dir() and not (d / "__init__.pyi").exists():
             (d / "__init__.pyi").write_text("", encoding="utf-8")
     (tmp / "pythonite").mkdir()
-    (tmp / "pythonite/__init__.pyi").write_text(api(ix, w), encoding="utf-8")
-    (tmp / "pythonite/ids.pyi").write_text(ids(ix), encoding="utf-8")
+    (tmp / "pythonite/__init__.pyi").write_text(api(ix, sides[-1].w), encoding="utf-8")
+    (tmp / "pythonite/ids.pyi").write_text(ids(*(x for _, x in many)), encoding="utf-8")
     shutil.rmtree(out, ignore_errors=True)
     try:
         tmp.replace(out)
@@ -276,9 +434,7 @@ def api(ix: Index, w: Writer) -> str:
     body = []
     for k in ("Task", "Storage"):
         w.known.add(N.TYPES[k])
-        body2 = []
-        w.klass(ix.get(N.TYPES[k]), "", body2, {})
-        body += [x.replace("pythonite.rt.", "") for x in body2]
+        body += [x.replace("pythonite.rt.", "") for x in w.klass(ix.get(N.TYPES[k]), {}).lines()]
     w.hidden = set()
 
     def shown(f):

@@ -37,8 +37,7 @@ class SpellBook(Screen):
         ask_to_cast(spell)
         self.on_close()
 
-    def extract_render_state(self, gui: Gui, mouse_x: int, mouse_y: int, a: float):
-        super().extract_render_state(gui, mouse_x, mouse_y, a)
+    def draw(self, gui: Gui):
         gui.centered(self.title, self.width // 2, 35)
 
 

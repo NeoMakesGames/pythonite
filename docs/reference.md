@@ -12,10 +12,10 @@
 
 | | |
 |---|---|
-| `pythonite new NAME` | makes an empty mod |
+| `pythonite new NAME` | makes an empty mod. It asks for the Minecraft versions; `--mc 26.1,26.4` answers beforehand |
 | `pythonite template [WHICH] [NAME]` | makes a mod from a ready-made one: "Magic Wands", "Gem Tools", "Creatures" or "Spell Book". Alone, lists them |
 | `pythonite run` | builds it and starts Minecraft with it (`--name Alex` changes the player's name) |
-| `pythonite build` | makes the jar in `build/` |
+| `pythonite build` | makes the jar in `build/`, or one for each Minecraft version |
 | `pythonite test` | runs the `@mod.test` functions in the game |
 | `pythonite install` | copies the jar to your Minecraft's `mods` folder (`--to FOLDER` for another one) |
 | `pythonite download [VERSIONS]` | puts Minecraft versions in the cache ahead of time |
@@ -27,7 +27,9 @@
 | `pythonite config [SETTING] [VALUE]` | shows or changes the settings of this computer |
 | `pythonite doctor` | shows versions and folders, and checks that everything is there |
 
-Other mods that you want in the test game go in `run/mods`.
+`run`, `build`, `test`, `install`, `show`, `find` and `java` accept `--mc 26.3`, to use only that Minecraft version. See [several Minecraft versions](guide/14-sharing.md#several-minecraft-versions).
+
+Other mods that you want in the test game go in `run/mods`, or `run/26.3/mods` if your mod has several versions.
 
 **The cache.** Downloads, the game's textures and sounds, type files and Python packages are shared by all your mods. Normally they are in `%LOCALAPPDATA%\pythonite\cache` on Windows, `~/Library/Caches/pythonite` on macOS and `~/.cache/pythonite` on Linux. `pythonite config cache_location D:\pythonite` moves them, and `pythonite config cache_location default` moves them back. You can delete the folder; what is needed is downloaded again.
 
@@ -42,9 +44,10 @@ Environment variables: `PYTHONITE_HOME` is a cache folder that wins over the set
 | `authors` | a list |
 | `license`, `homepage` | |
 | `requirements` | Python packages for `@python` functions |
-| `libraries` | jars of Java libraries or other mods |
+| `libraries` | jars of Java libraries or other mods. As a table, [different ones for each version](guide/14-sharing.md#several-minecraft-versions) |
 | `depends` | a table of mods that must be there: `depends = { sodium = ">=0.7" }` |
-| `minecraft`, `loader`, `fabric_api` | versions |
+| `minecraft` | the version, `"26.4"`, or [several](guide/14-sharing.md#several-minecraft-versions), `["26.3", "26.4"]`. `"26.4"` is for 26.4 and 26.4.1, `"26.4.1"` and `"26.4.0"` are for only one. If the line is not there, 26.3 |
+| `loader`, `fabric_api` | only if you want others than the ones Pythonite chooses. For several versions `fabric_api` can be a list |
 
 Folders, all optional except `src/`: `src/` (with `main.py`; other files can be imported), `textures/`, `sounds/`, `resources/` (copied into the jar), `python/` (files for `@python` functions), `java/`. `icon.png` is the mod's icon.
 
@@ -112,7 +115,7 @@ Goes above a class that extends a creature (`Monster`, `Zombie`, `Animal`, `Pig`
 | `spawn_egg`, `color`, `tab` | an egg is made unless `spawn_egg=False` |
 | `category` | `"monster"`, `"creature"`, `"ambient"`, `"water_creature"` or `"misc"` |
 
-It is drawn like its parent. For another model or renderer, write the renderer class and register it from client code with Fabric's `EntityRendererRegistry`.
+It is drawn like its parent. For another model or renderer, write the renderer class and register it with `entity_renderer(TYPE, RendererClass)`.
 
 ## mod.effect
 
@@ -408,13 +411,16 @@ Pythonite adds these to Minecraft's classes. The ones without `()` are values yo
 | `centered(text: Text, x: int, y: int, color: int = 0xFFFFFF)` | Draws text centred on x. |
 | `text_width(text: str) -> int` | How wide a text will be. |
 | `rect(x: int, y: int, width: int, height: int, color: int)` | Draws a filled rectangle. |
-| `image(texture: Identifier, x: int, y: int, width: int, height: int)` | Draws a picture: gui.image(mod.id("textures/gui/logo.png"), 5, 5, 16, 16). |
+| `image(texture: Identifier, x: int, y: int, width: int, height: int)` |  |
 | `bar(x: int, y: int, width: int, height: int, amount: float, color: int)` | Draws a bar that is filled by amount, from 0 to 1. |
+| `mouse_x -> int` | Where the mouse is, in GUI pixels. |
+| `mouse_y -> int` | Where the mouse is, in GUI pixels. |
 
 ### Screen
 
 | | |
 |---|---|
+| `draw(gui: Gui)` | Write this in your own screen to draw on it: def draw(self, gui). |
 | `button(text: Text, x: int, y: int, width: int, height: int, on_click: function) -> Button` | Adds a button that calls a function. |
 | `text_box(x: int, y: int, width: int, height: int, text: str = "") -> EditBox` | Adds a box to type in. Its text is box.value. |
 
@@ -436,7 +442,13 @@ Pythonite adds these to Minecraft's classes. The ones without `()` are values yo
 | `await background(function)` | runs it away from the game's thread; it must not touch the world |
 | `server()` | the running server, or `None` |
 | `clamp(x, low, high)` | keeps a number between two others |
+| `MINECRAFT` | the Minecraft version, for `if MINECRAFT >= "26.4":`. [Decided while building](guide/14-sharing.md#several-minecraft-versions) |
 | `test_player(test)` | a player for a test |
+| `open_screen(screen)`, `close_screen()` | on the player's own computer |
+| `minecraft()` | the game on the player's own computer (Java's `Minecraft.getInstance()`) |
+| `entity_renderer(TYPE, RendererClass)` | how an entity you registered yourself is drawn |
+| `block_entity_renderer(TYPE, RendererClass)` | what a block entity draws on top of its block |
+| `menu_screen(MENU, ScreenClass)` | which screen belongs to a menu you registered yourself |
 
 ## Conversions
 

@@ -189,7 +189,11 @@ public final class Easy {
     /** Strikes lightning. harmless=True only shows it. */
     public static void strike_lightning(Level w, Vec3 pos, @Opt("false") boolean harmless) {
         var l = server(w, "strike_lightning()");
+//#if < 26.2
+        var b = EntityType.LIGHTNING_BOLT.create(l, EntitySpawnReason.EVENT);
+//#else
         var b = EntityTypes.LIGHTNING_BOLT.create(l, EntitySpawnReason.EVENT);
+//#end
         b.snapTo(pos.x(), pos.y(), pos.z()); b.setVisualOnly(harmless); l.addFreshEntity(b);
     }
     /** Makes an explosion. A creeper's power is 3, TNT's is 4. */

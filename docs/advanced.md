@@ -17,7 +17,6 @@ from net.minecraft.world import SimpleContainer, SimpleMenuProvider
 from net.minecraft.world.entity.player import Inventory
 from net.minecraft.world.flag import FeatureFlags
 from net.minecraft.world.inventory import AbstractContainerMenu, MenuType, Slot
-from net.minecraft.client.gui.screens import MenuScreens
 from net.minecraft.client.gui.screens.inventory import AbstractContainerScreen
 
 
@@ -26,7 +25,10 @@ class TrashMenu(AbstractContainerMenu):
         super().__init__(TRASH_MENU, id)
         self.trash = SimpleContainer(3)
         for i in range(3):
-            self.add_slot(Slot(self.trash, i, 62 + i * 18, 20))
+            if MINECRAFT >= "26.4":
+                self.add_slot(Slot(self.trash, i, 62 + i * 18, 20, Slot.Section.CONTAINER))
+            else:
+                self.add_slot(Slot(self.trash, i, 62 + i * 18, 20))
         self.add_standard_inventory_slots(inventory, 8, 51)
 
     def quick_move_stack(self, player: Player, slot_index: int):
@@ -46,14 +48,22 @@ class TrashScreen(AbstractContainerScreen[TrashMenu]):
     def __init__(self, menu: TrashMenu, inventory: Inventory, title: Text):
         super().__init__(menu, inventory, title, 176, 133)
 
-    def extract_contents(self, gui: Gui, mouse_x: int, mouse_y: int, a: float):
+    def paint(self, gui: Gui):
         gui.rect(self.left_pos, self.top_pos, self.image_width, self.image_height, 0xC6C6C6)
         for slot in self.menu.slots:
             gui.rect(self.left_pos + slot.x - 1, self.top_pos + slot.y - 1, 18, 18, 0x8B8B8B)
-        super().extract_contents(gui, mouse_x, mouse_y, a)
+
+    if MINECRAFT >= "26.4":
+        def extract_contents(self, gui: Gui):
+            self.paint(gui)
+            super().extract_contents(gui)
+    else:
+        def extract_contents(self, gui: Gui, mouse_x: int, mouse_y: int, a: float):
+            self.paint(gui)
+            super().extract_contents(gui, mouse_x, mouse_y, a)
 
 
-MenuScreens.register(TRASH_MENU, TrashScreen)
+menu_screen(TRASH_MENU, TrashScreen)
 
 
 @mod.block()
@@ -61,9 +71,10 @@ def trash_can(player: Player):
     player.open_menu(SimpleMenuProvider(lambda id, inventory, p: TrashMenu(id, inventory), "Trash"))
 ```
 
-- `MenuType(TrashMenu, ...)` and `MenuScreens.register(TRASH_MENU, TrashScreen)` want a function that makes the object. Give them the class. In Java this is `TrashMenu::new`.
+- `MenuType(TrashMenu, ...)` and `menu_screen(TRASH_MENU, TrashScreen)` want a function that makes the object. Give them the class. In Java this is `TrashMenu::new`.
 - `Registry.register(...)` is how the game registers everything. `mod.item` and the others do this for you.
-- `MenuScreens` only exists on the client, so Pythonite moves that line to the client part of your mod.
+- Screens only exist on the client, so Pythonite moves the `menu_screen` line to the client part of your mod.
+- Minecraft 26.4 changed how slots and container screens are written. The `if MINECRAFT` parts let the same file work before and after that; leave them out if you make your mod for one version. See [several versions](guide/14-sharing.md#several-minecraft-versions).
 
 ## A block that draws something
 
@@ -72,7 +83,7 @@ A pedestal that shows the item you put on it, turning slowly. The block entity s
 ![A sword floating above a pedestal](images/pedestal.png)
 
 ```python
-from net.minecraft.client.renderer.blockentity import BlockEntityRenderer, BlockEntityRenderers, BlockEntityRendererProvider
+from net.minecraft.client.renderer.blockentity import BlockEntityRenderer, BlockEntityRendererProvider
 from net.minecraft.client.renderer.blockentity.state import BlockEntityRenderState
 from net.minecraft.client.renderer.item import ItemStackRenderState
 from net.minecraft.world.item import ItemDisplayContext
@@ -124,12 +135,12 @@ class PedestalRenderer(BlockEntityRenderer[PedestalEntity, PedestalState]):
         pose.push_pose()
         pose.translate(0.5, 1.2, 0.5)
         pose.scale(1.5, 1.5, 1.5)
-        pose.rotate_degrees(Axis.YP, state.angle)
+        pose.rotate_around(Axis.YP.rotation_degrees(state.angle), 0, 0, 0)
         state.item.submit(pose, collector, state.light_coords, OverlayTexture.NO_OVERLAY, 0)
         pose.pop_pose()
 
 
-BlockEntityRenderers.register(PedestalEntity.TYPE, PedestalRenderer)
+block_entity_renderer(PedestalEntity.TYPE, PedestalRenderer)
 ```
 
 - `get_update_tag` and `get_update_packet` send the saved fields to the client, and `send_block_updated` says that there is something new to send.
@@ -145,7 +156,6 @@ from net.minecraft.resources import ResourceKey
 from net.minecraft.world.entity import MobCategory
 from net.minecraft.world.entity.projectile.throwableitemprojectile import ThrowableItemProjectile
 from net.minecraft.client.renderer.entity import ThrownItemRenderer
-from net.fabricmc.fabric.api.client.rendering.v1 import EntityRendererRegistry
 
 
 ROCK_ITEM = mod.item("rock")
@@ -163,7 +173,7 @@ class Rock(ThrowableItemProjectile):
 
 
 ROCK: EntityType[Rock] = Registry.register(BuiltInRegistries.ENTITY_TYPE, mod.id("rock"), EntityType.Builder.of(Rock, MobCategory.MISC).sized(0.25, 0.25).build(ResourceKey.create(Registries.ENTITY_TYPE, mod.id("rock"))))
-EntityRendererRegistry.register(ROCK, ThrownItemRenderer)
+entity_renderer(ROCK, ThrownItemRenderer)
 
 
 @ROCK_ITEM.on_use

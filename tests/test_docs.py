@@ -8,8 +8,8 @@ ALL = [(p, i) for p in pages() for i in range(len(mods(p)))]
 
 
 @pytest.mark.parametrize("page, i", ALL, ids=[f"{p.stem}-{i}" for p, i in ALL])
-def test_example_compiles(page, i, make):
-    make({"src/main.py": mods(page)[i]})
+def test_example_compiles(page, i, make, mc):
+    make({"src/main.py": mods(page)[i]}, mc=mc)
 
 
 def test_reference_is_up_to_date(tc):

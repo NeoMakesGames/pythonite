@@ -246,9 +246,9 @@ class Scope(ast.NodeVisitor):
         own = set()
         for g in n.generators:
             own |= set(assigned_names(g.target))
-        self.visit(n.generators[0].iter)
-        self.shadow.append(own)
         self.depth += 1
+        self.visit(n.generators[0].iter)        # in Java, all of it can end up inside a lambda
+        self.shadow.append(own)
         for i, g in enumerate(n.generators):
             if i:
                 self.visit(g.iter)

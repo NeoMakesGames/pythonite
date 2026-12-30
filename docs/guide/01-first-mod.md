@@ -15,9 +15,23 @@ cd magic_wands
 pythonite run
 ```
 
-If you got Pythonite as a file, use its name instead: `pip install pythonite-0.2.1-py3-none-any.whl`.
+If you got Pythonite as a file, use its name instead: `pip install pythonite-0.3.0-py3-none-any.whl`.
 
 `pythonite template` makes a mod that already does something, so you have code to play with. When you want to start from nothing, use `pythonite new "My Mod"`. To see all the ready-made ones, use `pythonite template` alone.
+
+Both ask which Minecraft versions the mod is for. Move with the arrows, tick with the space bar, and press enter:
+
+```
+Which Minecraft versions is it for?
+  arrows: move   space: tick   a: all   enter: done
+
+> [x] 26.4  26.4 and 26.4.1
+  [ ] 26.3
+  [ ] 26.2
+  [ ] 26.1  26.1, 26.1.1 and 26.1.2
+```
+
+One is easiest while you learn. You can [add more later](14-sharing.md#several-minecraft-versions).
 
 The first `run` downloads Minecraft, Fabric and, if you don't have it, Java 25, so it takes a few minutes. After that, a build takes a few seconds. The game opens with a test player called Dev, and your normal Minecraft is not touched.
 

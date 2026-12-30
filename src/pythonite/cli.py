@@ -15,7 +15,8 @@ from pathlib import Path
 
 from . import __version__
 from .errors import CompileErrors, CompileError, PythoniteError, did_you_mean
-from .project import Project
+from .project import NEWEST, Project, fabric_for, groups, look_up
+from .versions import compare, number
 
 HERE = Path(__file__).parent
 
@@ -24,9 +25,13 @@ def say(*a):
     print(*a, flush=True)
 
 
-def toolchain(p: Project | None = None):
+def toolchain(p: Project | None = None, mc: str | None = None):
+    """For one version of a mod, or for any Minecraft version when there is no mod."""
     from .toolchain import Toolchain
-    p = p or project_or_none() or Project(Path.cwd())
+    p = p or project_or_none()
+    if mc and not (p and any(compare(x.minecraft, "==", mc) for x in p.versions)):
+        return Toolchain(*fabric_for(mc)[:3])
+    p = p.pick(mc) if p else Project(Path.cwd(), minecraft=NEWEST).main
     return Toolchain(p.minecraft, p.loader, p.fabric_api)
 
 
@@ -41,8 +46,22 @@ def project_or_none():
 
 def new(a):
     """makes a new, empty mod"""
-    root = create(a.name.strip())
+    root = create(a.name.strip(), versions=wanted(a))
     say(f"Made {root.name}/\n\n  cd {root.name}\n  pythonite run      start Minecraft with your mod\n\nYour code goes in {root.name}/src/main.py. For a mod that already does something, see: pythonite template")
+
+
+def wanted(a) -> list[str]:
+    """The Minecraft versions for a new mod: from --mc, or by asking."""
+    from .ask import can_ask, checklist, words
+    said = words(a.mc)
+    for v in said:
+        fabric_for(v)               # says so if it can't be
+    if said or not can_ask():
+        return said or [NEWEST]
+    rows = groups()
+    ticked = [rows[i][0] for i in checklist("Which Minecraft versions is it for?", rows, {0})]
+    say()
+    return ticked[::-1]
 
 
 def templates() -> dict:
@@ -68,11 +87,11 @@ def template(a):
     if not hit:
         s = did_you_mean(a.template.title(), have)
         raise PythoniteError(f"there is no template called \"{a.template}\"" + (f". Did you mean \"{s}\"?" if s else "") + "\nThere are: " + ", ".join(have))
-    root = create((a.name or hit).strip(), have[hit][0])
+    root = create((a.name or hit).strip(), have[hit][0], wanted(a))
     say(f"Made {root.name}/ from {hit}: {have[hit][1]}\n\n  cd {root.name}\n  pythonite run      start Minecraft with it\n\nThe code is in {root.name}/src/. Change anything you like.")
 
 
-def create(name: str, extra: Path | None = None) -> Path:
+def create(name: str, extra: Path | None = None, versions=(NEWEST,)) -> Path:
     modid = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
     if not re.fullmatch(r"[a-z][a-z0-9_]{1,63}", modid):
         raise PythoniteError(f"\"{name}\" can't be used as a mod name. Start with a letter, and use at least two letters or numbers")
@@ -88,13 +107,16 @@ def create(name: str, extra: Path | None = None) -> Path:
     for base in (HERE / "templates/new", extra):
         if base:
             copy_files(base, root, modid, title)
+    toml = root / "pythonite.toml"
+    quoted = [f'"{v}"' for v in versions]
+    toml.write_text(toml.read_text(encoding="utf-8").replace("{{minecraft}}", quoted[0] if len(quoted) == 1 else f"[{', '.join(quoted)}]"), encoding="utf-8")
     copy_files(HERE / "templates/editor", root, modid, title)
     for d in ("textures", "sounds"):
         (root / d).mkdir(exist_ok=True)
     p = Project.load(root)
     tc = toolchain(p)
     if tc.ready:
-        write_stubs(p, tc)
+        write_stubs(p)
     else:
         say("The first build or run downloads Minecraft and Fabric, which takes a few minutes.\nAfter that, your editor can complete Minecraft's names too.\n")
     return root
@@ -115,12 +137,14 @@ def editor_files(p: Project):
     """Settings that tell each editor where typings/ is. Yours are never changed."""
     copy_files(HERE / "templates/editor", p.root, p.id, p.name, keep=True)
 
+
 def do_build(p: Project, testing=False):
+    """Builds one version."""
     from .builder import build as make
-    from .toolchain import Toolchain
     t = time.time()
-    tc = Toolchain(p.minecraft, p.loader, p.fabric_api)
-    write_stubs(p, tc)
+    tc = toolchain(p)
+    if p.tag:
+        say(f"Minecraft {p.tag}")
     b = make(p, tc, testing)
     if not testing:
         missing = b.compiler.assets.stand_ins
@@ -131,26 +155,34 @@ def do_build(p: Project, testing=False):
         if n:
             say(f"{n} parameter{'s have' if n > 1 else ' has'} no type hint, so editors can't complete {'them' if n > 1 else 'it'}. To add what is known: pythonite hints")
         say(f"Built {b.jar.relative_to(p.root)} in {time.time() - t:.1f} s")
+        if p.older:
+            works = [v for v in (*p.older, p.minecraft) if number(v) >= number(b.since)]
+            say(f"  works in Minecraft {', '.join(works)}" + (f"\n  {b.problem}" if b.problem else ""))
     return b, tc
 
 
-def write_stubs(p: Project, tc, force=False):
-    """The typings/ folder, which lets editors complete Minecraft's names. It is a link to the shared cache."""
+def write_stubs(p: Project, force=False):
+    """The typings/ folder, which lets editors complete Minecraft's names. It is a link to the shared cache.
+    With several versions it has the names of all that are downloaded, and says which are not in every one."""
     from .settings import home, is_link, remember, share, tidy_typings
     from .toolchain import digest
     at = p.root / "typings"
-    if at.exists() and not is_link(at) and not (at / "made-for.txt").exists() and any(at.iterdir()):
-        return      # somebody else's folder
-    want = f"{tc.mc}-{digest(HERE / 'stubs.py', HERE / 'api.pyi', HERE / 'names.py')}-{tc.key.rsplit('-', 1)[-1]}"
     mark = at / "made-for.txt"
+    if at.exists() and not is_link(at) and not mark.exists() and any(at.iterdir()):
+        return      # somebody else's folder
+    every = Project.load(p.root).versions
+    have = [(v, toolchain(v)) for v in every]
+    have = [x for x in have if x[1].ready or len(every) == 1] or [(p.main, toolchain(p.main))]
+    names = [v.label if len(have) > 1 else v.minecraft for v, _ in have]
+    want = f"{'+'.join(names)}-{digest(HERE / 'stubs.py', HERE / 'api.pyi', HERE / 'names.py')}-{have[-1][1].key.rsplit('-', 1)[-1]}"
     if not force and mark.exists() and mark.read_text(encoding="utf-8") == want:
         return
     shared = home() / "typings" / want
     if force or not (shared / "made-for.txt").exists():
         from .stubs import write
-        ix = tc.index
-        say("Writing the type files, so your editor knows Minecraft's classes")
-        write(ix, shared)
+        ixs = [tc.index for _, tc in have]
+        say(f"Writing the type files, so your editor knows the classes of Minecraft {', '.join(names)}" + (" (takes a while, only once)" if len(have) > 1 else ""))
+        write(list(zip(names, ixs)) if len(have) > 1 else ixs[0], shared)
         (shared / "made-for.txt").write_text(want, encoding="utf-8")
     share(shared, at)
     remember(p.root)
@@ -202,28 +234,51 @@ def hints(a):
     from .hints import missing, rewrite
     from .output import Compiler
     p = Project.find(Path.cwd())
-    tc = toolchain(p)
-    write_stubs(p, tc)
-    c = Compiler(tc.with_extras(p)[0], p.id, p.name, p.root, True)      # with the tests
-    c.compile(p.sources)
+    write_stubs(p)
     total = 0
-    for m in c.prog.modules.values():
-        todo = missing(c.prog, m)
-        if todo:
-            raw = m.path.read_bytes()
-            new = rewrite(m.src, todo)
-            m.path.write_bytes((b"\xef\xbb\xbf" if raw[:3] == b"\xef\xbb\xbf" else b"") + (new.replace("\n", "\r\n") if b"\r\n" in raw else new).encode())
-            say(f"{m.path.relative_to(p.root).as_posix()}: added {len(todo)}")
-            total += len(todo)
+    for v in reversed(p.versions):          # each version may have code of its own
+        c = Compiler(toolchain(v).with_extras(v)[0], p.id, p.name, p.root, True, v.label, bool(v.older))      # with the tests
+        c.compile(p.sources)
+        for m in c.prog.modules.values():
+            todo = missing(c.prog, m)
+            if todo:
+                raw = m.path.read_bytes()
+                new = rewrite(m.src, todo)
+                m.path.write_bytes((b"\xef\xbb\xbf" if raw[:3] == b"\xef\xbb\xbf" else b"") + (new.replace("\n", "\r\n") if b"\r\n" in raw else new).encode())
+                say(f"{m.path.relative_to(p.root).as_posix()}: added {len(todo)}")
+                total += len(todo)
     if not total:
         say("Nothing to add")
     if c.prog.errors:
         say(f"Your code has {len(c.prog.errors)} mistake{'s' * (len(c.prog.errors) > 1)}, so some hints may be missing. See them with: pythonite build")
 
 
+def chosen(a) -> list[Project]:
+    p = Project.find(Path.cwd())
+    ps = [p.pick(a.mc)] if a.mc else p.versions
+    for x in ps:
+        toolchain(x).prepare()
+    write_stubs(p)
+    return ps
+
+
 def build(a):
-    """builds the jar"""
-    do_build(Project.find(Path.cwd()))
+    """builds the jar, or one jar for each Minecraft version"""
+    ps, bad, ok = chosen(a), {}, []
+    for p in ps:
+        try:
+            do_build(p)
+            ok.append(p.label)
+        except CompileErrors as e:
+            say(f"  {len(e.errors)} mistake{'s' * (len(e.errors) > 1)}")
+            for x in e.errors:
+                bad.setdefault((x.path, x.line, x.message), (x, []))[1].append(p.label)
+    if bad:
+        for x, on in bad.values():
+            x.only = ", ".join(on) if len(on) < len(ps) else ""
+        e = CompileErrors([x for x, _ in bad.values()])
+        e.built = ", ".join(ok)
+        raise e
 
 
 def mods_folder(p: Project, run: Path, jar: Path, tc, *more):
@@ -246,14 +301,16 @@ def mods_folder(p: Project, run: Path, jar: Path, tc, *more):
 def run(a):
     """starts Minecraft with your mod"""
     from .toolchain import java_env
-    p = Project.find(Path.cwd())
+    p = Project.find(Path.cwd()).pick(a.mc)
+    toolchain(p).prepare()
+    write_stubs(p)
     b, tc = do_build(p)
-    folder = p.root / "run"
+    folder = p.run
     props = mods_folder(p, folder, b.jar, tc)
     shutil.rmtree(folder / "natives", ignore_errors=True)       # versions before 0.2 kept them here
     cmd = tc.client_command(folder, a.name)
     cmd[1:1] = props
-    say("Starting Minecraft. Your changes appear after you run this again.")
+    say(f"Starting Minecraft {p.minecraft}. Your changes appear after you run this again.")
     r = subprocess.run(cmd, cwd=folder, env=java_env())
     if r.returncode not in (0, 130, 143):
         crash = sorted((folder / "crash-reports").glob("*.txt"), key=lambda f: f.stat().st_mtime) if (folder / "crash-reports").exists() else []
@@ -279,8 +336,21 @@ def explain(text: str) -> str:
 
 def test(a):
     """runs your @mod.test functions inside the game"""
+    ps, bad = chosen(a), []
+    for p in ps:
+        try:
+            test_one(p, a.timeout)
+        except PythoniteError as e:
+            if len(ps) == 1:
+                raise
+            bad.append(p.label)
+            say("\n" + (e.render() if hasattr(e, "render") else f"error: {e}") + "\n")
+    if bad:
+        raise PythoniteError(f"the tests did not pass on Minecraft {', '.join(bad)}")
+
+
+def test_one(p: Project, timeout: int):
     from .toolchain import java_env
-    p = Project.find(Path.cwd())
     b, tc = do_build(p, testing=True)
     if not b.compiler.d.tests:
         raise PythoniteError("there are no tests yet. Write one like this:\n\n@mod.test\ndef works(test):\n    assert 1 + 1 == 2")
@@ -290,9 +360,9 @@ def test(a):
     say(f"Running {len(b.compiler.d.tests)} tests in Minecraft")
     with open(log, "wb") as f:
         try:
-            subprocess.run(tc.server_command(*props, "-Dfabric-api.gametest", f"-Dfabric-api.gametest.report-file={report}"), cwd=run_, stdout=f, stderr=f, env=java_env(), timeout=a.timeout)
+            subprocess.run(tc.server_command(*props, "-Dfabric-api.gametest", f"-Dfabric-api.gametest.report-file={report}"), cwd=run_, stdout=f, stderr=f, env=java_env(), timeout=timeout)
         except subprocess.TimeoutExpired:
-            raise PythoniteError(f"the tests took longer than {a.timeout} seconds and were stopped. The log is in {log}")
+            raise PythoniteError(f"the tests took longer than {timeout} seconds and were stopped. The log is in {log}")
     text = log.read_text(encoding="utf-8", errors="replace")
     if not report.exists():
         raise PythoniteError(f"Minecraft stopped before the tests ran.\n{explain(text)}\nThe log is in {log}")
@@ -325,7 +395,7 @@ def download(a):
     bad = []
     for mc in todo:
         try:
-            loader, api = v.fabric(mc)
+            _, loader, api, _ = look_up(mc, v)
             say(f"Minecraft {mc}, Fabric Loader {loader}, Fabric API {api}")
             Toolchain(mc, loader, api).download()
         except PythoniteError as e:
@@ -338,7 +408,7 @@ def download(a):
 
 def install(a):
     """copies the jar into your normal Minecraft's mods folder"""
-    p = Project.find(Path.cwd())
+    p = Project.find(Path.cwd()).pick(a.mc)
     b, _ = do_build(p)
     if a.to:
         mods = Path(a.to).expanduser()
@@ -365,7 +435,7 @@ def install(a):
 
 def java(a):
     """shows where the Java made from your code is"""
-    p = Project.find(Path.cwd())
+    p = Project.find(Path.cwd()).pick(a.mc)
     do_build(p)
     out = p.build / "work/java"
     for f in sorted(out.rglob("*.java")):
@@ -379,7 +449,8 @@ def show(a):
     from .names import TYPES
     from .helpers import snake
     p = project_or_none()
-    tc = toolchain(p)
+    tc = toolchain(p, a.mc)
+    p = next((x for x in p.versions if x.minecraft == tc.mc), None) if p else None
     ix = tc.with_extras(p)[0] if p else tc.index
     name, _, member = a.name.partition(".") if not a.name.startswith(("net.", "com.", "java.", "org.")) else (a.name, "", "")
     full = name.replace(".", "/")
@@ -435,7 +506,7 @@ def show(a):
 def find(a):
     """searches Minecraft's classes and ids: pythonite find lightning"""
     from .index import PUBLIC
-    tc = toolchain()
+    tc = toolchain(mc=a.mc)
     ix, w = tc.index, a.text.lower().replace("_", "").replace(" ", "")
     ids = [(k, x) for k, v in ix.ids.items() for x in sorted(v) if w in x.replace("_", "")]
     if ids:
@@ -459,7 +530,7 @@ def find(a):
 def editor(a):
     """sets up your editor again: typings/ and the settings that are missing"""
     p = Project.find(Path.cwd())
-    write_stubs(p, toolchain(p), force=True)
+    write_stubs(p, force=True)
 
 
 def doctor(a):
@@ -469,11 +540,11 @@ def doctor(a):
     say(f"Pythonite  {__version__}, Python {sys.version.split()[0]}, {sys.platform}")
     p = project_or_none()
     say(f"Mod        {p.id} {p.version} in {p.root}" if p else "Mod        none in this folder")
-    tc = toolchain(p)
-    say(f"Java       {java_version(tc.java)} in {tc.java}")
-    say(f"Minecraft  {tc.mc}, Fabric Loader {tc.loader}, Fabric API {tc.fapi}")
-    n = sum(1 for _ in tc.index.names())
-    say(f"Classes    {n} known")
+    ts = [toolchain(x) for x in p.versions] if p else [toolchain()]
+    say(f"Java       {java_version(ts[0].java)} in {ts[0].java}")
+    for tc in ts:
+        n = sum(1 for _ in tc.index.names())
+        say(f"Minecraft  {tc.mc}, Fabric Loader {tc.loader}, Fabric API {tc.fapi}, {n} classes")
     say(f"Cache      {size(home()) / 1e6:.0f} MB in {home()}")
     say("Everything is ready")
 
@@ -488,6 +559,8 @@ def main(argv=None):
     for f in (new, template, run, build, test, install, download, hints, show, find, java, editor, config, doctor):
         c = sub.add_parser(f.__name__, help=f.__doc__, description=f.__doc__)
         c.set_defaults(f=f)
+        if f in (new, template):
+            c.add_argument("--mc", action="append", metavar="VERSIONS", help="the Minecraft versions, such as 26.1,26.4, instead of asking")
         if f is new:
             c.add_argument("name", help="the name of your mod, such as magic_wands")
         elif f is template:
@@ -509,6 +582,8 @@ def main(argv=None):
             c.add_argument("versions", nargs="*", help="such as 26.4; leave it out for the newest of each line")
         elif f is find:
             c.add_argument("text")
+        if f in (run, build, test, install, show, find, java):
+            c.add_argument("--mc", metavar="VERSION", help="only this Minecraft version, such as 26.3")
     a = ap.parse_args(argv)
     if not a.cmd:
         ap.print_help()

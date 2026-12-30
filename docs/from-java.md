@@ -6,6 +6,8 @@ For people who already make mods in Java, or who follow a tutorial written for i
 
 `pythonite build` reads your Python, works out the type of every expression using Minecraft's real classes, writes Java, compiles it and makes a Fabric mod. There is no Python inside the game, so the code runs at the speed of Java. The generated Java is in `build/work/java`.
 
+`if MINECRAFT >= "26.4":` does what Stonecutter or Manifold do in Java: the other version's code is left out while building.
+
 Pythonite needs no Gradle and no mappings: since 26.1, Minecraft is not obfuscated, so the names are Mojang's own.
 
 ## Translating

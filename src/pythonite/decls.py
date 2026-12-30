@@ -9,6 +9,7 @@ import re
 
 from . import names as N
 from .assets import Assets, color_for, cube, icon
+from .versions import compare
 from .errors import CompileError, suggest
 from .exprs import (BLOCK, BLOCKPOS, Ctx, ENTITYTYPE, HOLDER, IDENT, ITEM, ITEMSTACK, PY, RESULT, STATE, EFFECT, Holder, guard, located)
 from .index import (ABSTRACT, BOOL, DOUBLE, FINAL, INT, LIST, LONG, MAP, NULL, OBJECT, PRIVATE, PUBLIC, STATIC, STRING, UNKNOWN, VOID,
@@ -24,6 +25,26 @@ IGNORED = {"typing", "__future__", "dataclasses", "enum", "abc", "collections.ab
 SOUNDS = {"stone": "STONE", "wood": "WOOD", "grass": "GRASS", "gravel": "GRAVEL", "metal": "METAL", "glass": "GLASS", "wool": "WOOL", "sand": "SAND",
           "snow": "SNOW", "slime": "SLIME_BLOCK", "amethyst": "AMETHYST", "deepslate": "DEEPSLATE", "netherite": "NETHERITE_BLOCK"}
 KEYS = {"SPACE": "SPACE", "SHIFT": "LSHIFT", "CTRL": "LCONTROL", "ALT": "LALT", "ENTER": "RETURN", "TAB": "TAB", "UP": "UP", "DOWN": "DOWN", "LEFT": "LEFT", "RIGHT": "RIGHT"}
+
+
+SILK = {"condition": "minecraft:match_tool", "predicate": {"predicates": {"minecraft:enchantments": [{"enchantments": "minecraft:silk_touch", "levels": {"min": 1}}]}}}
+
+
+def old_loot(x):
+    """A piece of a loot table, written the way Minecraft wanted it before 26.3."""
+    if isinstance(x, list):
+        return [old_loot(v) for v in x]
+    if not isinstance(x, dict):
+        return x
+    out = {}
+    for k, v in x.items():
+        if k == "condition":
+            out["conditions"] = [SILK if v == "minecraft:tool/can_silk_touch" else {"condition": v["type"]}]
+        elif k == "modifier":
+            out["functions"] = [{"function": f["type"], **{a: b for a, b in f.items() if a != "type"}} for f in v]
+        else:
+            out[k] = old_loot(v)
+    return out
 
 
 class Step:
@@ -594,7 +615,10 @@ class Decls:
         snd = a.const("sound", "str", "stone")
         if snd not in SOUNDS:
             raise CompileError(f"no block sound \"{snd}\"", a.kw["sound"], "use " + ", ".join(SOUNDS))
-        p.append(f"p.sound(net.minecraft.world.level.block.SoundType.{SOUNDS[snd]});")
+        if self.before("26.4"):
+            p.append(f"p.sound(net.minecraft.world.level.block.SoundType.{SOUNDS[snd]});")
+        else:
+            p.append(f"p.sound(net.minecraft.world.level.block.sounds.BlockSoundSets.{SOUNDS[snd].replace('AMETHYST', 'AMETHYST_BLOCK')});")
         glass = a.const("transparent", "bool", False)
         if glass:
             p.append("p.noOcclusion();")
@@ -638,6 +662,8 @@ class Decls:
             pool = {"rolls": 1, "entries": [entry], "condition": {"type": "minecraft:survives_explosion"}}
             if item != rid:
                 pool["entries"] = [{"type": "minecraft:alternatives", "children": [{"type": "minecraft:item", "name": rid, "condition": "minecraft:tool/can_silk_touch"}, entry]}]
+            if self.before("26.3"):
+                pool = old_loot(pool)
             self.a.data(f"loot_table/blocks/{n}", {"type": "minecraft:block", "pools": [pool], "random_sequence": f"{self.modid}:blocks/{n}"})
         tab = a.const("tab", "str", "main")
         if ":" not in tab:
@@ -673,6 +699,9 @@ class Decls:
         tick = "tick" in u.funcs and len(u.funcs["tick"].node.args.args) == 1
         return f"p_ -> new pythonite.rt.EasyEntityBlock(p_, {me}::new, {f'e_ -> (({me}) e_).tick()' if tick else 'null'})"
 
+    def before(self, version) -> bool:
+        return compare(self.p.minecraft, "<", version)
+
     def m_ore(self, ctx, node, kw):
         a = Args(self, ctx, node, kw, ["block"], "mod.ore")
         rid = self.ref(ctx, a.node_of("block"), "the ore", False)
@@ -683,7 +712,9 @@ class Decls:
             raise CompileError(f"no place \"{where}\"", a.kw["where"], "use overworld, nether or end")
         targets = {"overworld": ["minecraft:stone_ore_replaceables", "minecraft:deepslate_ore_replaceables"], "nether": ["minecraft:base_stone_nether"], "end": []}[where]
         rules = [{"predicate_type": "minecraft:tag_match", "tag": t} for t in targets] or [{"predicate_type": "minecraft:block_match", "block": "minecraft:end_stone"}]
-        self.a.data(f"worldgen/feature/{n}", {"type": "minecraft:ore", "size": a.const("size", "int", 8), "discard_chance_on_air_exposure": 0.0, "targets": [{"state": rid, "target": r} for r in rules]})
+        old = self.before("26.3")
+        ore = {"size": a.const("size", "int", 8), "discard_chance_on_air_exposure": 0.0, "targets": [{"state": {"Name": rid} if old else rid, "target": r} for r in rules]}
+        self.a.data(f"worldgen/{'configured_' if old else ''}feature/{n}", {"type": "minecraft:ore", **({"config": ore} if old else ore)})
         self.a.data(f"worldgen/placed_feature/{n}", {"feature": f"{self.modid}:{n}", "placement": [
             {"type": "minecraft:count", "count": a.const("per_chunk", "int", 8)}, {"type": "minecraft:in_square"},
             {"type": "minecraft:height_range", "height": {"type": "minecraft:uniform", "min_inclusive": {"absolute": y[0]}, "max_inclusive": {"absolute": y[1]}}}, {"type": "minecraft:biome"}]})
@@ -1053,17 +1084,21 @@ class Decls:
 
     def arg_type(self, t: T, last, node):
         A, C = "com.mojang.brigadier.arguments.", "net.minecraft.commands.arguments."
+        B, T_ = "Bool", "Type"
+        if not self.before("26.4"):
+            A, B, T_ = C, "Boolean", ""
+        r, rc = ("r_", "r_, ") if self.before("26.4") else ("", "")
         el = t.args[0].name if t.name == LIST and t.args else ""
         if t == INT:
-            return f"{A}IntegerArgumentType.integer()", f"{A}IntegerArgumentType.getInteger(a_.ctx, {{0}})"
+            return f"{A}IntegerArgument{T_}.integer()", f"{A}IntegerArgument{T_}.getInteger(a_.ctx, {{0}})"
         if t == LONG:
-            return f"{A}LongArgumentType.longArg()", f"{A}LongArgumentType.getLong(a_.ctx, {{0}})"
+            return f"{A}LongArgument{T_}.longArg()", f"{A}LongArgument{T_}.getLong(a_.ctx, {{0}})"
         if t == DOUBLE:
-            return f"{A}DoubleArgumentType.doubleArg()", f"{A}DoubleArgumentType.getDouble(a_.ctx, {{0}})"
+            return f"{A}DoubleArgument{T_}.doubleArg()", f"{A}DoubleArgument{T_}.getDouble(a_.ctx, {{0}})"
         if t == BOOL:
-            return f"{A}BoolArgumentType.bool()", f"{A}BoolArgumentType.getBool(a_.ctx, {{0}})"
+            return f"{A}{B}Argument{T_}.bool()", f"{A}{B}Argument{T_}.getBool(a_.ctx, {{0}})"
         if t == STRING:
-            return f"{A}StringArgumentType.{'greedyString' if last else 'string'}()", f"{A}StringArgumentType.getString(a_.ctx, {{0}})"
+            return f"{A}StringArgument{T_}.{'greedyString' if last else 'string'}()", f"{A}StringArgument{T_}.getString(a_.ctx, {{0}})"
         if el in (PLAYER, SERVERPLAYER):
             return f"{C}EntityArgument.players()", f"new java.util.ArrayList<{java(t.args[0])}>({C}EntityArgument.getPlayers(a_.ctx, {{0}}))"
         if el == MC + "world/entity/Entity":
@@ -1072,11 +1107,11 @@ class Decls:
             PLAYER: ("EntityArgument.player()", "EntityArgument.getPlayer(a_.ctx, {0})"), SERVERPLAYER: ("EntityArgument.player()", "EntityArgument.getPlayer(a_.ctx, {0})"),
             MC + "world/entity/Entity": ("EntityArgument.entity()", "EntityArgument.getEntity(a_.ctx, {0})"),
             BLOCKPOS: ("coordinates.BlockPosArgument.blockPos()", "coordinates.BlockPosArgument.getBlockPos(a_.ctx, {0})"),
-            ITEM: ("item.ItemArgument.item(r_)", "item.ItemArgument.getItem(a_.ctx, {0}).item().value()"),
-            BLOCK: ("blocks.BlockStateArgument.block(r_)", "blocks.BlockStateArgument.getBlock(a_.ctx, {0}).getState().getBlock()"),
-            STATE: ("blocks.BlockStateArgument.block(r_)", "blocks.BlockStateArgument.getBlock(a_.ctx, {0}).getState()"),
+            ITEM: (f"item.ItemArgument.item({r})", "item.ItemArgument.getItem(a_.ctx, {0}).item().value()"),
+            BLOCK: (f"blocks.BlockStateArgument.block({r})", "blocks.BlockStateArgument.getBlock(a_.ctx, {0}).getState().getBlock()"),
+            STATE: (f"blocks.BlockStateArgument.block({r})", "blocks.BlockStateArgument.getBlock(a_.ctx, {0}).getState()"),
             IDENT: ("IdentifierArgument.id()", "IdentifierArgument.getId(a_.ctx, {0})"),
-            ENTITYTYPE: ("ResourceArgument.resource(r_, net.minecraft.core.registries.Registries.ENTITY_TYPE)", "ResourceArgument.getEntityType_(a_.ctx, {0})"),
+            ENTITYTYPE: (f"ResourceArgument.resource({rc}net.minecraft.core.registries.Registries.ENTITY_TYPE)", "ResourceArgument.getEntityType_(a_.ctx, {0})"),
         }.get(t.name)
         if t.name == ENTITYTYPE:
             return simple_[0].join((C, "")), f"{C}ResourceArgument.getSummonableEntityType(a_.ctx, {{0}}).value()"
@@ -1177,6 +1212,15 @@ class Decls:
         for f in ([c.init] if c.init else []) + list(c.funcs.values()):
             self.guarded(m, f.node, lambda: self.p.compile_func(f))
         self.check_abstract(c)
+        if "draw" in c.funcs and self.ix.is_sub(T("class", c.jname), N.TYPES["Screen"]):
+            f = c.funcs["draw"]
+            if len(f.node.args.args) != 2:
+                raise CompileError("a screen's draw needs exactly self and gui", f.node, "write def draw(self, gui):   The mouse is at gui.mouse_x and gui.mouse_y")
+            if "extractRenderState" in c.info.methods:
+                raise CompileError("use either draw or extract_render_state, not both", f.node)
+            more, give = (", int x_, int y_, float a_", ", x_, y_, a_") if self.before("26.4") else ("", "")
+            G = N.TYPES["Gui"].replace("/", ".")
+            c.extra.append(f"@Override public void extractRenderState({G} g_{more}) {{ super.extractRenderState(g_{give}); this.{f.jname}(g_); }}")
         if any(v[3] for v in c.fields.values()):
             self.saved_fields(c, s)
 
@@ -1269,7 +1313,7 @@ class Decls:
                 self.tabs.setdefault(tab, None)
             self.a.lang[f"item.{self.modid}.{egg}"] = f"{name} Spawn Egg"
             self.a.item_model(egg, self.a.texture("item", egg, lambda: icon(egg, color, "egg")))
-            st.lines.append((0, f"pythonite.rt.Mods.item({q(egg)}, {q(tab)}, p -> p.spawnEgg({code}), net.minecraft.world.item.SpawnEggItem::new);", s.lineno))
+            st.lines.append((0, f"pythonite.rt.Mods.item({q(egg)}, {q(tab)}, p -> p.{'spawnEgg' if self.before('26.4') else 'spawns'}({code}), net.minecraft.world.item.SpawnEggItem::new);", s.lineno))
         where = a.const("spawns_in", "str")
         weight, group = a.const("spawn_weight", "int", 20), [self.const(x, y, "int", "group") for y in a.const("group", "list", ())] or [1, 3]
         if where:
@@ -1303,7 +1347,7 @@ class Decls:
             if not i or i.flags & ABSTRACT or not any(len(k.params) == 1 and simple(k.params[0].name).endswith("Context") for k in i.methods.get("<init>", [])):
                 continue
             if texture is None:
-                return f"net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register({code}, {java(cls(n))}::new);"
+                return f"pythonite.rt.EasyClient.entity_renderer({code}, {java(cls(n))}::new);"
             get = next((g for g in self.ix.find_methods(cls(n), "getTextureLocation") if not g.flags & ABSTRACT), None)
             if get:
                 return self.java_renderer(m, c, code, java(cls(n)), java(erase(get.params[0])), texture)
@@ -1321,7 +1365,7 @@ class Decls:
             f"    private static final net.minecraft.resources.Identifier TEXTURE = net.minecraft.resources.Identifier.parse({q(tex)});\n"
             f"    public {n}(net.minecraft.client.renderer.entity.EntityRendererProvider.Context c) {{ super({args}); }}\n"
             f"    @Override public net.minecraft.resources.Identifier getTextureLocation({state} s) {{ return TEXTURE; }}\n    {extra}\n}}\n")
-        return f"net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register({code}, {m.pkg.replace('/', '.')}.{n}::new);"
+        return f"pythonite.rt.EasyClient.entity_renderer({code}, {m.pkg.replace('/', '.')}.{n}::new);"
 
     def saved_fields(self, c: UClass, s):
         t = T("class", c.jname)

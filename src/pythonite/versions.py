@@ -19,6 +19,26 @@ def line(v: str) -> tuple:
     return number(v)[:2]
 
 
+def compare(mc: str, op: str, other: str) -> bool:
+    """Is Minecraft mc >= other? Only as many numbers as `other` has count, so 26.4.1 == "26.4"."""
+    b = number(other)
+    a = (number(mc) + (0,) * len(b))[:len(b)]
+    return {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b, "==": a == b, "!=": a != b}[op]
+
+
+def java_for(text: str, mc: str) -> str:
+    """Keeps the parts of a Java helper that are for this version: //#if < 26.4, //#else, //#end. Lines keep their numbers."""
+    out, on = [], True
+    for l in text.split("\n"):
+        w = l.split()
+        if l.startswith("//#"):
+            on = compare(mc, w[1], w[2]) if w[0] == "//#if" else not on if w[0] == "//#else" else True
+            out.append("")
+        else:
+            out.append(l if on else "")
+    return "\n".join(out)
+
+
 class Versions:
     """Read from Mojang and Fabric, fresh each time."""
     def __init__(self):
@@ -48,6 +68,17 @@ class Versions:
         if not same:
             raise PythoniteError(f"Minecraft {wanted} does not exist. There are: {', '.join(self.lines())}")
         return max(same, key=number)
+
+    def patches(self, mc: str) -> dict:
+        """The older versions of the same line that have a Fabric API: {"26.4": "0.169.4+26.4"}"""
+        out = {}
+        for v in sorted(self.releases, key=number):
+            if line(v) == line(mc) and number(v) < number(mc):
+                try:
+                    out[v] = self.fabric(v)[1]
+                except PythoniteError:
+                    pass
+        return out
 
     def lines(self) -> list[str]:
         """The newest patch of every line, oldest first."""

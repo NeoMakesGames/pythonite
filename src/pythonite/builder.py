@@ -7,12 +7,14 @@ import os
 import re
 import shutil
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 
 from .errors import CompileError, CompileErrors, PythoniteError
 from .output import Compiler
 from .project import Project
-from .toolchain import HERE, Toolchain, run_java
+from .versions import number
+from .toolchain import Toolchain, run_java
 
 
 class Built:
@@ -21,9 +23,10 @@ class Built:
 
 
 def build(p: Project, tc: Toolchain | None = None, testing=False) -> Built:
+    p = p.pick(tc and tc.mc)
     tc = tc or Toolchain(p.minecraft, p.loader, p.fabric_api)
     index, libs = tc.with_extras(p)
-    c = Compiler(index, p.id, p.name, p.root, testing)
+    c = Compiler(index, p.id, p.name, p.root, testing, p.label, bool(p.older))
     c.compile(p.sources)
     files = c.java_files()
     if c.prog.errors:
@@ -34,11 +37,7 @@ def build(p: Project, tc: Toolchain | None = None, testing=False) -> Built:
     classes.mkdir(parents=True)
     base = c.base.replace(".", "/")
     # Pythonite's helpers go into the mod itself, under its own name, so mods never clash.
-    rt = out / "helpers" / base / "rt"
-    rt.mkdir(parents=True)
-    for f in (HERE / "runtime/pythonite/rt").glob("*.java"):
-        t = f.read_text(encoding="utf-8").replace("package pythonite.rt;", f"package {c.base}.rt;").replace("pythonite.rt.", f"{c.base}.rt.")
-        (rt / f.name).write_text(t, encoding="utf-8")
+    tc.helpers(out / "helpers" / base / "rt", f"{c.base}.rt")
     listing, maps = [], []
     for path, jf in files.items():
         t = src / f"{path}.java"
@@ -59,12 +58,14 @@ def build(p: Project, tc: Toolchain | None = None, testing=False) -> Built:
     r = run_java(tc.java, ["-Xmx1g", "-cp", tc.tool, "PyTool", "build", out / "args.txt"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         raise java_errors(r, files, src, p)
+    since, problem = (p.minecraft, "") if testing else oldest(p, tc, classes, out / "access.txt")
+    conf = replace(p, accepts=p.accepts if since == p.minecraft else f"~{since}")
     mods, plain = other_mods(libs), []
     for x in libs:
         if x not in mods:
             plain.append((f"META-INF/jars/{x.name}", wrapped(x)))
-    res = c.resources(p, mods.values(), [n for n, _ in plain])
-    jar = p.build / (f"{p.id}-{p.version}.jar" if not testing else "test/mod.jar")
+    res = c.resources(conf, mods.values(), [n for n, _ in plain])
+    jar = p.jar if not testing else p.build / "test/mod.jar"
     tmp = jar.with_suffix(".tmp")
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
         for n in sorted({**{f.relative_to(classes).as_posix(): f for f in classes.rglob("*.class")}, **res}):
@@ -77,7 +78,24 @@ def build(p: Project, tc: Toolchain | None = None, testing=False) -> Built:
         tmp.replace(jar)
     except PermissionError:
         raise PythoniteError(f"{jar.name} is in use. Close Minecraft and build again.")
-    return Built(jar, c)
+    b = Built(jar, c)
+    b.since, b.problem = since, problem
+    return b
+
+
+def oldest(p: Project, tc: Toolchain, classes: Path, access: Path) -> tuple[str, str]:
+    """The oldest patch of the same line that has everything this mod uses, and why it is not an older one."""
+    since = p.minecraft
+    for mc in sorted(p.older, key=number, reverse=True):
+        try:
+            other = Toolchain(mc, p.loader, p.older[mc])
+            bad = tc.fits(other, classes, access)
+        except PythoniteError as e:
+            return since, f"{mc} could not be checked: {str(e).splitlines()[0]}"
+        if bad:
+            return since, f"{mc} is different in " + ", ".join(bad[:3]) + (f" and {len(bad) - 3} more" if len(bad) > 3 else "")
+        since = mc
+    return since, ""
 
 
 def other_mods(libs) -> dict:

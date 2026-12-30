@@ -4,9 +4,13 @@ from net.minecraft.world.entity.animal.pig import Pig
 from net.minecraft.world.entity.ai.goal import FloatGoal, MeleeAttackGoal, WaterAvoidingRandomStrollGoal
 from net.minecraft.world.entity.ai.goal.target import NearestAttackableTargetGoal
 from net.minecraft.world.entity.item import ItemEntity
+from net.minecraft.world.item.enchantment import Enchantments
 from net.minecraft.world.level.block.state.properties import BooleanProperty
 from net.fabricmc.fabric.api.event.lifecycle.v1 import ServerTickEvents
-from net.minecraft.world.level.block import SoundType
+if MINECRAFT >= "26.4":
+    from net.minecraft.world.level.block.sounds import BlockSoundSets
+else:
+    from net.minecraft.world.level.block import SoundType
 import client
 
 mod = Mod()
@@ -41,6 +45,7 @@ COUNTER = mod.block("counter", entity=CounterEntity, tool="pickaxe", sound="meta
 ORE = mod.block("ruby_ore", hardness=3, tool="pickaxe", level="iron", drops=RUBY)
 GLASS = mod.block("ruby_glass", transparent=True, light=8, texture={"side": "ruby_glass", "top": "ruby_glass_top"})
 CROP = mod.block("moss", texture="minecraft:block/moss_block")
+PILE = mod.block("pile", drops=RUBY, drop_count=3)
 mod.ore(ORE, size=6, per_chunk=10, y=(-64, 30))
 mod.shaped(SWORD, [" r ", " r ", " s "], {"r": RUBY, "s": "stick"})
 mod.shapeless(RUBY, [ORE], count=2)
@@ -209,6 +214,15 @@ def fill(source, start: BlockPos, end: BlockPos, block: Block):
     source.reply(f"Placed {n}")
 
 
+heard = ""
+
+
+@mod.command
+def every_kind(source, a: int, b: long, c: float, d: bool, e: EntityType, f: Item, g: Identifier, h: str):
+    global heard
+    heard = f"{a} {b} {c} {d} {e.id} {f == RUBY} {g} {h}"
+
+
 @mod.server_call
 def cast(player, spell: str, power: int, targets: list[int]):
     player.tell(f"{spell} {power} {len(targets)}")
@@ -285,6 +299,30 @@ def blocks(test):
     assert w.get_signal(q, "up") == 15
     w.set_block(q, GLASS)
     assert w.get_state(q).get_light_emission() == 8
+
+
+@mod.test
+def every_argument(test):
+    s = test.world.server
+    source = s.create_command_source_stack()
+    p = test.at(1, 3, 1)
+    s.commands.perform_prefixed_command(source, "every_kind 1 2 3.5 true minecraft:cow game:ruby a:b some words")
+    assert heard == "1 2 3.5 True minecraft:cow True a:b some words", heard
+    s.commands.perform_prefixed_command(source, f"fill {p.x} {p.y} {p.z} {p.x + 1} {p.y} {p.z} game:pile")
+    assert test.world.get_block(p) == PILE and test.world.get_block(p + (1, 0, 0)) == PILE
+
+
+@mod.test
+def drops(test):
+    w = test.world
+    pick = ItemStack(Items.DIAMOND_PICKAXE)
+    found = Block.get_drops(ORE.default_block_state(), w, test.at(1, 1, 1), None, None, pick)
+    assert len(found) == 1 and found[0].item == RUBY, str(found)
+    pick.enchant(w.registry_access().get_or_throw(Enchantments.SILK_TOUCH), 1)
+    found = Block.get_drops(ORE.default_block_state(), w, test.at(1, 1, 1), None, None, pick)
+    assert len(found) == 1 and found[0].item == ORE.as_item(), str(found)
+    found = Block.get_drops(PILE.default_block_state(), w, test.at(1, 1, 1), None, None, ItemStack(Items.STICK))
+    assert sum(s.count for s in found) == 3, str(found)
 
 
 @mod.test

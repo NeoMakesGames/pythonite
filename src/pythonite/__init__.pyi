@@ -41,6 +41,8 @@ import java.lang
 import java.util.concurrent
 import net.minecraft.client
 import net.minecraft.client.gui.screens
+import net.minecraft.client.renderer.blockentity
+import net.minecraft.client.renderer.entity
 import net.minecraft.core
 import net.minecraft.gametest.framework
 import net.minecraft.network.chat
@@ -49,12 +51,19 @@ import net.minecraft.server.level
 import net.minecraft.world
 import net.minecraft.world.entity
 import net.minecraft.world.entity.player
+import net.minecraft.world.inventory
 import net.minecraft.world.level
 import net.minecraft.world.level.block.entity
 import net.minecraft.world.phys
+M = _t.TypeVar("M")
 R = _t.TypeVar("R")
+S = _t.TypeVar("S")
 T = _t.TypeVar("T")
 T_ = _t.TypeVar("T_")
+U = _t.TypeVar("U")
+MINECRAFT: str
+"""The version this jar is made for. Decided while building: if MINECRAFT >= "26.4":"""
+
 class Food:
     """How filling a food is: Food(8, 0.9, always_edible=True)"""
     def __init__(self, nutrition: int = 4, saturation: float = 0.6, always_edible: bool = False) -> None: ...
@@ -301,4 +310,7 @@ def clamp(v: int, lo: int, hi: int) -> int: ...
 def open_screen(s: net.minecraft.client.gui.screens.Screen) -> None: ...
 def close_screen() -> None: ...
 def minecraft() -> net.minecraft.client.Minecraft: ...
+def entity_renderer(type: _t.Union[net.minecraft.world.entity.EntityType[T], _ids.EntityId], renderer: _t.Union[net.minecraft.client.renderer.entity.EntityRendererProvider, _t.Callable[[net.minecraft.client.renderer.entity.EntityRendererProvider.Context], net.minecraft.client.renderer.entity.EntityRenderer[T, _t.Any]]]) -> None: ...
+def block_entity_renderer(type: net.minecraft.world.level.block.entity.BlockEntityType[T], renderer: _t.Union[net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider, _t.Callable[[net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context], net.minecraft.client.renderer.blockentity.BlockEntityRenderer[T, S]]]) -> None: ...
+def menu_screen(type: net.minecraft.world.inventory.MenuType[M], screen: _t.Union[net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor, _t.Callable[[M, net.minecraft.world.entity.player.Inventory, net.minecraft.network.chat.Component], U]]) -> None: ...
 def test_player(t: net.minecraft.gametest.framework.GameTestHelper) -> net.minecraft.server.level.ServerPlayer: ...

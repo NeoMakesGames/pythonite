@@ -11,10 +11,13 @@ from pythonite import cli, settings
 from pythonite.hints import missing
 from pythonite.output import Compiler
 
+from conftest import toolchain
+
 
 @pytest.fixture
 def mod(tmp_path, monkeypatch, tc):
     tc.prepare()
+    monkeypatch.setattr(cli, "NEWEST", tc.mc)
     monkeypatch.chdir(tmp_path)
     assert cli.main(["new", "My Mod"]) == 0
     monkeypatch.chdir(tmp_path / "my_mod")
@@ -63,16 +66,18 @@ def test_hints(mod):
 
 
 @pytest.mark.parametrize("name", list(cli.templates()))
-def test_template(name, tmp_path, monkeypatch, tc):
+def test_template(name, mc, tmp_path, monkeypatch):
     """Each ready-made mod works, passes its own test and has all its hints."""
+    tc = toolchain(mc)
     tc.prepare()
+    monkeypatch.setattr(cli, "NEWEST", mc)
     monkeypatch.chdir(tmp_path)
     assert cli.main(["template", name.lower(), "Other Name"]) == 0
     monkeypatch.chdir(tmp_path / "other_name")
     assert cli.main(["test"]) == 0
     from pythonite.project import Project
     p = Project.load(tmp_path / "other_name")
-    c = Compiler(tc.index, p.id, p.name, p.root, True)
+    c = Compiler(tc.index, p.id, p.name, p.root, True, mc)
     c.compile(p.sources)
     assert [a.arg for m in c.prog.modules.values() for a, _, _ in missing(c.prog, m)] == []
 

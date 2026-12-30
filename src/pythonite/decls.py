@@ -1,0 +1,1491 @@
+"""Everything written with `mod.`: items, blocks, commands, events, packets, entities and the rest.
+
+Each `mod.x(...)` becomes one line of Java that registers something, plus the JSON files it needs.
+"""
+from __future__ import annotations
+
+import ast
+import re
+
+from . import names as N
+from .assets import Assets, color_for, cube, icon
+from .errors import CompileError, suggest
+from .exprs import (BLOCK, BLOCKPOS, Ctx, ENTITYTYPE, HOLDER, IDENT, ITEM, ITEMSTACK, PY, RESULT, STATE, EFFECT, Holder, guard, located)
+from .index import (ABSTRACT, BOOL, DOUBLE, FINAL, INT, LIST, LONG, MAP, NULL, OBJECT, PRIVATE, PUBLIC, STATIC, STRING, UNKNOWN, VOID,
+                    ClassInfo, Method, T, box, cls, descriptor, erase, java, show, simple)
+from .program import (E, Func, Global, Module, Program, TASK, UClass, camel, erase_var, ident, q, sig, widen_local, listing)
+from .scope import analyse
+
+RT, MC = N.RT, N.MC
+SERVERPLAYER, PLAYER = MC + "server/level/ServerPlayer", MC + "world/entity/player/Player"
+SOURCE = MC + "commands/CommandSourceStack"
+ATTR = "net.minecraft.world.entity.ai.attributes.Attributes"
+IGNORED = {"typing", "__future__", "dataclasses", "enum", "abc", "collections.abc", "typing_extensions"}
+SOUNDS = {"stone": "STONE", "wood": "WOOD", "grass": "GRASS", "gravel": "GRAVEL", "metal": "METAL", "glass": "GLASS", "wool": "WOOL", "sand": "SAND",
+          "snow": "SNOW", "slime": "SLIME_BLOCK", "amethyst": "AMETHYST", "deepslate": "DEEPSLATE", "netherite": "NETHERITE_BLOCK"}
+KEYS = {"SPACE": "SPACE", "SHIFT": "LSHIFT", "CTRL": "LCONTROL", "ALT": "LALT", "ENTER": "RETURN", "TAB": "TAB", "UP": "UP", "DOWN": "DOWN", "LEFT": "LEFT", "RIGHT": "RIGHT"}
+
+
+class Step:
+    """One top-level line of a file, compiled to Java that runs when the mod starts."""
+    def __init__(self, module, node, must_be_common=None):
+        self.module, self.node, self.lines, self.uses, self.common, self.client = module, node, [], [], must_be_common, False
+
+
+class TopNode:
+    """Lets a single top-level statement be compiled like a function body."""
+    returns = None
+    name = "this line"
+
+    def __init__(self, body):
+        self.body = body
+
+
+class Args:
+    """Reads the arguments of a mod.x(...) call, with good errors."""
+
+    def __init__(self, decls, ctx, node, kw, positional, what):
+        self.d, self.ctx, self.node, self.what = decls, ctx, node, what
+        self.kw = dict(kw)
+        if len(node.args) > len(positional):
+            raise CompileError(f"{what} takes at most {len(positional)} unnamed argument{'s' * (len(positional) != 1)}", node, f"name the others, for example {what}(..., name=\"...\")")
+        for a, p in zip(node.args, positional):
+            self.kw[p] = a
+        self.known = set(positional)
+
+    def node_of(self, k):
+        self.known.add(k)
+        return self.kw.get(k)
+
+    def const(self, k, kind, default=None):
+        """A value that must be known while building."""
+        n = self.node_of(k)
+        if n is None or isinstance(n, ast.Constant) and n.value is None:
+            return default
+        return self.d.const(self.ctx, n, kind, k)
+
+    def code(self, k, t, default):
+        n = self.node_of(k)
+        return default if n is None else self.ctx.coerce(self.ctx.expr(n, t), t, n, f"`{k}`")
+
+    def done(self):
+        for k, v in self.kw.items():
+            if k not in self.known:
+                raise CompileError(f"{self.what} has no option `{k}`", v, suggest(k, self.known) or "options: " + ", ".join(sorted(self.known)))
+
+
+class Decls:
+    def __init__(self, prog: Program, assets: Assets, testing=False):
+        self.p, self.a, self.ix, self.testing = prog, assets, prog.index, testing
+        prog.decls = self
+        self.modid = prog.modid
+        self.steps: list[Step] = []
+        self.done: dict = {}          # id(call node) -> E, so nothing is registered twice
+        self.naming: dict = {}        # id(call node) -> name of the variable it is assigned to
+        self.ids: dict = {}           # Java code -> "mod:name"
+        self.taken: dict = {}
+        self.handlers: set = set()    # (variable, handler) pairs, known before items are made
+        self.tabs: dict[str, str] = {}
+        self.channels: list = []
+        self.python: list[Func] = []
+        self.tests: list = []
+        self.java_files: dict[str, str] = {}
+        self.mixin_classes: dict[str, dict] = {}
+        self.fields: dict = {}        # extra static fields: (module, name) -> T
+        self.client_steps: list = []
+        self.active: list[Ctx] = []
+
+    # ================================================================== reading files
+
+    def load(self, modules: dict):
+        for m in modules.values():
+            for s in m.tree.body:
+                self.guarded(m, s, lambda: self.scan(m, s))
+        for m in modules.values():
+            for s in m.tree.body:
+                self.guarded(m, s, lambda: self.compile_top(m, s))
+
+    def guarded(self, m, s, fn):
+        try:
+            fn()
+        except CompileError as e:
+            self.p.report(e, m, s)
+
+    def scan(self, m: Module, s):
+        """First pass: which names exist."""
+        if isinstance(s, (ast.Import, ast.ImportFrom)):
+            self.do_import(m, s)
+        elif isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for x in ast.walk(s):
+                if isinstance(x, (ast.Yield, ast.YieldFrom)):
+                    raise CompileError("generators (yield) are not supported", x, "return a list instead")
+            f = Func(s.name, s, m, static=True, is_async=isinstance(s, ast.AsyncFunctionDef), jname=m.unique(s.name))
+            s.func = f
+            m.funcs[s.name] = f
+            for d in s.decorator_list:
+                if isinstance(d, ast.Name) and d.id == "python":
+                    f.python = True
+                k = getattr(d.func if isinstance(d, ast.Call) else d, "attr", "")
+                if k in ("server_call", "client_call"):
+                    f.remote = k
+                if k.startswith("on_") and isinstance(getattr(d.func if isinstance(d, ast.Call) else d, "value", None), ast.Name):
+                    self.handlers.add((d.value.id if not isinstance(d, ast.Call) else d.func.value.id, k))
+                if self.mod_part(m, d)[0] in ("item", "block", "effect", "key"):
+                    del m.funcs[s.name]     # the name now means the item, not the function
+                    g = m.globals[s.name] = Global(s.name, s, m, jname=m.unique(s.name))
+                    g.func = f
+        elif isinstance(s, ast.ClassDef):
+            c = UClass(s.name, s, m)
+            c.info = ClassInfo(c.jname, PUBLIC, user=c)
+            m.classes[s.name] = c
+            for d in s.decorator_list:
+                k = self.mod_part(m, d)[0]
+                c.config = c.config or k == "config"
+                c.dataclass = c.dataclass or k == "packet"
+            self.ix.add(c.info)
+        elif isinstance(s, (ast.Assign, ast.AnnAssign)):
+            v = s.value
+            ts = s.targets if isinstance(s, ast.Assign) else [s.target]
+            if isinstance(v, ast.Call) and getattr(v.func, "id", "") == "Mod":
+                if "Mod" not in m.names:
+                    raise CompileError("`Mod` is not defined", s, "add `from pythonite import *` at the top")
+                m.is_mod.add(ts[0].id)
+                if v.args and getattr(v.args[0], "value", None) != self.modid:
+                    raise CompileError(f"the mod id here does not match pythonite.toml, which says \"{self.modid}\"", v, "write just `mod = Mod()`")
+                return
+            for t in ts:
+                for x in ast.walk(t):
+                    if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store) and x.id not in m.globals:
+                        m.globals[x.id] = Global(x.id, s, m, jname=m.unique(x.id))
+            if len(ts) == 1 and isinstance(ts[0], ast.Name) and isinstance(v, ast.Call):
+                self.naming[id(v)] = ts[0].id.lower()
+
+    def mod_part(self, m, d):
+        """('item', call node or None) for @mod.item / @mod.item(...)."""
+        call = d if isinstance(d, ast.Call) else None
+        t = d.func if call else d
+        if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) and self.is_mod(m, t.value.id):
+            return t.attr, call
+        if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Attribute) and t.value.attr == "on" and isinstance(t.value.value, ast.Name) and self.is_mod(m, t.value.value.id):
+            return "on." + t.attr, call
+        return None, call
+
+    def is_mod(self, m, name):
+        e = m.names.get(name)
+        return name in m.is_mod or e is not None and e.kind == "from" and e.data[1] in e.data[0].is_mod
+
+    def do_import(self, m: Module, s):
+        if isinstance(s, ast.Import):
+            for a in s.names:
+                if a.name in IGNORED:
+                    continue
+                if a.name in N.MODULES:
+                    m.names[a.asname or a.name] = E("", UNKNOWN, "module", N.MODULES[a.name])
+                elif a.name in self.p.modules:
+                    m.names[a.asname or a.name] = E("", UNKNOWN, "pkg", a.name)
+                else:
+                    self.import_java(m, a.name.replace(".", "/"), a.asname or a.name.split(".")[0], s, bool(a.asname), a.name)
+            return
+        base = s.module or ""
+        if s.level:
+            up = m.name.split(".")[:-s.level]
+            base = ".".join(up + ([base] if base else []))
+        if base in IGNORED and not s.level:
+            return
+        for a in s.names:
+            as_ = a.asname or a.name
+            sub = f"{base}.{a.name}".lstrip(".")
+            if base == "pythonite":
+                self.import_api(m, a.name, as_, s)
+            elif sub in self.p.modules:
+                m.names[as_] = E("", UNKNOWN, "pkg", sub)
+            elif base in self.p.modules:
+                m2 = self.p.modules[base]
+                if a.name == "*":
+                    for k in [*m2.globals, *m2.funcs, *m2.classes, *m2.is_mod] or [x for y in m2.tree.body for x in names_in(y)]:
+                        m.names[k] = E("", UNKNOWN, "from", (m2, k))
+                else:
+                    m.names[as_] = E("", UNKNOWN, "from", (m2, a.name))
+            elif base in N.MODULES:
+                m.names[as_] = Ctx(self.p, m).static_attr(E("", UNKNOWN, "module", N.MODULES[base]), a.name, s)
+            elif a.name == "*":
+                pkg = base.replace(".", "/")
+                if not self.ix.package_exists(pkg):
+                    self.no_module(base, s)
+                for c in self.ix.package_classes(pkg):
+                    m.names.setdefault(simple(c), E("", UNKNOWN, "class", c))
+            else:
+                self.import_java(m, base.replace(".", "/") + "/" + a.name, as_, s, True, base)
+
+    def import_api(self, m, name, as_, s):
+        if name == "*":
+            for k in [*N.TYPES, *N.FUNCTIONS, *N.SPECIAL]:
+                self.import_api(m, k, k, s)
+        elif name in N.TYPES:
+            m.names[as_] = E("", UNKNOWN, "class", N.TYPES[name])
+        elif name in N.FUNCTIONS:
+            m.names[as_] = E("", UNKNOWN, "func", ("static", *N.FUNCTIONS[name]))
+        elif name in N.SPECIAL:
+            m.names[as_] = E("", UNKNOWN, "special", name)
+        else:
+            raise CompileError(f"pythonite has no `{name}`", s, suggest(name, [*N.TYPES, *N.FUNCTIONS, *N.SPECIAL]) or self.p.import_hint(name))
+
+    def import_java(self, m, path, as_, s, direct, shown):
+        for p in (path, "$".join(path.rsplit("/", 1))):
+            if self.ix.get(p):
+                m.names[as_] = E("", UNKNOWN, "class", p) if direct else E("", UNKNOWN, "pkg", path.split("/")[0])
+                return
+        if self.ix.package_exists(path):
+            m.names[as_] = E("", UNKNOWN, "pkg", path if direct else path.split("/")[0])
+            return
+        pkg, _, name = path.rpartition("/")
+        if pkg and self.ix.package_exists(pkg):
+            raise CompileError(f"there is no `{name}` in {pkg.replace('/', '.')}", s, suggest(name, [simple(c) for c in self.ix.package_classes(pkg)]) or self.p.import_hint(name))
+        if self.ix.get(pkg):
+            raise CompileError(f"{simple(pkg)} has no class `{name}` inside it", s)
+        self.no_module(shown, s, name)
+
+    def no_module(self, name, s, cls_=None):
+        root = name.split(".")[0]
+        if root in ("net", "com", "org", "java", "it", "io"):
+            raise CompileError(f"there is no package {name}", s, self.p.import_hint(cls_) if cls_ else None)
+        raise CompileError(f"`{name}` can't be imported here", s, "Python packages run in real Python: import it inside a function marked @python. For your own files, check the name.")
+
+    # ================================================================== top-level lines
+
+    def compile_top(self, m: Module, s):
+        if isinstance(s, (ast.Import, ast.ImportFrom, ast.Pass)) or isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant):
+            return
+        if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            return self.compile_function(m, s)
+        if isinstance(s, ast.ClassDef):
+            return self.compile_class(m, s)
+        if isinstance(s, ast.Assign) and isinstance(s.targets[0], ast.Name) and s.targets[0].id in m.is_mod:
+            return
+        if isinstance(s, ast.If) and isinstance(s.test, ast.Compare) and getattr(s.test.left, "id", "") == "__name__":
+            return
+        st = Step(m, s)
+        self.steps.append(st)
+        b = self.p.Body(self.p, m, None, None)
+        b.fn = Func("this line", TopNode([s]), m, static=True)
+        b.uses, b.top_level, b.step = st.uses, True, st
+        b.scope = analyse([s])
+        for g in m.globals:
+            b.scope.vars.pop(g, None)
+        b.fixpoint(b.fn.node, lambda: None)
+        st.lines = [(0, p, s.lineno) for p in b.pro] + b.lines
+        if b.throws:
+            st.lines = guard(st.lines)
+
+    def ensure_global(self, g: Global):
+        """Works out the type of a file-level variable."""
+        if g.type is not None or g.e is not None:
+            return
+        if g.busy:
+            raise CompileError(f"`{g.name}` is used before it has a value", g.node)
+        g.busy = True
+        try:
+            s = g.node
+            if hasattr(g, "func"):
+                k, call = next(x for x in (self.mod_part(g.module, d) for d in s.decorator_list) if x[0] in ("item", "block", "effect", "key"))
+                g.type = {"item": cls(RT + "EasyItem"), "block": cls(RT + "EasyBlock"), "effect": cls(HOLDER, cls(EFFECT)), "key": cls(MC + "client/KeyMapping")}[k]
+                self.ids[f"\x03{g.module.name}:{g.jname}\x04"] = f"{self.modid}:{g.name.lower()}"
+                return
+            if isinstance(s, ast.AnnAssign):
+                g.type = self.p.ann(s.annotation, g.module)
+                return
+            c = Ctx(self.p, g.module)
+            t = s.targets[0]
+            if isinstance(t, ast.Name):
+                e = c.expr(s.value)
+                if e.kind == "class":
+                    g.e = e
+                    return
+                if e.kind == "func":
+                    raise CompileError(f"`{g.name}` needs a type hint", s, f"{g.name}: Callable[[int], int] = ... , or use def")
+                gt = widen_local(c.value(s.value).type)
+                self.ids.setdefault(f"\x03{g.module.name}:{g.jname}\x04", self.ids.get(e.code))
+            else:
+                b = self.p.Body(self.p, g.module, None, None)
+                ps = b.parts(c.value(s.value), len(t.elts), s) if not isinstance(s.value, ast.Tuple) else [c.value(x) for x in s.value.elts]
+                gt = next(widen_local(p.type) for x, p in zip(t.elts, ps) if getattr(x, "id", "") == g.name)
+            if gt.kind in ("null", "unknown") or any(a.kind == "unknown" for a in gt.args):
+                ex = {LIST: "list[str]", MAP: "dict[str, int]"}.get(gt.name, "Player | None")
+                raise CompileError(f"`{g.name}` needs a type hint", s, f"for example {g.name}: {ex} = ...")
+            g.type = gt
+        finally:
+            g.busy = False
+
+    # ================================================================== mod.x
+
+    CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
+             "shapeless", "smelt", "tag", "ore", "id", "loot")
+    DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "on")
+
+    def mod_attr(self, ctx, name, n) -> E:
+        if name in self.CALLS:
+            return E("", UNKNOWN, "decl", lambda c, node, kw, want: self.call(c, name, node, kw))
+        if name in self.DECORATORS:
+            raise CompileError(f"mod.{name} is used as a decorator", n, f"write @mod.{name} on the line above a function or class")
+        raise CompileError(f"mod has no `{name}`", n, suggest(name, [*self.CALLS, *self.DECORATORS]) or "it has: " + ", ".join(sorted({*self.CALLS, *self.DECORATORS})))
+
+    def call(self, ctx, name, node, kw) -> E:
+        k = getattr(node, "origin", id(node))
+        if k in self.done:
+            return self.done[k]
+        c = ctx
+        while c.parent:
+            c = c.parent
+        if name != "id" and c.func is not None and not isinstance(c.func.node, TopNode):
+            raise CompileError(f"mod.{name}(...) must be at the top level of a file, not inside a function", node, "the game only accepts new content while it starts")
+        r = getattr(self, "m_" + name)(ctx, node, kw)
+        if name != "id":
+            self.done[k] = r
+        return r
+
+    def const(self, ctx, n, kind, what):
+        """Evaluates something that must be known while building."""
+        if kind == "list":
+            if not isinstance(n, (ast.List, ast.Tuple)):
+                raise CompileError(f"`{what}` should be a list, written out here", n)
+            return n.elts
+        if isinstance(n, ast.Name) and n.id in ctx.mod.globals:
+            s = ctx.mod.globals[n.id].node
+            if isinstance(s, ast.Assign):
+                return self.const(ctx, s.value, kind, what)
+        if kind == "dict":
+            if not isinstance(n, ast.Dict):
+                raise CompileError(f"`{what}` should be a dict, written out here", n)
+            return n
+        v = ctx.value(n).const
+        ok = {"str": str, "int": int, "float": (int, float), "bool": bool}[kind]
+        if v is None or not isinstance(v, ok) or kind != "bool" and isinstance(v, bool):
+            raise CompileError(f"`{what}` must be {dict(str='text', int='a whole number', float='a number', bool='True or False')[kind]}, written directly here", n, "it is needed while the mod is being built, so it can't be calculated")
+        return v
+
+    def path_name(self, a: Args, node, kind="name"):
+        """The registry name: given, or taken from the variable."""
+        n = a.const("id", "str") or self.naming.get(id(node)) or self.naming.get(getattr(node, "origin", None))
+        if n is None:
+            raise CompileError(f"{a.what} needs an id", node, f"for example {a.what}(\"ruby\"), or RUBY = {a.what}()")
+        return self.check_id(n, node)
+
+    def check_id(self, n, node):
+        if not re.fullmatch(r"[a-z0-9_./-]+", n):
+            raise CompileError(f"\"{n}\" can't be used as an id", node, f"use small letters, numbers and _ : \"{re.sub(r'[^a-z0-9_]+', '_', n.lower()).strip('_') or 'my_item'}\"")
+        return n
+
+    def claim(self, kind, name, node):
+        if (kind, name) in self.taken:
+            raise CompileError(f"there are two {kind}s called \"{name}\"", node, "each one needs its own id")
+        self.taken[kind, name] = node
+
+    @staticmethod
+    def title(name):
+        return name.rsplit("/", 1)[-1].replace("_", " ").title()
+
+    def ref(self, ctx, n, what="this", tags=True) -> str:
+        """The id of an item or block mentioned in a recipe: RUBY, Items.STICK, "stick" or "#planks"."""
+        if isinstance(n, ast.Constant) and isinstance(n.value, str):
+            v = n.value
+            if v.startswith("#") and tags:
+                return "#" + (v[1:] if ":" in v else "minecraft:" + v[1:])
+            v = v if ":" in v else "minecraft:" + v
+            if v.startswith("minecraft:") and v[10:] not in self.ix.ids["item"] | self.ix.ids["block"]:
+                raise CompileError(f"there is no item \"{v}\"", n, suggest(v[10:], self.ix.ids["item"]))
+            return v
+        e = ctx.value(n)
+        if self.ids.get(e.code):
+            return self.ids[e.code]
+        r = re.fullmatch(r"net\.minecraft\.world\.(?:item\.Items|level\.block\.Blocks)\.(\w+)", e.code)
+        if r:
+            return "minecraft:" + r[1].lower()
+        raise CompileError(f"{what} should be an item or block", n, 'use one of yours, Items.STICK, or an id such as "stick"')
+
+    # ------------------------------------------------------------------ items
+
+    def m_id(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["path"], "mod.id")
+        return E(f"pythonite.rt.Mods.id({a.code('path', STRING, None)})", cls(IDENT))
+
+    def m_food(self, ctx, node, kw):
+        kw = {**kw}
+        if "food" not in kw:
+            kw["food"] = located(ast.Constant(4), node)
+        return self.m_item(ctx, node, kw, "mod.food")
+
+    def item_props(self, a: Args, name):
+        """Options shared by every kind of item. Returns (properties code, fields to set, tab)."""
+        p, after = [], []
+        if (v := a.const("max_count", "int")) is not None:
+            if not 1 <= v <= 99:
+                raise CompileError("`max_count` must be from 1 to 99", a.kw["max_count"])
+            p.append(f"p.stacksTo({v});")
+        food = a.node_of("food")
+        if food is not None:
+            f = {"nutrition": 0, "saturation": 0.6, "always": False}
+            if isinstance(food, ast.Call) and getattr(food.func, "id", "") == "Food":
+                fa = Args(self, a.ctx, food, {k.arg: k.value for k in food.keywords}, ["nutrition", "saturation"], "Food")
+                f = {"nutrition": fa.const("nutrition", "int", 4), "saturation": fa.const("saturation", "float", 0.6), "always": fa.const("always_edible", "bool", False)}
+                fa.done()
+            else:
+                f["nutrition"] = self.const(a.ctx, food, "int", "food")
+            p.append(f"p.food(new net.minecraft.world.food.FoodProperties.Builder().nutrition({f['nutrition']}).saturationModifier({float(f['saturation'])}f){'.alwaysEdible()' if f['always'] else ''}.build());")
+        if (v := a.const("durability", "int")) is not None:
+            p.append(f"p.durability({v});")
+        if (n := a.node_of("rarity")) is not None:
+            p.append(f"p.rarity({a.ctx.coerce(a.ctx.expr(n), cls(MC + 'world/item/Rarity'), n, '`rarity`')});")
+        if a.const("fireproof", "bool", False):
+            p.append("p.fireResistant();")
+        if (v := a.const("enchantability", "int")) is not None:
+            p.append(f"p.enchantable({v});")
+        for flag in ("glint",):
+            if a.const(flag, "bool", False):
+                after.append("i.glint = true;")
+        if (v := a.const("cooldown", "float")) is not None:
+            after.append(f"i.cooldown = {float(v)};")
+        tip = a.node_of("tooltip")
+        if tip is not None:
+            lines = tip.elts if isinstance(tip, (ast.List, ast.Tuple)) else [tip]
+            after.append(f"i.tooltip = java.util.List.of({', '.join(a.ctx.coerce(a.ctx.expr(x), cls(MC + 'network/chat/Component'), x) for x in lines)});")
+        for t in a.const("tags", "list", ()):
+            self.a.tag(self.tag_path("item", self.const(a.ctx, t, "str", "tags")), f"{self.modid}:{name}")
+        tab = a.const("tab", "str", "main")
+        if ":" not in tab:
+            if tab != "main" and tab not in self.tabs and tab not in self.known_tabs():
+                raise CompileError(f"there is no tab \"{tab}\"", a.kw["tab"], f"make one with mod.tab(\"{tab}\"), or use a game tab such as \"minecraft:combat\"")
+            self.tabs.setdefault(tab, None)
+        return " ".join(p), after, q(tab)
+
+    def known_tabs(self):
+        return {getattr(x.args[0], "value", None) for m in self.p.modules.values() for x in ast.walk(m.tree) if isinstance(x, ast.Call) and getattr(x.func, "attr", "") == "tab" and x.args}
+
+    def tag_path(self, kind, t):
+        t = t.lstrip("#")
+        ns, _, p = t.rpartition(":")
+        return f"{ns or 'minecraft'}:{kind}/{p}"
+
+    def look(self, a: Args, name, shape="gem", handheld=False):
+        """Name, texture and model of an item."""
+        self.a.lang[f"item.{self.modid}.{name}"] = a.const("name", "str") or self.title(name)
+        color = a.const("color", "int", color_for(name))
+        tex = a.const("texture", "str", name)
+        model = a.const("model", "str")
+        self.a.item_model(name, None if model else self.a.texture("item", tex, lambda: icon(name, color, shape)), handheld, model)
+
+    def m_item(self, ctx, node, kw, what="mod.item", name=None, make="pythonite.rt.EasyItem::new", t=None, props="", shape="gem", tail=()):
+        a = Args(self, ctx, node, kw, ["id"], what)
+        t = t or cls(RT + "EasyItem")
+        name = name or self.path_name(a, node)
+        self.claim("item", name, node)
+        p, after, tab = self.item_props(a, name)
+        self.look(a, name, shape, shape == "tool")
+        a.done()
+        after = [*after, *tail]
+        if after and not self.ix.is_sub(t, RT + "EasyItem"):
+            raise CompileError("glint, cooldown and tooltip are only for simple items", node, "in your own class, override is_foil, append_hover_text or use")
+        if after:
+            make = f"p0 -> {{ var i = {make.replace('::new', '')}; {' '.join(after)} return i; }}" if "::new" not in make else f"p0 -> {{ var i = new {make[:-5]}(p0); {' '.join(after)} return i; }}"
+        code = f"pythonite.rt.Mods.item({q(name)}, {tab}, p -> {{ {props}{p} }}, {make})"
+        self.ids[code] = f"{self.modid}:{name}"
+        return E(code, t)
+
+    def tool(self, ctx, node, kw, kind):
+        a = Args(self, ctx, node, kw, ["id"], f"mod.{kind}")
+        mat = a.node_of("material")
+        base = {"sword": (3, -2.4), "pickaxe": (1, -2.8), "axe": (5, -3.0), "shovel": (1.5, -3.0), "hoe": (0, -1.0)}[kind]
+        dmg, spd = a.const("damage", "float", base[0]), a.const("speed", "float", base[1])
+        code = "net.minecraft.world.item.ToolMaterial.IRON" if mat is None else ctx.coerce(ctx.expr(mat), cls(MC + "world/item/ToolMaterial"), mat, "`material`")
+        kw = {k: v for k, v in kw.items() if k not in ("material", "damage", "speed")}
+        n = self.path_name(a, node)
+        self.a.tag(f"minecraft:item/{kind}s", f"{self.modid}:{n}")
+        return self.m_item(ctx, node, kw, f"mod.{kind}", props=f"p.{kind}({code}, {float(dmg)}f, {float(spd)}f); ", shape="tool")
+
+    m_sword = lambda self, c, n, k: self.tool(c, n, k, "sword")
+    m_pickaxe = lambda self, c, n, k: self.tool(c, n, k, "pickaxe")
+    m_axe = lambda self, c, n, k: self.tool(c, n, k, "axe")
+    m_shovel = lambda self, c, n, k: self.tool(c, n, k, "shovel")
+    m_hoe = lambda self, c, n, k: self.tool(c, n, k, "hoe")
+
+    def m_tool_material(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["id"], "mod.tool_material")
+        n = self.path_name(a, node)
+        like = a.const("mines_like", "str", "diamond")
+        if like not in ("wood", "stone", "copper", "iron", "gold", "diamond", "netherite"):
+            raise CompileError(f"no material \"{like}\"", a.kw["mines_like"], "use wood, stone, copper, iron, gold, diamond or netherite")
+        vals = a.const("durability", "int", 1000), float(a.const("speed", "float", 8)), float(a.const("damage", "float", 3)), a.const("enchantability", "int", 12)
+        self.repair(ctx, a, n)
+        a.done()
+        return E(f"pythonite.rt.Mods.toolMaterial({q(like)}, {', '.join(map(str, vals))}, {q('repairs_' + n)})", cls(MC + "world/item/ToolMaterial"))
+
+    def repair(self, ctx, a, n):
+        r = a.node_of("repair")
+        self.a.tag(f"item/repairs_{n}", *([self.ref(ctx, r, "`repair`")] if r is not None else []))
+
+    def m_armor(self, ctx, node, kw):
+        """Four pieces at once; the result is a tuple (helmet, chestplate, leggings, boots)."""
+        a = Args(self, ctx, node, kw, ["id"], "mod.armor")
+        n = self.path_name(a, node)
+        d = [self.const(ctx, x, "int", "defense") for x in a.const("defense", "list", ())] or [3, 8, 6, 3]
+        if len(d) != 4:
+            raise CompileError("`defense` needs four numbers: helmet, chestplate, leggings, boots", a.kw["defense"])
+        color = a.const("color", "int", color_for(n))
+        title = a.const("name", "str") or self.title(n)
+        mat = (f"pythonite.rt.Mods.armorMaterial({q(n)}, {a.const('durability', 'int', 33)}, {', '.join(map(str, d))}, {a.const('enchantability', 'int', 10)}, "
+               f"{float(a.const('toughness', 'float', 0))}, {float(a.const('knockback_resistance', 'float', 0))}, {q('repairs_' + n)})")
+        self.repair(ctx, a, n)
+        tab = a.const("tab", "str", "main")
+        self.tabs.setdefault(tab, None) if ":" not in tab else None
+        a.done()
+        layers = {}
+        for layer in ("humanoid", "humanoid_leggings"):
+            t = self.a.texture(f"entity/equipment/{layer}", n if layer == "humanoid" else n + "_leggings", lambda: armor_sheet(color))
+            layers[layer] = [{"texture": t.replace(f"entity/equipment/{layer}/", "")}]
+        self.a.asset(f"equipment/{n}", {"layers": layers})
+        parts, ids = [], []
+        for piece, tag in (("helmet", "head"), ("chestplate", "chest"), ("leggings", "leg"), ("boots", "foot")):
+            nm = f"{n}_{piece}"
+            self.claim("item", nm, node)
+            self.a.lang[f"item.{self.modid}.{nm}"] = f"{title} {piece.title()}"
+            self.a.item_model(nm, self.a.texture("item", nm, lambda: icon(nm, color, "armor")))
+            self.a.tag(f"minecraft:item/{tag}_armor", f"{self.modid}:{nm}")
+            parts.append(f"pythonite.rt.Mods.item({q(nm)}, {q(tab)}, p -> p.humanoidArmor(m_, net.minecraft.world.item.equipment.ArmorType.{piece.upper()}), pythonite.rt.EasyItem::new)")
+        it = cls(RT + "EasyItem")
+        code = f"{PY}.<pythonite.rt.Py.T4<{', '.join([java(it)] * 4)}>>run(() -> {{ var m_ = {mat}; return new {PY}.T4<>({', '.join(parts)}); }})"
+        for i, piece in enumerate(("helmet", "chestplate", "leggings", "boots")):
+            self.ids[f"{code}/{i}"] = f"{self.modid}:{n}_{piece}"
+        return E(code, cls(RT + "Py$T4", it, it, it, it))
+
+    # ------------------------------------------------------------------ blocks
+
+    def m_block(self, ctx, node, kw, cname=None):
+        a = Args(self, ctx, node, kw, ["id"], "mod.block")
+        n = self.path_name(a, node) if cname is None else cname[0]
+        self.claim("block", n, node)
+        self.claim("item", n, node)
+        rid = f"{self.modid}:{n}"
+        hard = float(a.const("hardness", "float", 1.5))
+        p = [f"p.strength({hard}f, {float(a.const('resistance', 'float', hard))}f);"]
+        tool, level = a.const("tool", "str"), a.const("level", "str")
+        if tool:
+            if tool not in ("pickaxe", "axe", "shovel", "hoe"):
+                raise CompileError(f"no tool \"{tool}\"", a.kw["tool"], "use pickaxe, axe, shovel or hoe")
+            self.a.tag(f"minecraft:block/mineable/{tool}", rid)
+        if level:
+            if level not in ("stone", "iron", "diamond"):
+                raise CompileError(f"no tool level \"{level}\"", a.kw["level"], "use stone, iron or diamond")
+            self.a.tag(f"minecraft:block/needs_{level}_tool", rid)
+        if a.const("needs_tool", "bool", level is not None):
+            p.append("p.requiresCorrectToolForDrops();")
+        if (v := a.const("light", "int")) is not None:
+            p.append(f"p.lightLevel(s -> {v});")
+        snd = a.const("sound", "str", "stone")
+        if snd not in SOUNDS:
+            raise CompileError(f"no block sound \"{snd}\"", a.kw["sound"], "use " + ", ".join(SOUNDS))
+        p.append(f"p.sound(net.minecraft.world.level.block.SoundType.{SOUNDS[snd]});")
+        glass = a.const("transparent", "bool", False)
+        if glass:
+            p.append("p.noOcclusion();")
+        if not a.const("solid", "bool", True):
+            p.append("p.noCollision();")
+        var = next((g.name for g in ctx.mod.globals.values() if g.node is not None and getattr(g.node, "value", None) is node), None) or (cname[1] if cname else None)
+        if (var, "on_random_tick") in self.handlers:
+            p.append("p.randomTicks();")
+        for t in a.const("tags", "list", ()):
+            self.a.tag(self.tag_path("block", self.const(ctx, t, "str", "tags")), rid)
+        # look
+        self.a.lang[f"block.{self.modid}.{n}"] = a.const("name", "str") or self.title(n)
+        color, ore, tex = a.const("color", "int", color_for(n)), "ore" in n.split("_"), a.node_of("texture")
+        pic = lambda name: self.a.texture("block", name, lambda: cube(name, color, ore, glass))
+        force = lambda t: {"force_translucent": True, "sprite": t} if glass else t
+        model = a.const("model", "str")
+        if model is None:
+            if isinstance(tex, ast.Dict):
+                d = {k.value: self.const(ctx, v, "str", "texture") for k, v in zip(tex.keys, tex.values)}
+                if "side" not in d or set(d) - {"side", "top", "bottom"}:
+                    raise CompileError('`texture` needs "side", and can have "top" and "bottom"', tex)
+                self.a.asset(f"models/block/{n}", {"parent": "minecraft:block/cube_bottom_top", "textures": {k: force(pic(d.get(k, d["side"]))) for k in ("side", "top", "bottom")}})
+            else:
+                self.a.asset(f"models/block/{n}", {"parent": "minecraft:block/cube_all", "textures": {"all": force(pic(self.const(ctx, tex, "str", "texture") if tex is not None else n))}})
+            model = f"{self.modid}:block/{n}"
+        self.a.asset(f"blockstates/{n}", {"variants": {"": {"model": model}}})
+        self.a.item_model(n, None, model=model)
+        # drops
+        d = a.node_of("drops")
+        if isinstance(d, ast.Constant) and d.value is None:
+            p.append("p.noLootTable();")
+        else:
+            item = rid if d is None else self.ref(ctx, d, "`drops`", False)
+            count = a.const("drop_count", "int", 1)
+            entry = {"type": "minecraft:item", "name": item}
+            mods = [] if count == 1 else [{"type": "minecraft:set_count", "count": count}]
+            if item != rid and ore:
+                mods.append({"type": "minecraft:apply_bonus", "enchantment": "minecraft:fortune", "formula": "minecraft:ore_drops"})
+            if mods:
+                entry["modifier"] = mods
+            pool = {"rolls": 1, "entries": [entry], "condition": {"type": "minecraft:survives_explosion"}}
+            if item != rid:
+                pool["entries"] = [{"type": "minecraft:alternatives", "children": [{"type": "minecraft:item", "name": rid, "condition": "minecraft:tool/can_silk_touch"}, entry]}]
+            self.a.data(f"loot_table/blocks/{n}", {"type": "minecraft:block", "pools": [pool], "random_sequence": f"{self.modid}:blocks/{n}"})
+        tab = a.const("tab", "str", "main")
+        if ":" not in tab:
+            self.tabs.setdefault(tab, None)
+        ent, t = a.node_of("entity"), cls(RT + "EasyBlock")
+        make = "pythonite.rt.EasyBlock::new"
+        if cname:
+            make, t = cname[2], cname[3]
+        if ent is not None:
+            make = self.block_entity(ctx, n, ent, node)
+        a.done()
+        code = f"pythonite.rt.Mods.block({q(n)}, {q(tab)}, p -> {{ {' '.join(p)} }}, {make})"
+        self.ids[code] = rid
+        if ent is not None:
+            be = java(T("class", ctx.expr(ent).data))
+            code = (f"{PY}.<pythonite.rt.EasyBlock>run(() -> {{ pythonite.rt.EasyBlock b_ = {code}; "
+                    f"{be}.TYPE = pythonite.rt.Mods.blockEntity({q(n)}, {be}::new, b_); return b_; }})")
+            self.ids[code] = rid
+        return E(code, t)
+
+    def block_entity(self, ctx, n, ent, node):
+        e = ctx.expr(ent)
+        u = ctx.user(e.data) if e.kind == "class" else None
+        if not u or not self.ix.is_sub(T("class", u.jname), MC + "world/level/block/entity/BlockEntity"):
+            raise CompileError("`entity` should be a class of yours that extends BlockEntity", ent, f"class {n.title().replace('_', '')}Entity(BlockEntity): ...")
+        if u.ctor:
+            raise CompileError(f"{u.name} is already used by another block", ent)
+        if u.init:
+            raise CompileError("a block entity can't have its own __init__", u.init.node, "give its fields a starting value instead: count: saved[int] = 0")
+        me = java(T("class", u.jname))
+        u.extra.append(f"public static net.minecraft.world.level.block.entity.BlockEntityType<{me}> TYPE;")
+        u.ctor = f"public {u.name}(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {{ super(TYPE, pos, state); }}"
+        tick = "tick" in u.funcs and len(u.funcs["tick"].node.args.args) == 1
+        return f"p_ -> new pythonite.rt.EasyEntityBlock(p_, {me}::new, {f'e_ -> (({me}) e_).tick()' if tick else 'null'})"
+
+    def m_ore(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["block"], "mod.ore")
+        rid = self.ref(ctx, a.node_of("block"), "the ore", False)
+        n = rid.split(":")[1] + "_vein"
+        y = [self.const(ctx, x, "int", "y") for x in a.const("y", "list", ())] or [-64, 32]
+        where = a.const("where", "str", "overworld")
+        if where not in ("overworld", "nether", "end"):
+            raise CompileError(f"no place \"{where}\"", a.kw["where"], "use overworld, nether or end")
+        targets = {"overworld": ["minecraft:stone_ore_replaceables", "minecraft:deepslate_ore_replaceables"], "nether": ["minecraft:base_stone_nether"], "end": []}[where]
+        rules = [{"predicate_type": "minecraft:tag_match", "tag": t} for t in targets] or [{"predicate_type": "minecraft:block_match", "block": "minecraft:end_stone"}]
+        self.a.data(f"worldgen/feature/{n}", {"type": "minecraft:ore", "size": a.const("size", "int", 8), "discard_chance_on_air_exposure": 0.0, "targets": [{"state": rid, "target": r} for r in rules]})
+        self.a.data(f"worldgen/placed_feature/{n}", {"feature": f"{self.modid}:{n}", "placement": [
+            {"type": "minecraft:count", "count": a.const("per_chunk", "int", 8)}, {"type": "minecraft:in_square"},
+            {"type": "minecraft:height_range", "height": {"type": "minecraft:uniform", "min_inclusive": {"absolute": y[0]}, "max_inclusive": {"absolute": y[1]}}}, {"type": "minecraft:biome"}]})
+        a.done()
+        return E(f"pythonite.rt.Mods.ore({q(n)}, {q(where)})", VOID)
+
+    # ------------------------------------------------------------------ recipes and other data
+
+    def recipe(self, a, node, out, body):
+        n = a.const("id", "str") or out.split(":")[1]
+        k = n
+        i = 2
+        while ("recipe", k) in self.taken:
+            k, i = f"{n}_{i}", i + 1
+        self.claim("recipe", k, node)
+        a.done()
+        self.a.data(f"recipe/{k}", body)
+        return E("", VOID, "decl", None)
+
+    def m_shaped(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["result", "pattern", "key"], "mod.shaped")
+        out = self.ref(ctx, self.must(a, "result"), "the result", False)
+        rows = [self.const(ctx, x, "str", "pattern") for x in a.const("pattern", "list", ())]
+        key = a.const("key", "dict")
+        if not rows or len(rows) > 3 or any(len(r) > 3 or len(r) != len(rows[0]) for r in rows):
+            raise CompileError("the pattern needs 1 to 3 rows of the same length, at most 3 wide", a.kw.get("pattern", node), 'use spaces for empty slots: ["rrr", " s ", " s "]')
+        keys = {k.value: self.ref(ctx, v, "an ingredient") for k, v in zip(key.keys, key.values)} if key is not None else {}
+        for c in {c for r in rows for c in r if c != " "} - set(keys):
+            raise CompileError(f"the pattern uses \"{c}\", but the key does not say what it is", a.kw.get("key", node))
+        for c in set(keys) - {c for r in rows for c in r}:
+            raise CompileError(f"\"{c}\" is in the key but not in the pattern", a.kw["key"])
+        return self.recipe(a, node, out, {"type": "minecraft:crafting_shaped", "category": "misc", "pattern": rows, "key": keys, "result": {"id": out, "count": a.const("count", "int", 1)}})
+
+    def m_shapeless(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["result", "ingredients"], "mod.shapeless")
+        out = self.ref(ctx, self.must(a, "result"), "the result", False)
+        ing = [self.ref(ctx, x, "an ingredient") for x in a.const("ingredients", "list", ())]
+        if not 1 <= len(ing) <= 9:
+            raise CompileError("a recipe needs 1 to 9 ingredients", node)
+        return self.recipe(a, node, out, {"type": "minecraft:crafting_shapeless", "category": "misc", "ingredients": ing, "result": {"id": out, "count": a.const("count", "int", 1)}})
+
+    def m_smelt(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["ingredient", "result"], "mod.smelt")
+        ing, out = self.ref(ctx, self.must(a, "ingredient"), "the ingredient"), self.ref(ctx, self.must(a, "result"), "the result", False)
+        secs, xp, blast = a.const("seconds", "float", 10), a.const("xp", "float", 0.1), a.const("blasting", "bool", False)
+        body = lambda t, s: {"type": f"minecraft:{t}", "category": "misc", "ingredient": ing, "result": {"id": out}, "experience": xp, "cookingtime": int(s * 20)}
+        if blast:
+            self.a.data(f"recipe/{out.split(':')[1]}_from_blasting", body("blasting", secs / 2))
+        a.kw.setdefault("id", located(ast.Constant(out.split(":")[1] + "_from_smelting"), node))
+        return self.recipe(a, node, out, body("smelting", secs))
+
+    def must(self, a, k):
+        n = a.node_of(k)
+        if n is None:
+            raise CompileError(f"{a.what} needs `{k}`", a.node)
+        return n
+
+    def m_tag(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["id", "values"], "mod.tag")
+        kind = a.const("kind", "str", "item")
+        n = self.const(ctx, self.must(a, "id"), "str", "id")
+        vals = [self.ref(ctx, x, "a tag value") for x in a.const("values", "list", ())]
+        a.done()
+        ns, _, p = n.rpartition(":")
+        self.a.tag(f"{ns or self.modid}:{kind}/{p}", *vals)
+        reg = {"item": "ITEM", "block": "BLOCK", "entity_type": "ENTITY_TYPE"}.get(kind)
+        if not reg:
+            raise CompileError(f"no tag kind \"{kind}\"", a.kw["kind"], "use item, block or entity_type; other tags can be JSON files in resources/data")
+        t = {"item": cls(ITEM), "block": cls(BLOCK), "entity_type": cls(ENTITYTYPE, UNKNOWN)}[kind]
+        return E(f"pythonite.rt.Mods.tag(net.minecraft.core.registries.Registries.{reg}, {q(n)})", cls(MC + "tags/TagKey", t))
+
+    def m_loot(self, ctx, node, kw):
+        """Adds an item to one of the game's loot tables."""
+        a = Args(self, ctx, node, kw, ["table", "item"], "mod.loot")
+        table = self.const(ctx, self.must(a, "table"), "str", "table")
+        item = ctx.coerce(ctx.expr(self.must(a, "item")), cls(MC + "world/level/ItemLike"), node, "`item`")
+        chance, count = float(a.const("chance", "float", 1)), a.const("count", "int", 1)
+        a.done()
+        return E(f"pythonite.rt.Mods.loot({q(table)}, {item}, {chance}, {count})", VOID)
+
+    def m_sound(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["id"], "mod.sound")
+        n = self.path_name(a, node)
+        files = [self.const(ctx, x, "str", "files") for x in a.const("files", "list", ())] or [n]
+        for f in files:
+            if not (self.a.root / f"sounds/{f}.ogg").exists() and not (self.a.root / f"resources/assets/{self.modid}/sounds/{f}.ogg").exists():
+                raise CompileError(f"there is no sounds/{f}.ogg", node, "save the sound as an OGG Vorbis file there (Audacity can export it)")
+        self.a.sounds[n] = {"sounds": [f"{self.modid}:{f}" for f in files], **({"subtitle": f"subtitles.{self.modid}.{n}"} if (s := a.const("subtitle", "str")) else {})}
+        if s:
+            self.a.lang[f"subtitles.{self.modid}.{n}"] = s
+        a.done()
+        return E(f"pythonite.rt.Mods.sound({q(n)})", cls(MC + "sounds/SoundEvent"))
+
+    def m_tab(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["id"], "mod.tab")
+        n = self.path_name(a, node)
+        ic = a.node_of("icon")
+        name = a.const("name", "str") or self.title(n)
+        a.done()
+        self.a.lang[f"itemGroup.{self.modid}.{n}"] = name
+        icon_code = ctx.coerce(ctx.expr(ic), cls(ITEMSTACK), ic, "`icon`") if ic is not None else "net.minecraft.world.item.ItemStack.EMPTY"
+        self.tabs[n] = (icon_code, ctx.uses)
+        return E(q(n), STRING, const=n)
+
+    CODECS = {"java/lang/Integer": "INT", "java/lang/Double": "DOUBLE", "java/lang/Long": "LONG", "java/lang/Boolean": "BOOL", "java/lang/String": "STRING", "java/lang/Float": "FLOAT"}
+
+    def codec(self, t: T, node) -> str:
+        t = box(t)
+        if t.name in self.CODECS:
+            return f"com.mojang.serialization.Codec.{self.CODECS[t.name]}"
+        if t.name == LIST and t.args:
+            return f"pythonite.rt.Data.list({self.codec(t.args[0], node)})"
+        if t.name == MAP and t.args and t.args[0] == STRING:
+            return f"pythonite.rt.Data.dict({self.codec(t.args[1], node)})"
+        f = self.ix.find_field(t, "CODEC") if t.kind == "class" else None
+        if f and f[0].static and self.ix.is_sub(f[1], "com/mojang/serialization/Codec"):
+            return f"{java(erase(t))}.{'OPTIONAL_CODEC' if t.name == ITEMSTACK else 'CODEC'}"
+        raise CompileError(f"{show(t)} can't be saved", node, "use int, float, str, bool, BlockPos, ItemStack, or lists and dicts of them")
+
+    def m_data(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["id", "default"], "mod.data")
+        n = self.path_name(a, node)
+        tn, dn = a.node_of("type"), a.node_of("default")
+        if tn is not None:
+            t = self.p.ann(tn, ctx.mod)
+        elif dn is not None:
+            t = widen_local(ctx.value(dn).type)
+        else:
+            raise CompileError("mod.data needs a default value or a type", node, 'for example mod.data("mana", 100) or mod.data("home", type=BlockPos)')
+        if t == NULL or any(x.kind == "unknown" for x in t.args):
+            raise CompileError("say what is stored", node, "for example mod.data(\"friends\", [], type=list[str])")
+        saved, synced, keep = a.const("saved", "bool", True), a.const("synced", "bool", False), a.const("keep_on_death", "bool", True)
+        a.done()
+        self.claim("data value", n, node)
+        d = ctx.coerce(ctx.expr(dn, t), box(t), dn) if dn is not None else "null"
+        return E(f"new pythonite.rt.Data<{java(box(t))}>({q(n)}, () -> {d}, {self.codec(t, node) if saved or synced else 'null'}, {str(saved).lower()}, {str(synced).lower()}, {str(keep).lower()})", cls(RT + "Data", box(t)))
+
+    # ================================================================== decorators on functions
+
+    def compile_function(self, m: Module, s):
+        f = s.func
+        plain = True
+        for d in s.decorator_list:
+            plain = False
+            self.guarded(m, d, lambda: self.decorate(m, f, s, d))
+        if f.python:
+            return
+        if plain and any(a.annotation is None and a.arg not in {x.arg for x in s.args.args[len(s.args.args) - len(s.args.defaults):]} for a in s.args.args) and not f.hint_params:
+            f.later = True     # maybe used as a callback, which gives the types
+            return
+        self.p.compile_func(f)
+
+    def step(self, m, node, common=None) -> tuple:
+        st = Step(m, node, common)
+        self.steps.append(st)
+        c = Ctx(self.p, m)
+        c.uses = st.uses
+        return st, c
+
+    def decorate(self, m, f: Func, s, d):
+        kind, call = self.mod_part(m, d)
+        kw = {k.arg: k.value for k in call.keywords} if call else {}
+        node = call or located(ast.Call(d, [], []), d)
+        t = d.func if call else d
+        if kind and kind.startswith("on."):
+            return self.d_event(m, f, s, kind[3:], t)
+        if kind == "on":
+            return self.d_fabric_event(m, f, s, node)
+        if kind:
+            fn = getattr(self, "d_" + kind, None)
+            if fn is None:
+                self.mod_attr(None, kind, t)
+                raise CompileError(f"@mod.{kind} can't be used on a function", d, f"@mod.{kind} goes on a class" if kind in ("entity", "config") else None)
+            return fn(m, f, s, node, kw)
+        root = t.value if isinstance(t, ast.Attribute) else t
+        special = m.names.get(getattr(root, "id", ""))
+        if special and special.kind == "special" and special.data == "mixin":
+            return self.d_mixin(m, f, s, node, kw, t.attr if isinstance(t, ast.Attribute) else "inject")
+        if special and special.kind == "special" and special.data == "python":
+            self.p.signature(f)
+            self.python.append(f)
+            return
+        if isinstance(t, ast.Attribute):
+            st, c = self.step(m, s, "this handler")
+            o = c.expr(t.value)
+            if o.kind == "class":
+                o = c.value(t.value)
+            if o.kind == "value" and o.type.name == HOLDER and o.type.args:
+                o = E(f"((pythonite.rt.EasyEffect) {o.p()}.value())", cls(RT + "EasyEffect"))
+            r = self.ix.find_field(o.type, t.attr) if o.kind == "value" else None
+            if r and self.ix.functional(r[1]):
+                i = r[1]
+                st.lines.append((0, f"{o.p()}.{t.attr} = {self.handler(c, f, i, s, 'net.minecraft.world.InteractionResult.SUCCESS')};", s.lineno))
+                return
+            opts = [k for x in self.ix.walk(o.type) for k in (self.ix.get(x.name).fields if self.ix.get(x.name) else ()) if k.startswith("on_")] if o.kind == "value" else []
+            raise CompileError(f"there is no handler `{t.attr}`", d, suggest(t.attr, opts) or "it has: " + ", ".join(opts))
+        raise CompileError("unknown decorator", d)
+
+    def handler(self, c: Ctx, f: Func, iface: T, node, none=None, names=None) -> str:
+        """A Java lambda that calls f, giving each parameter by its name."""
+        im = self.ix.functional(iface)
+        names = list(names or im.names)
+        params = f.node.args.args
+        need = params[:len(params) - len(f.node.args.defaults)]
+        if any(n.startswith("arg") for n in names):       # a Fabric event: by position
+            if len(need) > len(names):
+                raise CompileError(f"this event gives {len(names)} values", params[-1], "they are: " + ", ".join(show(p) for p in im.params))
+            order = list(range(min(len(params), len(names))))
+        else:
+            order = []
+            for a in params:
+                if a.arg in names:
+                    order.append(names.index(a.arg))
+                    continue
+                if a in need:
+                    hit = []
+                    if a.annotation is not None:
+                        want = self.p.ann(a.annotation, f.module)
+                        hit = [i for i, p in enumerate(im.params) if p.kind == want.kind == "class" and self.ix.is_sub(p, want.name) and names[i] not in {x.arg for x in params}]
+                    if len(hit) != 1:
+                        raise CompileError(f"`{a.arg}` is not available here", a, suggest(a.arg, names) or f"you can use: {', '.join(f'{n} ({show(p)})' for n, p in zip(names, im.params))}")
+                    order.append(hit[0])
+                else:
+                    order.append(None)
+        f.hint_params = [im.params[i] if i is not None else None for i in order]
+        ps = self.p.signature(f)
+        js = [ident(n) + "_" for n in names]
+        args = [c.coerce(E(js[i], im.params[i], simple=True), p[1], a, f"`{p[0]}`") if i is not None else c.default(p[2], p[1]) for i, p, a in zip(order, ps, params)]
+        args += [c.default(p[2], p[1]) for p in ps[len(order):]]
+        c.uses.append((f.key, node))
+        r = self.p.return_type(f)
+        code = f"\x03{f.module.name}:{f.jname}\x04({', '.join(args)})"
+        return f"({', '.join(js)}) -> {c.adapt(code, r, im.ret, True, node, none if none is not None else 'true' if im.ret == BOOL else None)}"
+
+    def named(self, s, node, kw):
+        """Uses the function's name as the id."""
+        if not node.args and "id" not in kw:
+            kw["id"] = located(ast.Constant(s.name.lower()), node)
+        return kw
+
+    def assign_global(self, m, s, e: E, st: Step):
+        g = m.globals[s.name]
+        self.ensure_global(g)
+        code = f"\x03{m.name}:{g.jname}\x04"
+        self.ids[code] = self.ids.get(e.code)
+        st.uses.append(((m.name, g.jname), s))
+        st.lines.append((0, f"{code} = {e.code};", s.lineno))
+        return code
+
+    def d_item(self, m, f, s, node, kw):
+        st, c = self.step(m, s, "an item")
+        code = self.assign_global(m, s, self.m_item(c, node, self.named(s, node, kw)), st)
+        st.lines.append((0, f"{code}.on_use = {self.handler(c, f, cls(RT + 'EasyItem$Use'), s, 'net.minecraft.world.InteractionResult.SUCCESS')};", s.lineno))
+
+    def d_block(self, m, f, s, node, kw):
+        st, c = self.step(m, s, "a block")
+        kw = self.named(s, node, kw)
+        n = self.path_name(Args(self, c, node, kw, ["id"], "mod.block"), node)
+        code = self.assign_global(m, s, self.m_block(c, node, kw, (n, s.name, "pythonite.rt.EasyBlock::new", cls(RT + "EasyBlock"))), st)
+        st.lines.append((0, f"{code}.on_use = {self.handler(c, f, cls(RT + 'EasyBlock$Use'), s, 'net.minecraft.world.InteractionResult.SUCCESS')};", s.lineno))
+
+    def d_effect(self, m, f, s, node, kw):
+        st, c = self.step(m, s, "an effect")
+        a = Args(self, c, node, self.named(s, node, kw), ["id"], "mod.effect")
+        n = self.path_name(a, node)
+        kind, color, every = a.const("kind", "str", "neutral"), a.const("color", "int", color_for(n)), float(a.const("every", "float", 1))
+        if kind.upper() not in ("BENEFICIAL", "HARMFUL", "NEUTRAL"):
+            raise CompileError(f"no effect kind \"{kind}\"", a.kw["kind"], "use beneficial, harmful or neutral")
+        self.a.lang[f"effect.{self.modid}.{n}"] = a.const("name", "str") or self.title(n)
+        self.a.texture("mob_effect", n, lambda: icon(n, color))
+        a.done()
+        e = E(f"pythonite.rt.Mods.effect({q(n)}, new pythonite.rt.EasyEffect(net.minecraft.world.effect.MobEffectCategory.{kind.upper()}, {color}, {max(1, round(every * 20))}))", cls(HOLDER, cls(EFFECT)))
+        code = self.assign_global(m, s, e, st)
+        st.lines.append((0, f"((pythonite.rt.EasyEffect) {code}.value()).on_tick = {self.handler(c, f, cls(RT + 'EasyEffect$Tick'), s)};", s.lineno))
+
+    def d_event(self, m, f, s, name, node):
+        ms = [x for x in self.ix.get(RT + "Events").methods.items() if x[0] == name]
+        if not ms:
+            opts = [k for k, v in self.ix.get(RT + "Events").methods.items() if v[0].static and v[0].flags & PUBLIC]
+            raise CompileError(f"there is no event `{name}`", node, suggest(name, opts) or "events: " + ", ".join(sorted(opts)))
+        st, c = self.step(m, s, "an event")
+        st.lines.append((0, f"pythonite.rt.Events.{name}({self.handler(c, f, ms[0][1][0].params[0], s)});", s.lineno))
+
+    def d_fabric_event(self, m, f, s, node):
+        st, c = self.step(m, s)
+        if len(node.args) != 1:
+            raise CompileError("give @mod.on(...) one Fabric event, or use a named one such as @mod.on.player_join", node)
+        e = c.value(node.args[0])
+        ev = self.ix.as_super(e.type, "net/fabricmc/fabric/api/event/Event")
+        if not ev:
+            raise CompileError(f"{show(e.type)} is not a Fabric event", node.args[0], "for example @mod.on(ServerTickEvents.END_SERVER_TICK)")
+        st.lines.append((0, f"{e.p()}.register({self.handler(c, f, ev.args[0], s)});", s.lineno))
+
+    def d_every(self, m, f, s, node, kw):
+        st, c = self.step(m, s)
+        a = Args(self, c, node, kw, ["seconds"], "mod.every")
+        ticks, secs = a.const("ticks", "int"), a.const("seconds", "float")
+        client = a.const("client", "bool", False)
+        a.done()
+        n = ticks if ticks is not None else round((1 if secs is None else secs) * 20)
+        if n < 1:
+            raise CompileError("the shortest time is one tick (0.05 seconds)", node)
+        if client:
+            st.client = True
+            st.lines.append((0, f"pythonite.rt.EasyClient.everyTick({n}, {self.handler(c, f, cls(RT + 'EasyClient$Tick'), s)});", s.lineno))
+        else:
+            st.common = "a server timer"
+            st.lines.append((0, f"pythonite.rt.Clock.every({n}, {self.handler(c, f, cls('java/util/function/Consumer', cls(MC + 'server/MinecraftServer')), s, names=['server'])});", s.lineno))
+
+    def d_key(self, m, f, s, node, kw):
+        st, c = self.step(m, s)
+        st.client = True
+        a = Args(self, c, node, kw, ["key"], "mod.key")
+        k = self.const(c, self.must(a, "key"), "str", "key").upper()
+        name = KEYS.get(k, k)
+        if f"KEY_{name}" not in self.ix.get("com/mojang/blaze3d/platform/InputConstants").fields:
+            raise CompileError(f"no key \"{k}\"", node, "use a letter, a number, F1 to F12, SPACE, SHIFT, CTRL, ALT, ENTER, TAB, UP, DOWN, LEFT or RIGHT")
+        self.a.lang[f"key.{self.modid}.{s.name.lower()}"] = a.const("name", "str") or self.title(s.name.lower())
+        self.a.lang.setdefault(f"key.category.{self.modid}.keys", self.a.modname)
+        hold = a.const("hold", "bool", False)
+        a.done()
+        g = m.globals[s.name]
+        self.ensure_global(g)
+        st.uses.append((("client", "a key"), s))
+        st.lines.append((0, f"\x03{m.name}:{g.jname}\x04 = pythonite.rt.EasyClient.key({q(s.name.lower())}, com.mojang.blaze3d.platform.InputConstants.KEY_{name}, {str(hold).lower()}, {self.handler(c, f, cls(RT + 'EasyClient$Key'), s)});", s.lineno))
+        g.client = True
+
+    def d_hud(self, m, f, s, node, kw):
+        st, c = self.step(m, s)
+        st.client = True
+        st.lines.append((0, f"pythonite.rt.EasyClient.hud({q(s.name.lower())}, {self.handler(c, f, cls(RT + 'EasyClient$Hud'), s)});", s.lineno))
+
+    # ------------------------------------------------------------------ commands
+
+    def d_command(self, m, f, s, node, kw):
+        st, c = self.step(m, s, "a command")
+        a = Args(self, c, node, kw, ["name"], "mod.command")
+        name, perm = a.const("name", "str", s.name).lstrip("/"), a.const("permission", "str", "everyone")
+        a.done()
+        if perm not in ("everyone", "moderator", "op", "admin", "owner"):
+            raise CompileError(f"no permission \"{perm}\"", a.kw["permission"], "use everyone, moderator, op, admin or owner")
+        params = s.args.args
+        hints = [None] * len(params)
+        for i, x in enumerate(params):
+            if x.annotation is None and x.arg in ("player", "source") and i == 0:
+                hints[i] = cls(SERVERPLAYER if x.arg == "player" else SOURCE)
+        f.hint_params = hints
+        ps, args, call = self.p.signature(f), [], []
+        for i, (pn, t, d) in enumerate(ps):
+            if i == 0 and (t.name == SOURCE or pn == "player"):
+                call.append("a_.source" if t.name == SOURCE else "a_.source.getPlayerOrException()")
+                continue
+            ty, get = self.arg_type(t, i == len(ps) - 1, params[i])
+            get = get.format(q(pn))
+            args.append(f"new pythonite.rt.Cmd.Arg({q(pn)}, r_ -> {ty}, {str(d is not None).lower()})")
+            call.append(get if d is None else f"(a_.has({q(pn)}) ? {get} : {c.default(d, t)})")
+        c.uses.append((f.key, s))
+        code = f"\x03{m.name}:{f.jname}\x04({', '.join(call)})"
+        r = self.p.return_type(f)
+        if r != VOID and r.name != TASK:
+            text = c.coerce(E(code, r), cls(MC + "network/chat/Component"), s, "the answer of a command") if r != STRING else f"pythonite.rt.Conv.text({code})"
+            code = f"pythonite.rt.Easy.reply(a_.source, {text})"
+        st.lines.append((0, f"pythonite.rt.Cmd.register({', '.join([q(name), q(perm), 'a_ -> { ' + code + '; }', *args])});", s.lineno))
+
+    def arg_type(self, t: T, last, node):
+        A, C = "com.mojang.brigadier.arguments.", "net.minecraft.commands.arguments."
+        el = t.args[0].name if t.name == LIST and t.args else ""
+        if t == INT:
+            return f"{A}IntegerArgumentType.integer()", f"{A}IntegerArgumentType.getInteger(a_.ctx, {{0}})"
+        if t == LONG:
+            return f"{A}LongArgumentType.longArg()", f"{A}LongArgumentType.getLong(a_.ctx, {{0}})"
+        if t == DOUBLE:
+            return f"{A}DoubleArgumentType.doubleArg()", f"{A}DoubleArgumentType.getDouble(a_.ctx, {{0}})"
+        if t == BOOL:
+            return f"{A}BoolArgumentType.bool()", f"{A}BoolArgumentType.getBool(a_.ctx, {{0}})"
+        if t == STRING:
+            return f"{A}StringArgumentType.{'greedyString' if last else 'string'}()", f"{A}StringArgumentType.getString(a_.ctx, {{0}})"
+        if el in (PLAYER, SERVERPLAYER):
+            return f"{C}EntityArgument.players()", f"new java.util.ArrayList<{java(t.args[0])}>({C}EntityArgument.getPlayers(a_.ctx, {{0}}))"
+        if el == MC + "world/entity/Entity":
+            return f"{C}EntityArgument.entities()", f"new java.util.ArrayList<{java(t.args[0])}>({C}EntityArgument.getEntities(a_.ctx, {{0}}))"
+        simple_ = {
+            PLAYER: ("EntityArgument.player()", "EntityArgument.getPlayer(a_.ctx, {0})"), SERVERPLAYER: ("EntityArgument.player()", "EntityArgument.getPlayer(a_.ctx, {0})"),
+            MC + "world/entity/Entity": ("EntityArgument.entity()", "EntityArgument.getEntity(a_.ctx, {0})"),
+            BLOCKPOS: ("coordinates.BlockPosArgument.blockPos()", "coordinates.BlockPosArgument.getBlockPos(a_.ctx, {0})"),
+            ITEM: ("item.ItemArgument.item(r_)", "item.ItemArgument.getItem(a_.ctx, {0}).item().value()"),
+            BLOCK: ("blocks.BlockStateArgument.block(r_)", "blocks.BlockStateArgument.getBlock(a_.ctx, {0}).getState().getBlock()"),
+            STATE: ("blocks.BlockStateArgument.block(r_)", "blocks.BlockStateArgument.getBlock(a_.ctx, {0}).getState()"),
+            IDENT: ("IdentifierArgument.id()", "IdentifierArgument.getId(a_.ctx, {0})"),
+            ENTITYTYPE: ("ResourceArgument.resource(r_, net.minecraft.core.registries.Registries.ENTITY_TYPE)", "ResourceArgument.getEntityType_(a_.ctx, {0})"),
+        }.get(t.name)
+        if t.name == ENTITYTYPE:
+            return simple_[0].join((C, "")), f"{C}ResourceArgument.getSummonableEntityType(a_.ctx, {{0}}).value()"
+        if simple_:
+            return C + simple_[0], C + simple_[1]
+        raise CompileError(f"a command can't have a parameter of type {show(t)}", node, "use int, float, str, bool, Player, Entity, list[Player], BlockPos, Item, Block or EntityType")
+
+    # ------------------------------------------------------------------ packets
+
+    NET = {"int": "INT", "long": "LONG", "double": "FLOAT", "boolean": "BOOL"}
+
+    def net_type(self, t: T, node):
+        if t.kind == "prim" and t.name in self.NET:
+            return f"pythonite.rt.Net.{self.NET[t.name]}"
+        k = {STRING.name: "STR", BLOCKPOS: "POS", IDENT: "ID", ITEMSTACK: "STACK", "java/lang/Integer": "INT", "java/lang/Double": "FLOAT", "java/lang/Boolean": "BOOL", "java/lang/Long": "LONG"}.get(t.name)
+        if k:
+            return f"pythonite.rt.Net.{k}"
+        if t.name == LIST and t.args:
+            return f"pythonite.rt.Net.list({self.net_type(t.args[0], node)})"
+        raise CompileError(f"{show(t)} can't be sent over the network", node, "use int, float, str, bool, BlockPos, ItemStack, or a list of them")
+
+    def remote_sig(self, f: Func):
+        """Player parameter plus the parameters that travel."""
+        a = f.node.args.args
+        if not a or a[0].arg != "player":
+            raise CompileError(f"the first parameter of a @mod.{f.remote} function must be `player`", f.node, f"def {f.name}(player, ...):")
+        if f.params is None and a[0].annotation is None:
+            f.hint_params = [cls(SERVERPLAYER if f.remote == "server_call" else PLAYER)]
+        return self.p.signature(f)
+
+    def d_server_call(self, m, f, s, node, kw):
+        ps = self.remote_sig(f)
+        f.remote_name = f"{f.jname}_call"
+        self.fields[m.name, f.remote_name] = cls(RT + "Net$Channel")
+        cs = [self.net_type(t, s.args.args[i + 1]) for i, (_, t, _) in enumerate(ps[1:])]
+        client = f.remote == "client_call"
+        st, c = self.step(m, s, "a server call" if not client else None)
+        st.common = st.common or "a client call"
+        args = [f"({java(box(t))}) a_[{i}]" for i, (_, t, _) in enumerate(ps[1:])]
+        body = f"\x03{m.name}:{f.jname}\x04({', '.join(['p_', *args])});"
+        ch = f"\x03{m.name}:{f.remote_name}\x04"
+        if client:
+            st.lines.append((0, f"{ch} = pythonite.rt.Net.toClient({', '.join([q(s.name.lower()), *cs])});", s.lineno))
+            st2, c2 = self.step(m, s)
+            st2.client = True
+            c2.uses.append((f.key, s))
+            st2.lines.append((0, f"pythonite.rt.EasyClient.receive({ch}, (p_, a_) -> {{ {body} }});", s.lineno))
+            f.force_client = True
+        else:
+            c.uses.append((f.key, s))
+            st.lines.append((0, f"{ch} = pythonite.rt.Net.toServer({', '.join([q(s.name.lower()), f'(p_, a_) -> {{ {body} }}', *cs])});", s.lineno))
+        self.p.return_type(f)
+
+    d_client_call = d_server_call
+
+    def remote_call(self, ctx, f: Func, n, kw) -> E:
+        ps = self.remote_sig(f)
+        ch = f"\x03{f.module.name}:{f.jname}_call\x04"
+        if f.remote == "server_call":
+            args = ctx.match_args(f.name, ps[1:], n, kw)
+            ctx.uses.append((("client", f"{f.name}(), which sends a message to the server"), n))
+            return E(f"pythonite.rt.EasyClient.send({', '.join([ch, *args])})", VOID)
+        args = ctx.match_args(f.name, ps, n, kw)
+        return E(f"pythonite.rt.Net.send({', '.join([args[0], ch, *args[1:]])})", VOID)
+
+    def d_test(self, m, f, s, node, kw):
+        a = Args(self, Ctx(self.p, m), node, kw, ["seconds"], "mod.test")
+        secs = a.const("seconds", "float", 5)
+        a.done()
+        if not self.testing:
+            return
+        c = Ctx(self.p, m)
+        f.hint_params = [cls(N.TYPES["Test"])]
+        self.p.signature(f)
+        c.uses.append((f.key, s))
+        r = self.p.return_type(f)
+        code = f"\x03{m.name}:{f.jname}\x04({'t_' if s.args.args else ''})"
+        own = any(isinstance(x, ast.Attribute) and x.attr.startswith("succeed") for x in ast.walk(s))
+        body = f"return {code};" if r.name == TASK else f"{code}; return null;"
+        self.tests.append((s.name, max(2, round(secs * 20)), f"pythonite.rt.EasyTest.run(t_, {str(not own).lower()}, () -> {{ {body} }});", s.lineno, m))
+
+    # ================================================================== classes
+
+    def compile_class(self, m: Module, s):
+        c = m.classes[s.name]
+        self.p.prepare_class(c)
+        for d in s.decorator_list:
+            kind, call = self.mod_part(m, d)
+            kw = {k.arg: k.value for k in call.keywords} if call else {}
+            node = call or located(ast.Call(d, [], []), d)
+            if kind in ("item", "block", "entity"):
+                getattr(self, "c_" + kind)(m, c, s, node, kw)
+            elif kind == "config":
+                st, _ = self.step(m, s)
+                st.lines.append((0, f"pythonite.rt.ConfigIO.load({java(T('class', c.jname))}.class);", s.lineno))
+            elif not (getattr(d, "id", getattr(getattr(d, "func", None), "id", "")) == "dataclass"):
+                raise CompileError("this decorator can't be used on a class", d, "on classes you can use @mod.item, @mod.block, @mod.entity, @mod.config and @dataclass")
+        for f in ([c.init] if c.init else []) + list(c.funcs.values()):
+            self.guarded(m, f.node, lambda: self.p.compile_func(f))
+        self.check_abstract(c)
+        if any(v[3] for v in c.fields.values()):
+            self.saved_fields(c, s)
+
+    def check_abstract(self, c: UClass):
+        """Methods the parent leaves for you to write."""
+        me = T("class", c.jname)
+        have = set()
+        missing = []
+        for x in self.ix.walk(me):
+            i = self.ix.get(x.name)
+            for ms in i.methods.values() if i else ():
+                for m in ms:
+                    k = m.name, len(m.params)
+                    if not m.flags & ABSTRACT:
+                        have.add(k)
+                    elif k not in have and x.name != "java/lang/Object" and not m.static:
+                        missing.append(m)
+        missing = [m for m in missing if (m.name, len(m.params)) not in have]
+        if missing and not c.info.interface:
+            raise CompileError(f"{c.name} still needs {'these methods' if len(missing) > 1 else 'this method'}", c.node, listing(missing).strip())
+
+    def slot(self, m, c, s, t: T):
+        """A static field that holds the registered item, block or entity type of a class."""
+        n = m.unique(c.name + "_")
+        self.fields[m.name, n] = t
+        c.value = E(f"\x03{m.name}:{n}\x04", t, simple=True)
+        return c.value.code
+
+    def c_item(self, m, c, s, node, kw):
+        t = T("class", c.jname)
+        if not self.ix.is_sub(t, ITEM):
+            raise CompileError(f"{c.name} must extend Item", s, f"class {c.name}(Item):")
+        st, x = self.step(m, s, "an item")
+        code = self.slot(m, c, s, t)
+        n = snake(c.name)
+        if not node.args and "id" not in kw:
+            kw["id"] = located(ast.Constant(n), node)
+        e = self.m_item(x, node, kw, make=java(t) + "::new", t=t)
+        self.ids[code] = self.ids[e.code]
+        st.lines.append((0, f"{code} = {e.code};", s.lineno))
+
+    def c_block(self, m, c, s, node, kw):
+        t = T("class", c.jname)
+        if not self.ix.is_sub(t, BLOCK):
+            raise CompileError(f"{c.name} must extend Block", s, f"class {c.name}(Block):")
+        st, x = self.step(m, s, "a block")
+        code = self.slot(m, c, s, t)
+        if not node.args and "id" not in kw:
+            kw["id"] = located(ast.Constant(snake(c.name)), node)
+        n = self.path_name(Args(self, x, node, kw, ["id"], "mod.block"), node)
+        e = self.m_block(x, node, kw, (n, c.name, java(t) + "::new", t))
+        self.ids[code] = self.ids[e.code]
+        st.lines.append((0, f"{code} = {e.code};", s.lineno))
+
+    def c_entity(self, m, c, s, node, kw):
+        t = T("class", c.jname)
+        if not self.ix.is_sub(t, MC + "world/entity/LivingEntity"):
+            raise CompileError(f"{c.name} must extend a creature class", s, f"class {c.name}(Monster): or Zombie, Animal, PathfinderMob...")
+        if c.init:
+            raise CompileError("an entity can't have its own __init__", c.init.node, "give fields a starting value in the class, and set things up in register_goals or finalize_spawn")
+        me = java(t)
+        c.ctor = f"public {c.name}(net.minecraft.world.entity.EntityType<? extends {me}> type, net.minecraft.world.level.Level level) {{ super(type, level); }}"
+        st, x = self.step(m, s, "an entity")
+        code = self.slot(m, c, s, cls(ENTITYTYPE, t))
+        a = Args(self, x, node, kw, ["id"], "mod.entity")
+        n = a.const("id", "str") or snake(c.name)
+        self.check_id(n, node)
+        self.claim("entity", n, node)
+        monster = self.ix.is_sub(t, MC + "world/entity/monster/Enemy")
+        cat = a.const("category", "str", "monster" if monster else "creature").upper()
+        if cat not in self.ix.get(MC + "world/entity/MobCategory").fields:
+            raise CompileError(f"no category \"{cat.lower()}\"", a.kw["category"], "use monster, creature, ambient, water_creature or misc")
+        size = [float(self.const(x, y, "float", "size")) for y in a.const("size", "list", ())] or [0.6, 1.8]
+        more = "b.fireImmune();" if a.const("fireproof", "bool", False) else ""
+        st.lines.append((0, f"{code} = pythonite.rt.Mods.<{me}>entity({q(n)}, {me}::new, net.minecraft.world.entity.MobCategory.{cat}, {size[0]}, {size[1]}, b -> {{ {more} }});", s.lineno))
+        base = self.attributes_of(t)
+        for k, f in (("health", "MAX_HEALTH"), ("speed", "MOVEMENT_SPEED"), ("damage", "ATTACK_DAMAGE"), ("armor", "ARMOR"), ("follow_range", "FOLLOW_RANGE"), ("knockback_resistance", "KNOCKBACK_RESISTANCE")):
+            v = a.const(k, "float")
+            if v is not None:
+                base += f".add({ATTR}.{f}, {float(v)})"
+        st.lines.append((0, f"pythonite.rt.Mods.attributes({code}, {base});", s.lineno))
+        name = a.const("name", "str") or self.title(n)
+        self.a.lang[f"entity.{self.modid}.{n}"] = name
+        tab = a.const("tab", "str", "main")
+        if a.const("spawn_egg", "bool", True):
+            color = a.const("color", "int", color_for(n))
+            egg = n + "_spawn_egg"
+            self.claim("item", egg, node)
+            if ":" not in tab:
+                self.tabs.setdefault(tab, None)
+            self.a.lang[f"item.{self.modid}.{egg}"] = f"{name} Spawn Egg"
+            self.a.item_model(egg, self.a.texture("item", egg, lambda: icon(egg, color, "egg")))
+            st.lines.append((0, f"pythonite.rt.Mods.item({q(egg)}, {q(tab)}, p -> p.spawnEgg({code}), net.minecraft.world.item.SpawnEggItem::new);", s.lineno))
+        where = a.const("spawns_in", "str")
+        weight, group = a.const("spawn_weight", "int", 20), [self.const(x, y, "int", "group") for y in a.const("group", "list", ())] or [1, 3]
+        if where:
+            if where not in ("overworld", "nether", "end"):
+                raise CompileError(f"no place \"{where}\"", a.kw["spawns_in"], "use overworld, nether or end")
+            st.lines.append((0, f"pythonite.rt.Mods.naturalSpawn({code}, net.minecraft.world.entity.MobCategory.{cat}, {weight}, {group[0]}, {group[1]}, {q(where)});", s.lineno))
+            if self.ix.is_sub(t, MC + "world/entity/Mob"):
+                st.lines.append((0, f"pythonite.rt.Mods.<{me}>spawnRule({code}, {str(monster).lower()});", s.lineno))
+        tex = a.const("texture", "str", n)
+        has = self.a.find("entity", tex)
+        a.done()
+        st2, _ = self.step(m, s)
+        st2.client = True
+        st2.lines.append((0, self.renderer(t, code, self.a.texture("entity", tex, bytes) if has or ":" in tex else None, m, c), s.lineno))
+
+    def attributes_of(self, t: T):
+        for x in self.ix.walk(t):
+            i = self.ix.get(x.name)
+            for k, ms in i.methods.items() if i and not i.user else ():
+                if k.startswith("create") and ms[0].static and ms[0].flags & PUBLIC and not ms[0].params and ms[0].ret.name.endswith("AttributeSupplier$Builder"):
+                    return f"{java(T('class', x.name))}.{k}()"
+        return "net.minecraft.world.entity.LivingEntity.createLivingAttributes()"
+
+    def renderer(self, t: T, code, texture, m, c):
+        """Uses the parent mob's own look; anything else looks like a person."""
+        R = MC + "client/renderer/entity/"
+        ctx = "net.minecraft.client.renderer.entity.EntityRendererProvider.Context"
+        for x in self.ix.walk(t):
+            n = R + simple(x.name) + "Renderer"
+            i = self.ix.get(n)
+            if not i or i.flags & ABSTRACT or not any(len(k.params) == 1 and simple(k.params[0].name).endswith("Context") for k in i.methods.get("<init>", [])):
+                continue
+            if texture is None:
+                return f"net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register({code}, {java(cls(n))}::new);"
+            get = next((g for g in self.ix.find_methods(cls(n), "getTextureLocation") if not g.flags & ABSTRACT), None)
+            if get:
+                return self.java_renderer(m, c, code, java(cls(n)), java(erase(get.params[0])), texture)
+        tex = texture or "minecraft:textures/entity/zombie/zombie.png"
+        S, M = "net.minecraft.client.renderer.entity.state.HumanoidRenderState", "net.minecraft.client.model.HumanoidModel"
+        base = f"net.minecraft.client.renderer.entity.HumanoidMobRenderer<{java(t)}, {S}, {M}<{S}>>"
+        return self.java_renderer(m, c, code, base, S, tex, f"c, new {M}<>(c.bakeLayer(net.minecraft.client.model.geom.ModelLayers.ZOMBIE)), 0.5f", f"@Override public {S} createRenderState() {{ return new {S}(); }}")
+
+    def java_renderer(self, m, c, code, base, state, tex, args="c", extra=""):
+        n = c.name + "Renderer"
+        if not tex.endswith(".png"):
+            ns, p = tex.split(":")
+            tex = f"{ns}:textures/{p}.png"
+        self.java_files[f"{m.pkg}/{n}"] = (f"package {m.pkg.replace('/', '.')};\n\npublic class {n} extends {base} {{\n"
+            f"    private static final net.minecraft.resources.Identifier TEXTURE = net.minecraft.resources.Identifier.parse({q(tex)});\n"
+            f"    public {n}(net.minecraft.client.renderer.entity.EntityRendererProvider.Context c) {{ super({args}); }}\n"
+            f"    @Override public net.minecraft.resources.Identifier getTextureLocation({state} s) {{ return TEXTURE; }}\n    {extra}\n}}\n")
+        return f"net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register({code}, {m.pkg.replace('/', '.')}.{n}::new);"
+
+    def saved_fields(self, c: UClass, s):
+        t = T("class", c.jname)
+        if self.ix.is_sub(t, MC + "world/level/block/entity/BlockEntity"):
+            save, load = "saveAdditional", "loadAdditional"
+        elif self.ix.is_sub(t, MC + "world/entity/Entity"):
+            save, load = "addAdditionalSaveData", "readAdditionalSaveData"
+        else:
+            raise CompileError("saved[...] fields only work in entities and block entities", s, "for other things use mod.data(...)")
+        if save in c.info.methods or load in c.info.methods:
+            raise CompileError(f"use either saved[...] fields or your own {save}, not both", s)
+        w, r = [], []
+        for n, (ft, _, static, saved) in c.fields.items():
+            if saved and not static:
+                j = ident(n)
+                k = {"int": "Int", "long": "Long", "double": "Double", "boolean": "Boolean"}.get(ft.name) if ft.kind == "prim" else "String" if ft == STRING else None
+                if ft == STRING:
+                    w.append(f"if (this.{j} != null) out.putString({q(n)}, this.{j});")
+                    r.append(f"this.{j} = in.getStringOr({q(n)}, this.{j});")
+                elif k:
+                    w.append(f"out.put{k}({q(n)}, this.{j});")
+                    r.append(f"this.{j} = in.get{k}Or({q(n)}, this.{j});")
+                else:
+                    co = self.codec(ft, s)
+                    w.append(f"if (this.{j} != null) out.store({q(n)}, {co}, this.{j});")
+                    r.append(f"in.read({q(n)}, {co}).ifPresent(v -> this.{j} = v);")
+        V = "net.minecraft.world.level.storage."
+        c.extra.append(f"@Override public void {save}({V}ValueOutput out) {{ super.{save}(out); {' '.join(w)} }}")
+        c.extra.append(f"@Override public void {load}({V}ValueInput in) {{ super.{load}(in); {' '.join(r)} }}")
+
+    # ================================================================== mixins
+
+    def d_mixin(self, m, f, s, node, kw, kind):
+        """@mixin(Class, "method", at="head"): runs a function inside one of the game's own methods."""
+        kinds = {"inject": None, "wrap_call": "WrapOperation", "modify_return": "ModifyReturnValue", "wrap_method": "WrapMethod", "modify_value": "ModifyExpressionValue"}
+        if kind not in kinds:
+            raise CompileError(f"there is no mixin.{kind}", node, "use @mixin, @mixin.wrap_method, @mixin.wrap_call, @mixin.modify_return or @mixin.modify_value")
+        c = Ctx(self.p, m)
+        a = Args(self, c, node, kw, ["target", "method", "at" if kind == "inject" else "call"], "mixin" + ("" if kind == "inject" else "." + kind))
+        tn = self.must(a, "target")
+        te = c.expr(tn)
+        if te.kind != "class" or self.ix.get(te.data).user:
+            raise CompileError("the first argument should be a Minecraft class", tn, "for example @mixin(Creeper, \"tick\")")
+        target = te.data
+        name = self.const(c, self.must(a, "method"), "str", "method")
+        info = self.ix.get(target)
+        ms = info.methods.get({"__init__": "<init>"}.get(name, name)) or info.methods.get(camel(name)) or []
+        if not ms:
+            up = next((x.name for x in self.ix.walk(T("class", target)) if x.name != target and (name in self.ix.get(x.name).methods or camel(name) in self.ix.get(x.name).methods)), None)
+            raise CompileError(f"{simple(target)} itself has no method `{name}`", node, f"it comes from {simple(up)}, so use @mixin({simple(up)}, ...)" if up else suggest(name, info.methods))
+        params = s.args.args
+        if len(ms) > 1:
+            ms = [x for x in ms if all(p.annotation is None or p.arg not in x.names or erase(box(self.p.ann(p.annotation, m))).name == erase(box(x.params[x.names.index(p.arg)])).name for p in params)
+                  and all(p.arg in (*x.names, "self", "ci", "original", "value", "result", "instance") for p in params)] or ms
+        if len(ms) > 1:
+            raise CompileError(f"there are {len(ms)} methods called `{name}`", node, "name their parameters, with type hints, to pick one:\n" + listing(ms))
+        me = ms[0]
+        static = me.static
+        bounds = {**dict(info.tparams), **dict(me.tparams)}
+        targs = [erase(p, bounds) for p in me.params]
+        ret = erase(me.ret, bounds)
+        full = f"{me.name}{me.desc}"
+        avail = {} if static else {"self": (T("class", target), f"({java(T('class', target))}) (Object) this")}
+        avail.update({n: (p, ident(n)) for n, p in zip(me.names, targs)})
+        jparams = [f"{java(p)} {ident(n)}" for n, p in zip(me.names, targs)]
+        mt = [f"{full}"]
+        I, X = "org.spongepowered.asm.mixin.injection.", "com.llamalad7.mixinextras.injector."
+        result = VOID
+        if kind == "inject":
+            at = a.const("at", "str", "head").upper()
+            cancel = True
+            if at in ("HEAD", "TAIL", "RETURN"):
+                atc = f'@{I}At("{at}")'
+                cancel = at != "TAIL"
+            else:
+                atc = f"@{I}At(value = \"INVOKE\", target = {q(self.call_target(c, a.kw['at'], at, node))})"
+            if name == "<init>" or me.name == "<init>":
+                cancel = False
+                if at == "HEAD":
+                    raise CompileError("a constructor can't be entered at its head", node, 'use at="tail"')
+            ci = cls("org/spongepowered/asm/mixin/injection/callback/" + ("CallbackInfo" if ret == VOID else "CallbackInfoReturnable"), *([] if ret == VOID else [box(ret)]))
+            ann = f"@{I}Inject(method = {q(full)}, at = {atc}{', cancellable = true' if cancel else ''})"
+            avail["ci"] = (ci, "ci")
+            jparams.append(f"{java(ci)} ci")
+        elif kind == "modify_return":
+            if ret == VOID:
+                raise CompileError(f"{name} returns nothing", node, "use @mixin instead")
+            ann = f"@{X}ModifyReturnValue(method = {q(full)}, at = @{I}At(\"RETURN\"))"
+            avail["result"] = (ret, "result")
+            jparams.insert(0, f"{java(ret)} result")
+            result = ret
+        elif kind == "wrap_method":
+            op = cls("com/llamalad7/mixinextras/injector/wrapoperation/Operation", box(ret))
+            ann = f"@{X}wrapmethod.WrapMethod(method = {q(full)})"
+            avail["original"] = (op, "original")
+            jparams.append(f"{java(op)} original")
+            result = ret
+        else:
+            cn = self.must(a, "call")
+            tm = self.call_method_of(c, cn, node)
+            cb = {**dict(self.ix.get(tm.owner).tparams), **dict(tm.tparams)}
+            cr, cps = erase(tm.ret, cb), [erase(p, cb) for p in tm.params]
+            tgt = f"L{tm.owner};{tm.name}{tm.desc}"
+            at_ = f"@{I}At(value = \"INVOKE\", target = {q(tgt)})"
+            if kind == "modify_value":
+                ann = f"@{X}ModifyExpressionValue(method = {q(full)}, at = {at_})"
+                avail["value"] = (cr, "value")
+                jparams.insert(0, f"{java(cr)} value")
+            else:
+                op = cls("com/llamalad7/mixinextras/injector/wrapoperation/Operation", box(cr))
+                ann = f"@{X}wrapoperation.WrapOperation(method = {q(full)}, at = {at_})"
+                avail = {} if static else {"self": avail["self"]}
+                if not tm.static:
+                    avail["instance"] = (T("class", tm.owner), "instance")
+                avail.update({n: (p, ident(n)) for n, p in zip(tm.names, cps)})
+                avail["original"] = (op, "original")
+                jparams = ([] if tm.static else [f"{java(T('class', tm.owner))} instance"]) + [f"{java(p)} {ident(n)}" for n, p in zip(tm.names, cps)] + [f"{java(op)} original"]
+            result = cr
+        a.done()
+        for p in params:
+            if p.arg not in avail:
+                raise CompileError(f"`{p.arg}` is not available here", p, suggest(p.arg, avail) or "you can use: " + ", ".join(f"{k} ({show(v[0])})" for k, v in avail.items()))
+        f.hint_params = [avail[p.arg][0] for p in params]
+        ps = self.p.signature(f)
+        c.uses.append((f.key, s))
+        args = [c.coerce(E(avail[p.arg][1], avail[p.arg][0]), pt[1], p) for p, pt in zip(params, ps)]
+        code = f"\x03{m.name}:{f.jname}\x04({', '.join(args)})"
+        r = self.p.return_type(f)
+        body = f"{code};"
+        if result != VOID:
+            if r == VOID:
+                raise CompileError(f"this function must return {show(result)}", s, "return the new value")
+            body = f"return {c.coerce(E(code, r), result, s, 'the result')};"
+        elif r != VOID and r.name != TASK and kind == "inject":
+            raise CompileError("a @mixin function can't return a value", s, "use ci.cancel(), ci.set_return_value(x), or @mixin.modify_return")
+        self.need_public(target)
+        top = target.split("$")[0]
+        client = target.startswith(N.CLIENT) or any(k[0] == "client" for k, _ in c.uses)
+        mc = self.mixin_classes.setdefault(target, {"methods": [], "client": client, "line": s.lineno, "module": m, "uses": c.uses})
+        mc["uses"].extend(c.uses) if mc["uses"] is not c.uses else None
+        n = f"{self.modid.replace('-', '_')}_{f.jname}_{len(mc['methods'])}"
+        mc["methods"].append((f"    {ann}\n    private {'static ' if static else ''}{java(result)} {n}({', '.join(jparams)}) {{\n        {body}\n    }}\n", f, s))
+        if client:
+            f.force_client = True
+
+    def need_public(self, cname):
+        i = self.ix.get(cname)
+        while i and not i.flags & PUBLIC:
+            self.p.wideners.add(f"accessible class {i.name}")
+            i = self.ix.get(i.name.rsplit("$", 1)[0]) if "$" in i.name else None
+
+    def call_method_of(self, c, n, node) -> Method:
+        """Entity.hurt written as a value: the method a call goes to."""
+        e = c.expr(n)
+        if e.kind != "func" or e.data[0] != "static":
+            raise CompileError("say which call, as Class.method", n, "for example LivingEntity.heal")
+        ms = self.ix.find_methods(T("class", e.data[1]), e.data[2]) or self.ix.find_methods(T("class", e.data[1]), camel(e.data[2]))
+        if len(ms) > 1:
+            raise CompileError(f"there are {len(ms)} methods called `{e.data[2]}`", n, "pick the exact one in a java/ mixin file (see the guide, Mixins)")
+        return ms[0]
+
+    def call_target(self, c, n, at, node):
+        raise CompileError(f"no position \"{at.lower()}\"", n, 'use "head", "return" or "tail"; to act on one call inside the method, use @mixin.wrap_call')
+
+
+def snake(n):
+    return re.sub(r"(?<=[a-z0-9])([A-Z])", r"_\1", n).lower()
+
+
+def names_in(s):
+    if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        yield s.name
+    elif isinstance(s, ast.Assign):
+        for t in s.targets:
+            if isinstance(t, ast.Name):
+                yield t.id
+
+
+def armor_sheet(color):
+    from .assets import png, shades
+    s = shades(color)
+    return png([[s["o" if (x + y) % 7 == 0 else "-" if y % 8 == 7 else "+"] for x in range(64)] for y in range(32)])

@@ -1,0 +1,81 @@
+package pythonite.rt;
+
+import java.util.*;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.*;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.*;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.*;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.*;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+
+/** Easy helpers for the player's own screen: HUD, screens, keys. */
+public final class EasyClient {
+    static final class ClientClock extends Clock {
+        @Override void execute(Runnable r) { Minecraft.getInstance().execute(r); }
+        @Override boolean mine() { return Minecraft.getInstance().isSameThread(); }
+    }
+    public static void init() {
+        var c = new ClientClock(); Clock.client = c;
+        ClientTickEvents.END_CLIENT_TICK.register(m -> c.tick());
+    }
+    // ---- used by generated code ---------------------------------------
+    private static KeyMapping.Category category;
+    public interface Key { void call(LocalPlayer player); }
+    public static KeyMapping key(String name, int code, boolean hold, Key action) {
+        if (category == null) category = KeyMapping.Category.register(Mods.id("keys"));
+        var k = KeyMappingHelper.registerKeyMapping(new KeyMapping("key." + Mods.MOD + "." + name, InputConstants.Type.KEYBOARD, code, category));
+        ClientTickEvents.END_CLIENT_TICK.register(m -> {
+            if (m.player == null) return;
+            if (hold) { if (k.isDown()) action.call(m.player); } else while (k.consumeClick()) action.call(m.player);
+        });
+        return k;
+    }
+    public interface Hud { void call(GuiGraphicsExtractor gui, LocalPlayer player); }
+    public static void hud(String name, Hud h) {
+        HudElementRegistry.addLast(Mods.id(name), (g, t) -> { var p = Minecraft.getInstance().player; if (p != null) h.call(g, p); });
+    }
+    public interface Tick { void call(LocalPlayer player); }
+    public static void everyTick(int n, Tick t) {
+        int[] i = {0};
+        ClientTickEvents.END_CLIENT_TICK.register(m -> { if (m.player != null && i[0]++ % n == 0) t.call(m.player); });
+    }
+    public interface Handler { void call(LocalPlayer player, Object[] args); }
+    public static void receive(Net.Channel c, Handler h) { ClientPlayNetworking.registerGlobalReceiver(c.type, (p, ctx) -> h.call(ctx.player(), p.args())); }
+    public static void send(Net.Channel c, Object... args) { ClientPlayNetworking.send(c.packet(args)); }
+
+    // ---- functions ----------------------------------------------------
+    public static void open_screen(Screen s) { Minecraft.getInstance().gui.setScreen(s); }
+    public static void close_screen() { Minecraft.getInstance().gui.setScreen(null); }
+    public static Minecraft minecraft() { return Minecraft.getInstance(); }
+
+    // ---- drawing ------------------------------------------------------
+    /** Colours without transparency (0xRRGGBB) are drawn solid. */
+    private static int col(int c) { return (c & 0xFF000000) == 0 ? c | 0xFF000000 : c; }
+    public static int get_width(GuiGraphicsExtractor g) { return g.guiWidth(); }
+    public static int get_height(GuiGraphicsExtractor g) { return g.guiHeight(); }
+    public static void text(GuiGraphicsExtractor g, Component text, int x, int y, @Opt("0xFFFFFF") int color, @Opt("true") boolean shadow) { g.text(Minecraft.getInstance().font, text, x, y, col(color), shadow); }
+    public static void centered(GuiGraphicsExtractor g, Component text, int x, int y, @Opt("0xFFFFFF") int color) { g.centeredText(Minecraft.getInstance().font, text, x, y, col(color)); }
+    public static int text_width(GuiGraphicsExtractor g, String text) { return Minecraft.getInstance().font.width(text); }
+    public static void rect(GuiGraphicsExtractor g, int x, int y, int width, int height, int color) { g.fill(x, y, x + width, y + height, col(color)); }
+    public static void image(GuiGraphicsExtractor g, Identifier texture, int x, int y, int width, int height) { g.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0f, 0f, width, height, width, height); }
+    public static void bar(GuiGraphicsExtractor g, int x, int y, int width, int height, double amount, int color) {
+        g.fill(x - 1, y - 1, x + width + 1, y + height + 1, 0xFF000000);
+        g.fill(x, y, x + (int) Math.round(width * Math.max(0, Math.min(1, amount))), y + height, col(color));
+    }
+    // ---- screens ------------------------------------------------------
+    public static Button button(Screen s, Component text, int x, int y, int width, int height, Fn.A0 on_click) {
+        var b = Button.builder(text, x0 -> on_click.call()).bounds(x, y, width, height).build(); Screens.getWidgets(s).add(b); return b;
+    }
+    public static EditBox text_box(Screen s, int x, int y, int width, int height, @Opt("\"\"") String text) {
+        var e = new EditBox(Minecraft.getInstance().font, x, y, width, height, Component.empty()); e.setMaxLength(1024); e.setValue(text); Screens.getWidgets(s).add(e); return e;
+    }
+}

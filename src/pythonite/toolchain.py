@@ -1,0 +1,372 @@
+"""Finds or downloads what a build needs: a JDK, Minecraft, Fabric and the class index."""
+from __future__ import annotations
+
+import concurrent.futures as cf
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from .errors import PythoniteError
+from .index import Index
+
+HERE = Path(__file__).parent
+MOJANG = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+FABRIC = "https://maven.fabricmc.net/"
+WINDOWS = os.name == "nt"
+JAVA = 25
+
+
+def home() -> Path:
+    return Path(os.environ.get("PYTHONITE_HOME") or Path.home() / ".pythonite")
+
+
+def say(text):
+    print(text, flush=True)
+
+
+# ---------------------------------------------------------------------- downloads
+
+def fetch(url: str, dest: Path, sha1: str | None = None, quiet=False) -> Path:
+    """Downloads a file once. Partial downloads never end up in the cache."""
+    if dest.exists() and (sha1 is None or dest.stat().st_size):
+        return dest
+    if os.environ.get("PYTHONITE_OFFLINE"):
+        raise PythoniteError(f"{dest.name} is not downloaded yet, and PYTHONITE_OFFLINE is set")
+    if not quiet:
+        say(f"  downloading {dest.name}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + f".{os.getpid()}.part")
+    err = None
+    for _ in range(3):
+        try:
+            h = hashlib.sha1()
+            req = urllib.request.Request(url, headers={"User-Agent": "pythonite"})
+            with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
+                while b := r.read(1 << 16):
+                    h.update(b)
+                    f.write(b)
+            if sha1 and h.hexdigest() != sha1:
+                raise OSError("the file arrived damaged")
+            tmp.replace(dest)
+            return dest
+        except (OSError, urllib.error.URLError) as e:
+            err = e
+            tmp.unlink(missing_ok=True)
+            if isinstance(e, urllib.error.HTTPError) and e.code == 404:
+                break
+    raise PythoniteError(f"could not download {url}\n  {err}\n  Check your internet connection and try again.")
+
+
+def fetch_all(jobs, what):
+    jobs = [j for j in jobs if not j[1].exists()]
+    if not jobs:
+        return
+    say(f"  downloading {len(jobs)} {what}")
+    with cf.ThreadPoolExecutor(16) as ex:
+        done = 0
+        for f in cf.as_completed([ex.submit(fetch, *j, quiet=True) for j in jobs]):
+            f.result()
+            done += 1
+            if done % 500 == 0:
+                say(f"    {done} of {len(jobs)}")
+
+
+# ---------------------------------------------------------------------- Java
+
+def java_version(home_: Path) -> int:
+    exe = home_ / "bin" / ("java.exe" if WINDOWS else "java")
+    if not exe.exists() or not (home_ / "bin" / ("javac.exe" if WINDOWS else "javac")).exists():
+        return 0
+    try:
+        out = subprocess.run([exe, "-version"], capture_output=True, text=True, timeout=30)
+        m = re.search(r'version "(\d+)', out.stderr + out.stdout)
+        return int(m[1]) if m else 0
+    except (OSError, subprocess.SubprocessError):
+        return 0
+
+
+def find_java() -> Path:
+    """A JDK 25 or newer: the cached choice, an installed one, or a fresh download."""
+    memo = home() / "java.txt"
+    if memo.exists():
+        p = Path(memo.read_text().strip())
+        if (p / "bin").exists() and java_version(p) >= JAVA:
+            return p
+    spots = [Path(os.environ[v]) for v in ("PYTHONITE_JAVA", "JAVA_HOME") if os.environ.get(v)]
+    w = shutil.which("javac")
+    if w:
+        spots.append(Path(w).resolve().parent.parent)
+    roots = [home() / "jdk", Path.home() / ".jdks", Path("/usr/lib/jvm"), Path("/Library/Java/JavaVirtualMachines")]
+    if WINDOWS:
+        for v in ("ProgramFiles", "LOCALAPPDATA"):
+            b = Path(os.environ.get(v, "C:/Program Files"))
+            roots += [b / n for n in ("Java", "Eclipse Adoptium", "Microsoft", "Zulu", "BellSoft", "Amazon Corretto", "Programs/Eclipse Adoptium")]
+    for r in roots:
+        if r.is_dir():
+            spots += [y for x in sorted(r.iterdir(), reverse=True) for y in (x, x / "Contents/Home")]
+    for p in spots:
+        if java_version(p) >= JAVA:
+            memo.parent.mkdir(parents=True, exist_ok=True)
+            memo.write_text(str(p))
+            return p
+    return install_java()
+
+
+def install_java() -> Path:
+    osn = {"Windows": "windows", "Darwin": "mac"}.get(platform.system(), "linux")
+    arch = "aarch64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
+    say(f"No JDK {JAVA} found, so Pythonite gets one (Eclipse Temurin, about 200 MB, only for Pythonite).")
+    a = fetch(f"https://api.adoptium.net/v3/binary/latest/{JAVA}/ga/{osn}/{arch}/jdk/hotspot/normal/eclipse", home() / f"downloads/jdk{JAVA}.{'zip' if WINDOWS else 'tar.gz'}")
+    out = home() / "jdk"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    if WINDOWS:
+        with zipfile.ZipFile(a) as z:
+            z.extractall(out)
+    else:
+        with tarfile.open(a) as t:
+            t.extractall(out, filter="tar")
+    a.unlink()
+    return find_java()
+
+
+def java_env():
+    """Settings meant for other Java programs should not leak into ours."""
+    return {k: v for k, v in os.environ.items() if k not in ("_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "CLASSPATH")}
+
+
+def run_java(java: Path, args, **kw):
+    return subprocess.run([str(java / "bin" / "java"), *map(str, args)], env=java_env(), **kw)
+
+
+# ---------------------------------------------------------------------- Minecraft and Fabric
+
+def digest(*paths) -> str:
+    h = hashlib.sha1()
+    for p in paths:
+        h.update(p.name.encode() + p.read_bytes())
+    return h.hexdigest()[:12]
+
+
+def maven(coord: str) -> str:
+    g, a, v, *c = coord.split(":")
+    return f"{g.replace('.', '/')}/{a}/{v}/{a}-{v}{'-' + c[0] if c else ''}.jar"
+
+
+def allowed(rules) -> bool:
+    if not rules:
+        return True
+    osn = {"Windows": "windows", "Darwin": "osx"}.get(platform.system(), "linux")
+    ok = False
+    for r in rules:
+        o = r.get("os", {})
+        arch = {"amd64": "x86_64", "arm64": "aarch64"}.get(platform.machine().lower(), platform.machine().lower())
+        if o.get("name", osn) == osn and o.get("arch", arch) in (arch, "x86_64" if arch == "x86_64" else arch) and not r.get("features"):
+            ok = r["action"] == "allow"
+    return ok
+
+
+class Toolchain:
+    def __init__(self, minecraft: str, loader: str, fabric_api: str):
+        self.mc, self.loader, self.fapi = minecraft, loader, fabric_api
+        self.home = home()
+        self.lib = self.home / "libraries"
+        self.vdir = self.home / "minecraft" / minecraft
+        self.java = find_java()
+        self._index = None
+
+    # -- files
+    @property
+    def version_json(self) -> dict:
+        f = self.vdir / f"{self.mc}.json"
+        if not f.exists():
+            m = self.vdir / "manifest.json"
+            m.unlink(missing_ok=True)
+            data = json.loads(fetch(MOJANG, m).read_text())
+            v = next((v for v in data["versions"] if v["id"] == self.mc), None)
+            if not v:
+                raise PythoniteError(f"Minecraft {self.mc} does not exist. The newest release is {data['latest']['release']}.")
+            fetch(v["url"], f, v["sha1"])
+        return json.loads(f.read_text(encoding="utf-8"))
+
+    @property
+    def client_jar(self) -> Path:
+        d = self.version_json["downloads"]["client"]
+        return fetch(d["url"], self.vdir / "client.jar", d["sha1"])
+
+    def libraries(self) -> list[Path]:
+        jobs = []
+        for l in self.version_json["libraries"]:
+            a = l.get("downloads", {}).get("artifact")
+            if a and allowed(l.get("rules")):
+                jobs.append((a["url"], self.lib / a["path"], a["sha1"]))
+        fetch_all(jobs, "Minecraft libraries")
+        return [j[1] for j in jobs]
+
+    def fabric_maven(self, coord, sha1=None) -> Path:
+        p = maven(coord)
+        return fetch(FABRIC + p, self.lib / p, sha1)
+
+    def loader_libs(self) -> list[Path]:
+        jar = self.fabric_maven(f"net.fabricmc:fabric-loader:{self.loader}")
+        with zipfile.ZipFile(jar) as z:
+            info = json.loads(z.read("fabric-installer.json"))
+            extra = self.home / "extracted" / f"loader-{self.loader}"
+            nested = [n for n in z.namelist() if n.startswith("META-INF/jars/") and n.endswith(".jar")]
+            self.extras = []
+            for n in nested:
+                t = extra / Path(n).name
+                if not t.exists():
+                    t.parent.mkdir(parents=True, exist_ok=True)
+                    t.write_bytes(z.read(n))
+                self.extras.append(t)
+        return [jar] + [self.fabric_maven(l["name"], l.get("sha1")) for l in info["libraries"]["common"]]
+
+    @property
+    def fabric_api_jar(self) -> Path:
+        return self.fabric_maven(f"net.fabricmc.fabric-api:fabric-api:{self.fapi}")
+
+    def fabric_modules(self) -> list[Path]:
+        out = self.home / "extracted" / f"fabric-api-{self.fapi}"
+        if not (out / "done").exists():
+            out.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(self.fabric_api_jar) as z:
+                for n in z.namelist():
+                    if n.startswith("META-INF/jars/") and n.endswith(".jar"):
+                        (out / Path(n).name).write_bytes(z.read(n))
+            (out / "done").touch()
+        return sorted(out.glob("*.jar"))
+
+    @property
+    def gametest_jar(self) -> Path:
+        """Fabric's test module is not part of the normal download; its version is in the pom."""
+        base = f"net/fabricmc/fabric-api/fabric-api/{self.fapi}/fabric-api-{self.fapi}.pom"
+        local = sorted((self.home / "extracted" / f"gametest-{self.fapi}").glob("*.jar"))
+        if local:
+            return local[0]
+        pom = fetch(FABRIC + base, self.lib / base).read_text()
+        m = re.search(r"<artifactId>fabric-gametest-api-v1</artifactId>\s*<version>([^<]+)</version>", pom)
+        if not m:
+            raise PythoniteError("this Fabric API version has no test module")
+        p = maven(f"net.fabricmc.fabric-api:fabric-gametest-api-v1:{m[1]}")
+        return fetch(FABRIC + p, self.home / "extracted" / f"gametest-{self.fapi}" / Path(p).name)
+
+    # -- prepared once per version
+    @property
+    def tool(self) -> Path:
+        src = HERE / "javatool/PyTool.java"
+        out = self.home / "tool" / digest(src)
+        if not (out / "PyTool.class").exists():
+            tmp = out.with_name(out.name + ".tmp")
+            shutil.rmtree(tmp, ignore_errors=True)
+            tmp.mkdir(parents=True)
+            r = subprocess.run([str(self.java / "bin" / "javac"), "-encoding", "UTF-8", "-d", str(tmp), str(src)], env=java_env(), capture_output=True, text=True)
+            if r.returncode:
+                raise PythoniteError("could not prepare the build tool:\n" + r.stderr)
+            tmp.replace(out)
+        return out
+
+    @property
+    def key(self) -> str:
+        rt = sorted((HERE / "runtime/pythonite/rt").glob("*.java"))
+        return f"{self.mc}-{self.loader}-{self.fapi}-{digest(HERE / 'javatool/PyTool.java', HERE / 'index.py', HERE / 'toolchain.py', *rt)}"
+
+    def prepare(self) -> Path:
+        """Makes the widened game jar and the class index. Takes a few seconds, once per version."""
+        out = self.home / "prepared" / self.key
+        if (out / "index.db").exists():
+            return out
+        say(f"Getting Minecraft {self.mc} and Fabric ready (only the first time)")
+        jar, libs = self.client_jar, self.libraries() + self.loader_libs()
+        mods = self.fabric_modules() + self.extras + [self.gametest_jar]
+        out.mkdir(parents=True, exist_ok=True)
+        rules = []
+        for m in mods:
+            with zipfile.ZipFile(m) as z:
+                for n in z.namelist():
+                    if n.endswith((".classtweaker", ".accesswidener")) and "/" not in n:
+                        rules += [l for l in z.read(n).decode().splitlines() if l.startswith("transitive-")]
+        (out / "rules.txt").write_text("\n".join(rules))
+        self.tool_run("widen", jar, out / "minecraft.jar", out / "rules.txt")
+        rt = out / "rt"
+        rt.mkdir(exist_ok=True)
+        cp = os.pathsep.join(map(str, [out / "minecraft.jar", *mods, *libs]))
+        (out / "javac.txt").write_text("\n".join(["-parameters", "-nowarn", "-proc:none", "-encoding", "UTF-8", "-d", quote(rt), "-cp", quote(cp), *(quote(p) for p in sorted((HERE / "runtime/pythonite/rt").glob("*.java")))]))
+        r = subprocess.run([str(self.java / "bin" / "javac"), f"@{out / 'javac.txt'}"], env=java_env(), capture_output=True, text=True)
+        if r.returncode:
+            raise PythoniteError("Pythonite's helpers do not fit this Minecraft version yet:\n" + r.stderr[:3000])
+        self.tool_run("index", out / "index.tsv", "jdk:java.base,java.desktop,java.net.http,java.logging", out / "minecraft.jar", rt, *mods, *libs)
+        ids: dict = {"item": set(), "block": set(), "entity": set(), "effect": set()}
+        with zipfile.ZipFile(jar) as z:      # the English texts name everything in the game
+            for k in json.loads(z.read("assets/minecraft/lang/en_us.json")):
+                p = k.split(".")
+                if len(p) == 3 and p[1] == "minecraft" and p[0] in ids:
+                    ids[p[0]].add(p[2])
+            ids["item"] |= {Path(n).stem for n in z.namelist() if n.startswith("assets/minecraft/items/")}
+            ids["block"] |= {Path(n).stem for n in z.namelist() if n.startswith("assets/minecraft/blockstates/")}
+        Index.build(out / "index.tsv", out / "index.db", ids)
+        (out / "index.tsv").unlink()
+        return out
+
+    def tool_run(self, *args):
+        r = run_java(self.java, ["-Xmx1g", "-cp", self.tool, "PyTool", *args], capture_output=True, text=True)
+        if r.returncode:
+            raise PythoniteError(f"{args[0]} failed:\n{r.stderr[-3000:]}")
+
+    @property
+    def index(self) -> Index:
+        if self._index is None:
+            self._index = Index(self.prepare() / "index.db")
+        return self._index
+
+    def compile_path(self) -> list[Path]:
+        p = self.prepare()
+        libs = self.libraries() + self.loader_libs()
+        return [p / "minecraft.jar", *self.fabric_modules(), *self.extras, self.gametest_jar, *libs]
+
+    # -- running
+    def assets(self) -> tuple[Path, str]:
+        a = self.version_json["assetIndex"]
+        root = self.home / "assets"
+        idx = json.loads(fetch(a["url"], root / f"indexes/{a['id']}.json", a["sha1"]).read_text())
+        fetch_all([(f"https://resources.download.minecraft.net/{o['hash'][:2]}/{o['hash']}", root / f"objects/{o['hash'][:2]}/{o['hash']}", o["hash"]) for o in {v["hash"]: v for v in idx["objects"].values()}.values()], "game sounds and textures")
+        return root, a["id"]
+
+    def game_path(self) -> str:
+        return os.pathsep.join(map(str, [*self.loader_libs(), self.client_jar, *self.libraries()]))
+
+    def client_command(self, run: Path, name: str) -> list[str]:
+        root, idx = self.assets()
+        nat = run / "natives"
+        nat.mkdir(parents=True, exist_ok=True)
+        v = {"natives_directory": nat, "launcher_name": "pythonite", "launcher_version": "1", "classpath": self.game_path(), "auth_player_name": name, "version_name": self.mc,
+             "game_directory": run, "assets_root": root, "assets_index_name": idx, "auth_uuid": "0" * 32, "auth_access_token": "0", "clientid": "0", "auth_xuid": "0", "version_type": "release"}
+
+        def fill(args):
+            out = []
+            for a in args:
+                if isinstance(a, dict):
+                    if not allowed(a.get("rules")) or any(r.get("features") for r in a.get("rules", ())):
+                        continue
+                    a = a["value"]
+                out += [a] if isinstance(a, str) else a
+            return [re.sub(r"\$\{(\w+)\}", lambda m: str(v.get(m[1], "")), x) for x in out]
+        a = self.version_json["arguments"]
+        return [str(self.java / "bin" / "java"), "-Xmx3G", *fill(a["jvm"]), "net.fabricmc.loader.impl.launch.knot.KnotClient", *fill(a["game"])]
+
+    def server_command(self, *props, args=("nogui",)) -> list[str]:
+        return [str(self.java / "bin" / "java"), "-Xmx2G", "--enable-native-access=ALL-UNNAMED", *props, "-cp", self.game_path(), "net.fabricmc.loader.impl.launch.knot.KnotServer", *args]
+
+
+def quote(p) -> str:
+    return '"' + str(p).replace("\\", "\\\\") + '"'

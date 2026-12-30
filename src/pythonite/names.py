@@ -1,0 +1,42 @@
+"""What the names you import from `pythonite` mean."""
+RT = "pythonite/rt/"
+MC = "net/minecraft/"
+
+TYPES = {
+    "Player": MC + "world/entity/player/Player", "ServerPlayer": MC + "server/level/ServerPlayer",
+    "World": MC + "world/level/Level", "ServerWorld": MC + "server/level/ServerLevel",
+    "Entity": MC + "world/entity/Entity", "LivingEntity": MC + "world/entity/LivingEntity", "Mob": MC + "world/entity/Mob",
+    "EntityType": MC + "world/entity/EntityType",
+    "Item": MC + "world/item/Item", "ItemStack": MC + "world/item/ItemStack", "Block": MC + "world/level/block/Block",
+    "BlockState": MC + "world/level/block/state/BlockState", "BlockEntity": MC + "world/level/block/entity/BlockEntity",
+    "BlockPos": MC + "core/BlockPos", "Vec3": MC + "world/phys/Vec3", "Direction": MC + "core/Direction",
+    "Text": MC + "network/chat/Component", "Identifier": MC + "resources/Identifier",
+    "Server": MC + "server/MinecraftServer", "Screen": MC + "client/gui/screens/Screen", "Gui": MC + "client/gui/GuiGraphicsExtractor",
+    "Test": MC + "gametest/framework/GameTestHelper", "CommandSource": MC + "commands/CommandSourceStack",
+    "DamageSource": MC + "world/damagesource/DamageSource", "Task": RT + "Task", "Sound": MC + "sounds/SoundEvent",
+    "Items": MC + "world/item/Items", "Blocks": MC + "world/level/block/Blocks",
+}
+FUNCTIONS = {
+    "sleep": (RT + "Task", "sleep"), "ticks": (RT + "Task", "ticks"), "background": (RT + "Task", "background"),
+    "after": (RT + "Clock", "later"), "server": (RT + "Clock", "server"), "clamp": (RT + "Py", "clamp"),
+    "open_screen": (RT + "EasyClient", "open_screen"), "close_screen": (RT + "EasyClient", "close_screen"),
+    "minecraft": (RT + "EasyClient", "minecraft"), "test_player": (RT + "EasyTest", "player"),
+}
+SPECIAL = {"Mod", "mixin", "python", "long", "saved", "Food"}
+MODULES = {"math": RT + "PyMath", "random": RT + "PyRandom", "time": RT + "PyTime"}
+EXCEPTIONS = {
+    "Exception": "java/lang/Exception", "BaseException": "java/lang/Throwable", "ValueError": "java/lang/IllegalArgumentException",
+    "RuntimeError": "java/lang/RuntimeException", "KeyError": RT + "Py$KeyError", "IndexError": "java/lang/IndexOutOfBoundsException",
+    "TypeError": "java/lang/ClassCastException", "ZeroDivisionError": "java/lang/ArithmeticException",
+    "AssertionError": RT + "Py$AssertionFailed", "NotImplementedError": "java/lang/UnsupportedOperationException",
+    "OSError": "java/io/IOException", "StopIteration": "java/util/NoSuchElementException",
+    "AttributeError": "java/lang/NullPointerException", "TimeoutError": "java/util/concurrent/TimeoutException",
+}
+BUILTINS = {"print", "len", "range", "repr", "abs", "round", "min", "max", "sum", "sorted", "reversed", "any", "all", "enumerate", "zip",
+            "isinstance", "chr", "ord", "type", "int", "float", "str", "bool", "list", "dict", "set", "tuple",
+            "open", "input", "eval", "exec", "map", "filter", "getattr", "setattr", "hasattr", "super"}
+CLIENT = (MC + "client/", "com/mojang/blaze3d/", "net/fabricmc/fabric/api/client/", RT + "EasyClient")
+EXT_CLASSES = ("PyExt", "Easy", "EasyClient", "EasyTest")
+JAVA_KEYWORDS = set("""abstract assert boolean break byte case catch char class const continue default do double else enum extends final
+finally float for goto if implements import instanceof int interface long native new package private protected public return short static
+strictfp super switch synchronized this throw throws transient try void volatile while true false null var record yield sealed permits""".split())

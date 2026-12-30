@@ -817,7 +817,8 @@ class Decls:
         for d in s.decorator_list:
             plain = False
             self.guarded(m, d, lambda: self.decorate(m, f, s, d))
-        if f.python:
+        if f.python or not self.testing and any(self.mod_part(m, d)[0] == "test" for d in s.decorator_list):
+            f.python = True     # tests are left out of the jar that players get
             return
         if plain and any(a.annotation is None and a.arg not in {x.arg for x in s.args.args[len(s.args.args) - len(s.args.defaults):]} for a in s.args.args) and not f.hint_params:
             f.later = True     # maybe used as a callback, which gives the types

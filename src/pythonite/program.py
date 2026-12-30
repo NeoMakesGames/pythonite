@@ -367,7 +367,7 @@ class Program:
             return f"add `from pythonite import {name}` at the top (or `from pythonite import *`)"
         good = ("net/minecraft/", "net/fabricmc/fabric/api/", "com/mojang/", "org/joml/", "java/util/", "java/lang/", "java/io/", "java/nio/")
         found = [x for x in self.index.by_simple_name(name) if x.startswith(good)]
-        found.sort(key=lambda x: (not x.startswith("net/minecraft"), "$" in x, len(x)))
+        found.sort(key=lambda x: (3 if x.startswith("java/") else 2 if "$" in x else 0 if x.startswith("net/minecraft") else 1, len(x)))
         if found:
             pkg, _, c = found[0].rpartition("/")
             return f"add `from {pkg.replace('/', '.')} import {c.split('$')[0]}` at the top" + (f", then use {c.replace('$', '.')}" if "$" in c else "")
@@ -467,6 +467,8 @@ class Program:
             info.super = cls("java/lang/Enum", me)
             info.flags |= ENUM
             info.methods["values"] = [Method("values", PUBLIC | STATIC, "", (), T("array", "", (me,)), owner=c.jname)]
+        if self.index.is_sub(me, "net/minecraft/world/level/block/entity/BlockEntity"):      # filled in by mod.block(entity=...)
+            info.fields["TYPE"] = Field("TYPE", PUBLIC | STATIC, cls("net/minecraft/world/level/block/entity/BlockEntityType", me), c.jname)
         ctx = self.Ctx(self, mod)
         for s in node.body:
             if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef)):

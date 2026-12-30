@@ -22,6 +22,7 @@ Pythonite needs no Gradle and no mappings: since 26.1, Minecraft is not obfuscat
 | `BossEvent.BossBarColor.RED` | the same |
 | `() -> x.run()` | `lambda: x.run()` |
 | `list.stream().filter(...).toList()` | `[x for x in items if ...]` |
+| `Rock::new` | `Rock` |
 | `switch` | `match` |
 | `a == null` | `a is None` |
 | `a == b` (same object) | `a is b` |

@@ -2,6 +2,8 @@
 
 Short answers to "how do I...?". Each one goes into a mod that starts with `from pythonite import *` and `mod = Mod()`.
 
+For bigger things, see the [advanced examples](advanced.md).
+
 ## Items
 
 ### A wand that shoots something

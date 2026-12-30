@@ -60,6 +60,7 @@ pythonite run
   [testing](docs/guide/13-testing.md),
   [sharing](docs/guide/14-sharing.md).
 - **[The cookbook](docs/cookbook.md)** answers "how do I...?" with code to copy.
+- **[Advanced examples](docs/advanced.md)**: a container with its own screen, a block that draws, a projectile.
 - **[The reference](docs/reference.md)** lists every option, event and helper, and what of Python works.
 - **[Coming from Java](docs/from-java.md)** is for following Java tutorials.
 

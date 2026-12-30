@@ -69,5 +69,6 @@ Minecraft changes its classes between versions, so expect some work, above all i
 ## Where to go from here
 
 - The [cookbook](../cookbook.md) has short answers to "how do I...?"
+- The [advanced examples](../advanced.md) build a container, a renderer and a projectile from the game's own classes.
 - The [reference](../reference.md) lists every option.
 - [Coming from Java](../from-java.md) helps you use tutorials written for Java.

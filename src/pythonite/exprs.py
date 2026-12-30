@@ -246,8 +246,18 @@ class Ctx:
             return f"{e.p()}.value()", 6
         return None
 
+    def maker(self, e: E, t: T) -> E:
+        """A class given where a function is expected means its constructor."""
+        if e.kind != "class" or t.kind != "class" or t.name in (CLASS, "java/lang/Object") or not self.ix.functional(t):
+            return e
+        u = self.user(e.data)
+        if u and u.value and self.cost(u.value, t) is not None:
+            return e
+        return E("", UNKNOWN, "func", ("ctor", e.data))
+
     def coerce(self, e: E, t: T, node, what="this") -> str:
         """Java code for e as a value of type t."""
+        e = self.maker(e, t)
         if e.kind == "func":
             m = self.ix.functional(t)
             if m is None:
@@ -774,7 +784,8 @@ class Ctx:
                 m, a, ret = self.bind(ms, args, kw, n, f"{simple(cname)}.{name}" if not cname.startswith(RT) else name, want)
                 self.check_access(m, None, n)
                 own = T("class", m.owner) if self.ix.get(m.owner).interface else c
-                return E(f"{java(own)}.{m.name}({', '.join(a)})", ret)
+                gen = f"<{', '.join(java(x, True) for x in self.solved)}>" if self.solved and any("::new" in x for x in a) else ""
+                return E(f"{java(own)}.{gen}{m.name}({', '.join(a)})", ret)
         raise CompileError(f"`{name}` needs a {simple(cname)} object", n, f"call it on a value: my_{simple(cname).split('.')[-1].lower()}.{name}(...)")
 
     def construct(self, cname, args, kw, n, want) -> E:
@@ -872,7 +883,7 @@ class Ctx:
             key = id(a), typed if isinstance(a, (ast.List, ast.Dict, ast.Set, ast.Tuple, ast.ListComp, ast.IfExp, ast.Call)) else None
             if key not in cache:
                 cache[key] = self.expr(a, key[1])
-            e = cache[key]
+            e = self.maker(cache[key], t)
             return (self.named(e, t, a) if e.type == STRING and e.const is not None and t.kind == "class" else None) or e
 
         best, fails = None, []
@@ -947,6 +958,10 @@ class Ctx:
                     self.unify((self.ix.functional(pt) or iface).ret, rt, tv, vars_)
             codes[i] = ", ".join(out)
         ret = m.ret
+        # Java can't always see the type of a chained call such as Builder.of(Rock, ...).build(), so it is spelled out.
+        self.solved = [tv.get(k) for k, _ in m.tparams]
+        if any(t is None or t.kind != "class" or len(t.args) != len(getattr(self.ix.get(t.name), "tparams", ())) or any(a.kind != "class" for a in t.args) for t in self.solved):
+            self.solved = []
         if vars_ and ret is not None:
             ret = subst(ret, tv)
             if ret.kind == "var" and ret.name in vars_:
@@ -1029,7 +1044,7 @@ class Ctx:
 
     def arity(self, e: E):
         k = e.data
-        if k[0] in ("static", "method"):
+        if k[0] in ("static", "method", "ctor"):
             return None
         a = k[1].args if k[0] != "user" else k[1].node.args
         return len(a.args) - len(a.defaults), len(a.args)
@@ -1041,6 +1056,11 @@ class Ctx:
         ptypes = [erase_var(p, m) for p in m.params]
         if k[0] in ("lambda", "nested"):
             return self.closure(k, m, ptypes, known, node, none)
+        if k[0] == "ctor":
+            r = T("class", k[1])
+            if known and ret.kind == "class" and not self.ix.is_sub(r, ret.name):
+                raise CompileError(f"{simple(k[1])} is not a {show(ret)}", node)
+            return f"{java(r)}::new", r
         names_ = [f"a{i}_" for i in range(len(ptypes))]
         given = [E(a, p, simple=True) for a, p in zip(names_, ptypes)]
         if k[0] == "user":

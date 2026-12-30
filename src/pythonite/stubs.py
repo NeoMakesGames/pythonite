@@ -167,7 +167,11 @@ def write(ix: Index, out: Path):
     (tmp / "pythonite").mkdir()
     (tmp / "pythonite/__init__.pyi").write_text(api(ix, w), encoding="utf-8")
     shutil.rmtree(out, ignore_errors=True)
-    tmp.replace(out)
+    try:
+        tmp.replace(out)
+    except OSError:         # on Windows an open editor can hold on to the old folder
+        shutil.copytree(tmp, out, dirs_exist_ok=True)
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def api(ix: Index, w: Writer) -> str:

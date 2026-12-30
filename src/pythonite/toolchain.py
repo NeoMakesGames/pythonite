@@ -96,11 +96,11 @@ def java_version(home_: Path) -> int:
 
 
 def find_java() -> Path:
-    """A JDK 25 or newer: the cached choice, an installed one, or a fresh download."""
+    """A JDK 25, the version Minecraft uses: the cached choice, an installed one, or a fresh download."""
     memo = home() / "java.txt"
     if memo.exists():
         p = Path(memo.read_text().strip())
-        if (p / "bin").exists() and java_version(p) >= JAVA:
+        if (p / "bin").exists() and java_version(p) == JAVA:
             return p
     spots = [Path(os.environ[v]) for v in ("PYTHONITE_JAVA", "JAVA_HOME") if os.environ.get(v)]
     w = shutil.which("javac")
@@ -115,7 +115,7 @@ def find_java() -> Path:
         if r.is_dir():
             spots += [y for x in sorted(r.iterdir(), reverse=True) for y in (x, x / "Contents/Home")]
     for p in spots:
-        if java_version(p) >= JAVA:
+        if java_version(p) == JAVA:
             memo.parent.mkdir(parents=True, exist_ok=True)
             memo.write_text(str(p))
             return p

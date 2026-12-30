@@ -15,7 +15,7 @@ cd magic_wands
 pythonite run
 ```
 
-If you got Pythonite as a file, use its name instead: `pip install pythonite-0.1.0-py3-none-any.whl`.
+If you got Pythonite as a file, use its name instead: `pip install pythonite-0.1.1-py3-none-any.whl`.
 
 The first `run` downloads Minecraft, Fabric and Java into a folder called `.pythonite` in your home folder, so it takes a few minutes. After that, a build takes a few seconds. The game opens with a test player called Dev, and your normal Minecraft is not touched.
 

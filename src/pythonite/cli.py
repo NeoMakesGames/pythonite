@@ -49,11 +49,11 @@ def new(a):
         raise PythoniteError(f"\"{modid}\" is already taken by the game or by Pythonite")
     root = Path.cwd() / modid
     if root.exists() and any(root.iterdir()):
-        raise PythoniteError(f"there is already a folder called {modid} here")
+        raise PythoniteError(f"there is already a folder called {modid} here. Delete it, or choose another name")
     title = name if name != name.lower() or " " in name else name.replace("_", " ").replace("-", " ").title()
     for f in sorted((HERE / "templates/new").rglob("*")):
-        if f.is_file():
-            t = root / f.relative_to(HERE / "templates/new").as_posix().replace("dot_", ".")
+        if f.is_file() and f.suffix != ".pyc":
+            t = root / f.relative_to(HERE / "templates/new").as_posix().replace("dot_", ".").removesuffix(".txt")
             t.parent.mkdir(parents=True, exist_ok=True)
             t.write_text(f.read_text(encoding="utf-8").replace("{{id}}", modid).replace("{{name}}", title.replace('"', "'")), encoding="utf-8")
     for d in ("textures", "sounds"):

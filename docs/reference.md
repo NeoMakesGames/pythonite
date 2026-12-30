@@ -1,0 +1,496 @@
+# Reference
+
+- [Commands](#commands) · [pythonite.toml](#pythonitetoml)
+- [Content: `mod.item`](#moditem), [tools and armor](#tools-and-armor), [`mod.block`](#modblock), [`mod.entity`](#modentity), [`mod.effect`](#modeffect), [recipes, loot, tags](#recipes-loot-and-tags), [sounds, tabs, ids](#sounds-tabs-and-ids)
+- [Behaviour: handlers](#handlers), [events](#events), [`mod.every`](#timers), [`mod.command`](#modcommand), [`mod.data`](#moddata), [block entities](#block-entities), [`mod.config`](#modconfig)
+- [The client: HUD, keys, screens, calls](#the-client)
+- [Helpers on Minecraft's classes](#helpers), [functions](#functions), [conversions](#conversions)
+- [Mixins](#mixins) · [`@python`](#python) · [`mod.test`](#modtest)
+- [Python in Pythonite](#python-in-pythonite), what works and what doesn't
+
+## Commands
+
+| | |
+|---|---|
+| `pythonite new NAME` | makes a new mod |
+| `pythonite run` | builds it and starts Minecraft with it (`--name Alex` changes the player's name) |
+| `pythonite build` | makes the jar in `build/` |
+| `pythonite test` | runs the `@mod.test` functions in the game |
+| `pythonite install` | copies the jar to your Minecraft's `mods` folder (`--to FOLDER` for another one) |
+| `pythonite show CLASS [WORD]` | lists what a class has |
+| `pythonite find WORD` | searches classes and ids |
+| `pythonite java` | lists the Java made from your code |
+| `pythonite stubs` | writes `typings/` again |
+| `pythonite doctor` | shows versions and folders, and checks that everything is there |
+
+Other mods that you want in the test game go in `run/mods`.
+
+Environment variables: `PYTHONITE_HOME` is where downloads go (normally `.pythonite` in your home folder), `PYTHONITE_JAVA` is a JDK to use, and `PYTHONITE_PYTHON` is the Python that `@python` functions use.
+
+## pythonite.toml
+
+| | |
+|---|---|
+| `id` | small letters, numbers and `_`. Don't change it after people have worlds with your mod |
+| `name`, `version`, `description` | shown in the game |
+| `authors` | a list |
+| `license`, `homepage` | |
+| `requirements` | Python packages for `@python` functions |
+| `libraries` | jars of Java libraries or other mods |
+| `depends` | a table of mods that must be there: `depends = { sodium = ">=0.7" }` |
+| `minecraft`, `loader`, `fabric_api` | versions |
+
+Folders, all optional except `src/`: `src/` (with `main.py`; other files can be imported), `textures/`, `sounds/`, `resources/` (copied into the jar), `python/` (files for `@python` functions), `java/`. `icon.png` is the mod's icon.
+
+## mod.item
+
+`RUBY = mod.item()` or `mod.item("ruby")`; above a function, `@mod.item()`; above a class that extends `Item`, `@mod.item()`.
+
+| Option | |
+|---|---|
+| `name` | what players see. Made from the id if you leave it out |
+| `texture` | file name in `textures/`, normally the id; or a game texture, `"minecraft:item/stick"` |
+| `model` | the id of a model of yours in `resources/`, instead of the flat picture |
+| `color` | colour of the stand-in picture |
+| `max_count` | 1 to 99, normally 64 |
+| `food` | a number, or `Food(nutrition, saturation, always_edible=False)` |
+| `durability` | number of uses |
+| `rarity` | `"common"`, `"uncommon"`, `"rare"` or `"epic"` |
+| `fireproof` | doesn't burn in lava |
+| `enchantability` | |
+| `glint`, `cooldown`, `tooltip` | the enchanted shine, seconds between uses, text or list of texts |
+| `tags` | game tags to join: `["beacon_payment_items"]` |
+| `tab` | the id of one of your tabs, or a game tab such as `"minecraft:combat"` |
+
+`mod.food("pie", food=8)` is the same with `food` set.
+
+## Tools and armor
+
+`mod.sword`, `mod.pickaxe`, `mod.axe`, `mod.shovel` and `mod.hoe` take the options of `mod.item`, and `material`, `damage` and `speed` (attack speed). `material` is a game one (`"wood"`, `"stone"`, `"copper"`, `"iron"`, `"gold"`, `"diamond"`, `"netherite"`) or yours:
+
+`mod.tool_material(id, durability=1000, speed=8, damage=3, enchantability=12, mines_like="diamond", repair=RUBY)`
+
+`mod.armor(id, defense=[3, 8, 6, 3], durability=33, toughness=0, knockback_resistance=0, enchantability=10, repair=RUBY, name=..., color=..., tab=...)` returns the helmet, chestplate, leggings and boots.
+
+## mod.block
+
+`mod.block()`, `@mod.block()` above a function (right-click), or above a class that extends `Block`.
+
+| Option | |
+|---|---|
+| `name`, `color`, `model`, `tags`, `tab` | as for items |
+| `texture` | a name, or `{"side": ..., "top": ..., "bottom": ...}` |
+| `hardness`, `resistance` | time to break (1.5 is stone, -1 can't be broken); strength against explosions |
+| `tool` | `"pickaxe"`, `"axe"`, `"shovel"` or `"hoe"` mines it fast |
+| `level` | `"stone"`, `"iron"` or `"diamond"`: the weakest tool that gets the drop |
+| `needs_tool` | drops nothing without the right tool. On when `level` is set |
+| `light` | 0 to 15 |
+| `sound` | <!-- SOUNDS -->`"stone"`, `"wood"`, `"grass"`, `"gravel"`, `"metal"`, `"glass"`, `"wool"`, `"sand"`, `"snow"`, `"slime"`, `"amethyst"`, `"deepslate"`, `"netherite"`<!-- /SOUNDS --> |
+| `transparent` | for pictures with see-through parts |
+| `solid` | `False` lets things walk through |
+| `drops`, `drop_count` | another item, or `None` for nothing |
+| `entity` | a `BlockEntity` class of yours |
+
+`mod.ore(block, size=8, per_chunk=8, y=(-64, 32), where="overworld")` generates it underground; `where` can be `"nether"` or `"end"`.
+
+## mod.entity
+
+Goes above a class that extends a creature (`Monster`, `Zombie`, `Animal`, `Pig`, `PathfinderMob`...).
+
+| Option | |
+|---|---|
+| `health`, `speed`, `damage`, `armor`, `follow_range`, `knockback_resistance` | what you leave out comes from the parent |
+| `size` | width and height, `(0.6, 1.8)` |
+| `name`, `texture`, `fireproof` | |
+| `spawns_in`, `spawn_weight`, `group` | `"overworld"`, `"nether"` or `"end"`; how common (20); how many together (`(1, 3)`) |
+| `spawn_egg`, `color`, `tab` | an egg is made unless `spawn_egg=False` |
+| `category` | `"monster"`, `"creature"`, `"ambient"`, `"water_creature"` or `"misc"` |
+
+It is drawn like its parent. For another model or renderer, write the renderer class and register it from client code with Fabric's `EntityRendererRegistry`.
+
+## mod.effect
+
+`@mod.effect(name=..., kind="neutral", color=0xAA0000, every=1)` above `def f(entity, level)`. `kind` is `"beneficial"`, `"harmful"` or `"neutral"`, and `every` is in seconds. The function can receive `entity`, `world` and `level`.
+
+## Recipes, loot and tags
+
+| | |
+|---|---|
+| `mod.shaped(result, pattern, key, count=1, id=...)` | |
+| `mod.shapeless(result, ingredients, count=1, id=...)` | |
+| `mod.smelt(ingredient, result, seconds=10, xp=0.1, blasting=False, id=...)` | |
+| `mod.loot(table, item, chance=1, count=1)` | `"chests/simple_dungeon"`, `"entities/zombie"`, `"blocks/grass_block"`... |
+| `mod.tag(id, values, kind="item")` | `kind` can be `"block"` or `"entity_type"`. Test with `stack.is_(TAG)`, `state.is_(TAG)` or `is_("#planks")` |
+
+## Sounds, tabs and ids
+
+`mod.sound("roar")` uses `sounds/roar.ogg`; `files=["roar1", "roar2"]` picks one at random, and `subtitle="A roar"` is for players who can't hear it. Play it with `world.sound(ROAR, pos)`.
+
+`mod.tab(id, name=..., icon=ITEM)` makes a creative tab. `mod.id("ruby")` is the id `yourmod:ruby`.
+
+## Handlers
+
+They go above a function: `@RUBY.on_use`. A function takes only the values it needs, by name. One item or block has one handler of each kind. They run on the server.
+
+Items, from `mod.item`, `food`, `sword` and the others:
+
+<!-- ITEM_HANDLERS -->
+| | Values |
+|---|---|
+| `on_use` | `player`, `world`, `stack`, `hand` |
+| `on_use_block` | `player`, `world`, `stack`, `hand`, `pos`, `side` |
+| `on_use_entity` | `player`, `world`, `stack`, `hand`, `target` |
+| `on_hit` | `attacker`, `world`, `stack`, `target` |
+| `on_tick` | `holder`, `world`, `stack`, `slot` |
+| `on_eat` | `player`, `world`, `stack` |
+| `on_mine` | `player`, `world`, `stack`, `pos`, `state` |
+<!-- /ITEM_HANDLERS -->
+
+Blocks, from `mod.block`:
+
+<!-- BLOCK_HANDLERS -->
+| | Values |
+|---|---|
+| `on_use` | `player`, `world`, `pos`, `state`, `side` |
+| `on_step` | `entity`, `world`, `pos`, `state` |
+| `on_touch` | `entity`, `world`, `pos`, `state` |
+| `on_place` | `player`, `world`, `pos`, `state` |
+| `on_break` | `player`, `world`, `pos`, `state` |
+| `on_random_tick` | `world`, `pos`, `state` |
+| `on_tick` | `world`, `pos`, `state` |
+| `on_neighbor_change` | `world`, `pos`, `state` |
+| `on_shot` | `projectile`, `world`, `pos`, `state` |
+<!-- /BLOCK_HANDLERS -->
+
+`on_use` handlers count as "something happened". Return `False` to let the game continue as if there were no handler.
+
+## Events
+
+`@mod.on.NAME` above a function that takes any of these values. For the ones marked *can stop it*, `return False` prevents what was about to happen.
+
+<!-- EVENTS -->
+| | Values | |
+|---|---|---|
+| `server_start` | `server` |  |
+| `server_stop` | `server` |  |
+| `tick` | `server` |  |
+| `player_join` | `player` |  |
+| `player_leave` | `player` |  |
+| `player_respawn` | `player`, `old_player` |  |
+| `player_death` | `player`, `source` |  |
+| `player_change_world` | `player`, `world`, `old_world` |  |
+| `entity_death` | `entity`, `source`, `attacker` |  |
+| `entity_hurt` | `entity`, `source`, `amount`, `attacker` | *can stop it.*  |
+| `entity_damaged` | `entity`, `source`, `amount`, `attacker` |  |
+| `player_kill` | `player`, `target`, `world` |  |
+| `chat` | `player`, `message` | *can stop it.*  |
+| `block_break` | `player`, `world`, `pos`, `state` | *can stop it.*  |
+| `block_broken` | `player`, `world`, `pos`, `state` |  |
+| `use_block` | `player`, `world`, `pos`, `side`, `hand` | *can stop it.*  |
+| `use_item` | `player`, `world`, `stack`, `hand` | *can stop it.*  |
+| `use_entity` | `player`, `world`, `target`, `hand` | *can stop it.*  |
+| `attack_entity` | `player`, `world`, `target` | *can stop it.*  |
+| `entity_load` | `entity`, `world` | An entity enters the world: spawned, or loaded with its chunk. |
+| `sleep` | `entity`, `pos` |  |
+| `wake_up` | `entity`, `pos` |  |
+<!-- /EVENTS -->
+
+Any event of the Fabric API: `@mod.on(ServerTickEvents.END_SERVER_TICK)`. There the values come by position, as in Fabric's documentation.
+
+## Timers
+
+`@mod.every(seconds=1)` or `@mod.every(ticks=5)` above `def f(server)`. With `client=True` it runs on each player's computer and gets `player`.
+
+## mod.command
+
+`@mod.command` or `@mod.command("name sub", permission="everyone")`. `permission` is `"everyone"`, `"moderator"`, `"op"`, `"admin"` or `"owner"`. The first parameter can be `player` (then only players can use it) or `source`, which has `reply(text)` and `error(text)`. The others are arguments: `int`, `long`, `float`, `str`, `bool`, `Player`, `Entity`, `list[Player]`, `list[Entity]`, `BlockPos`, `Item`, `Block`, `BlockState`, `EntityType`, `Identifier`. A last `str` takes the rest of the line.
+
+## mod.data
+
+`MANA = mod.data("mana", 100, saved=True, synced=False, keep_on_death=True)` or `mod.data("home", type=BlockPos)`.
+
+`MANA[x]` reads and writes it, and `MANA.reset(x)` forgets it. `x` is a player, entity, world, chunk or block entity. It can hold `int`, `long`, `float`, `str`, `bool`, `BlockPos`, `ItemStack`, `Storage`, any game class that has a `CODEC`, and lists and dicts (with `str` keys) of them.
+
+When you change something *inside* a list or dict (`FRIENDS[p].append("Ann")`), it is saved for players. For synced values and for blocks and chunks, assign it again so that the game notices: `FRIENDS[p] = FRIENDS[p] + ["Ann"]`.
+
+## Block entities
+
+`class XEntity(BlockEntity):` with `name: saved[type] = value` fields, used with `mod.block(entity=XEntity)`. `def tick(self)` runs on every tick, on the server. Each class belongs to one block.
+
+`Storage(27)` has 9 to 54 slots in steps of 9: `open(player, title)`, `get_item(i)`, `set_item(i, stack)`, `add_item(stack)`, `count_item(item)`, `is_empty()`, `clear_content()`.
+
+`saved[...]` also works in entities.
+
+## mod.config
+
+`@mod.config` above a class with typed values. They are read from `config/yourmod.json` when the game starts, and used as `Settings.name`.
+
+## The client
+
+| | |
+|---|---|
+| `@mod.hud` | `def f(gui, player)`, every frame |
+| `@mod.key("G", name=..., hold=False)` | `def f(player)`. Letters, numbers, `F1` to `F12`, `SPACE`, `SHIFT`, `CTRL`, `ALT`, `ENTER`, `TAB`, `UP`, `DOWN`, `LEFT`, `RIGHT` |
+| `@mod.every(..., client=True)` | `def f(player)` |
+| `@mod.server_call` | `def f(player, ...)`: called on the client, runs on the server |
+| `@mod.client_call` | `def f(player, ...)`: called on the server, runs on that player's computer |
+| `open_screen(screen)`, `close_screen()` | |
+| `minecraft()` | the client itself, Minecraft's `Minecraft` class |
+
+Calls can carry `int`, `long`, `float`, `bool`, `str`, `BlockPos`, `Identifier`, `ItemStack` and lists of them.
+
+A function that uses client classes belongs to the client. You never mark it; Pythonite works it out, and gives an error if server code needs it.
+
+## Helpers
+
+Pythonite adds these to Minecraft's classes. The ones without `()` are values you can read, and those marked *can be set* you can also assign.
+
+<!-- HELPERS -->
+### Player
+
+| | |
+|---|---|
+| `tell(message: Text)` | Shows a message in the player's chat. |
+| `actionbar(message: Text)` | Shows a message above the hotbar. |
+| `title(title: Text, subtitle: Text = "", seconds: float = 3.0)` |  |
+| `give(item: Item, count: int = 1)` | Gives items; what does not fit is dropped at the player's feet. |
+| `give(stack: ItemStack)` | Gives items; what does not fit is dropped at the player's feet. |
+| `count_item(item: Item) -> int` | How many of an item the player carries. |
+| `has(item: Item, count: int = 1) -> bool` | Does the player carry at least this many of an item? |
+| `take(item: Item, count: int = 1) -> bool` | Takes items away. Returns False, and takes nothing, if the player does not have enough. |
+| `feed(food: int, saturation: float = 0.6)` | Fills the food bar. A full bar is 20. |
+| `food -> int` | The food bar, from 0 to 20. *Can be set.* |
+| `give_xp(points: int)` | Gives experience points. |
+| `held_item -> ItemStack` | The stack in the main hand. |
+| `creative -> bool` | Is the player in creative mode? |
+| `set_cooldown(item: Item, seconds: float)` | Stops an item from being used for a while. |
+| `on_cooldown(item: Item) -> bool` | Is the item cooling down? |
+| `world -> World` | The world the player is in. |
+
+### LivingEntity
+
+| | |
+|---|---|
+| `add_effect(effect: Effect, seconds: float, level: int = 1, particles: bool = True)` | Adds a potion effect. level 1 is the normal strength. |
+| `get_attribute(attribute: Attribute) -> float` | Reads an attribute such as "attack_damage". |
+| `set_attribute(attribute: Attribute, value: float)` | Changes the base value of an attribute such as "max_health" or "scale". |
+| `shoot(type: EntityType, speed: float = 1.5) -> T` | Fires a projectile where the entity looks: player.shoot("snowball", speed=2). |
+
+### Entity
+
+| | |
+|---|---|
+| `sneaking -> bool` | Is it holding the sneak key? |
+| `sprinting -> bool` | Is it sprinting? |
+| `name -> str` | The name as text. Set it to give a name tag. *Can be set.* |
+| `pos -> Vec3` | The exact position of the feet. Set it to teleport. *Can be set.* |
+| `block_pos -> BlockPos` | The block the entity is in. |
+| `world -> World` | The world the player is in. |
+| `look -> Vec3` | The direction it looks, one block long. Multiply it to reach further. |
+| `velocity -> Vec3` | How it moves, in blocks per tick. *Can be set.* |
+| `launch(x: float, y: float, z: float)` | Pushes an entity; launch(0, 1, 0) throws it up. |
+| `teleport(pos: Vec3)` | Moves it to a position. |
+| `teleport(x: float, y: float, z: float)` | Moves it to a position. |
+| `teleport(world: ServerWorld, pos: Vec3)` | Moves it to another world. |
+| `set_on_fire(seconds: float)` | Sets it on fire. |
+| `damage(amount: float, by: Entity = None) -> bool` | Hurts an entity by an amount (2 is one heart). |
+| `kill()` | Kills it. |
+| `nearby(radius: float) -> list[Entity]` | Every other entity within a distance. |
+| `nearby(radius: float, type: a class) -> list[T]` | Every other entity of one type within a distance: player.nearby(10, Zombie). |
+| `looking_at(distance: float = 5.0) -> BlockPos` | The block an entity looks at, or None. |
+| `looking_at_entity(distance: float = 5.0) -> Entity` | The entity an entity looks at, or None. Blocks in between hide it. |
+| `distance(other: Entity) -> float` | How far away another position is. |
+
+### World
+
+| | |
+|---|---|
+| `get_block(pos: BlockPos) -> Block` | The block at a position. |
+| `get_state(pos: BlockPos) -> BlockState` | The block and its state (direction, lit...) at a position. |
+| `set_block(pos: BlockPos, state: BlockState) -> bool` | Places a block. |
+| `break_block(pos: BlockPos, drop: bool = True) -> bool` | Breaks a block, with its particles and drops. |
+| `fill(corner: BlockPos, other_corner: BlockPos, state: BlockState) -> int` | Fills the box between two corners. Returns how many blocks changed. |
+| `is_air(pos: BlockPos) -> bool` | Is there no block? |
+| `spawn(type: EntityType, pos: Vec3) -> T` | Spawns an entity and returns it. |
+| `strike_lightning(pos: Vec3, harmless: bool = False)` | Strikes lightning. harmless=True only shows it. |
+| `explosion(pos: Vec3, power: float = 4.0, fire: bool = False, break_blocks: bool = True)` | Makes an explosion. A creeper's power is 3, TNT's is 4. |
+| `sound(sound: Sound, pos: Vec3, volume: float = 1.0, pitch: float = 1.0)` | Plays a sound that players nearby hear. |
+| `particles(particle: Particle, pos: Vec3, count: int = 10, spread: float = 0.5, speed: float = 0.0)` | Shows particles. |
+| `drop(item: Item, pos: Vec3, count: int = 1) -> ItemEntity` | Drops an item on the ground. |
+| `drop(stack: ItemStack, pos: Vec3) -> ItemEntity` | Drops a stack on the ground. |
+| `entities_near(pos: Vec3, radius: float) -> list[Entity]` | Every entity within a distance of a position. |
+| `nearest_player(pos: Vec3, distance: float = 64.0) -> Player` | The closest player, or None. |
+| `surface(x: int, z: int) -> BlockPos` | The first free block above the ground. |
+| `raining -> bool` | Is it raining? Set it to change the weather. *Can be set.* |
+| `time -> int` | Time of day in ticks: 0 sunrise, 6000 noon, 13000 night, 18000 midnight. *Can be set.* |
+| `is_client -> bool` | Is this the player's own copy of the world? Change things only when it is False. |
+| `broadcast(message: Text)` | Shows a message to everyone. |
+
+### Server
+
+| | |
+|---|---|
+| `broadcast(message: Text)` | Shows a message to everyone. |
+| `run(command: str)` | Runs a command as the server, without the slash. |
+| `players -> list[Player]` | Everyone who is online. |
+
+### BlockPos
+
+| | |
+|---|---|
+| `up(n: int = 1) -> BlockPos` | The position n blocks above. |
+| `down(n: int = 1) -> BlockPos` | The position n blocks below. |
+| `center -> Vec3` | The middle of the block. |
+| `distance(other: Vec3) -> float` | How far away another position is. |
+| `box_to(corner: BlockPos) -> list[BlockPos]` | All blocks between two corners, corners included. |
+| `sphere(radius: float) -> list[BlockPos]` | All blocks within a radius. |
+
+### Vec3
+
+| | |
+|---|---|
+| `distance(other: Vec3) -> float` | How far away another position is. |
+
+### ItemStack
+
+| | |
+|---|---|
+| `name -> str` | The name as text. Set it to rename the item. *Can be set.* |
+| `id -> str` | The id of the item. |
+| `wear(holder: LivingEntity, amount: int = 1)` | Uses up durability. |
+| `read(key: str, fallback: int) -> int` | Reads a value stored on this one stack with write(). |
+| `read(key: str, fallback: float) -> float` | Reads a value stored on this one stack with write(). |
+| `read(key: str, fallback: str) -> str` | Reads a value stored on this one stack with write(). |
+| `read(key: str, fallback: bool) -> bool` | Reads a value stored on this one stack with write(). |
+| `write(key: str, value: int)` | Stores a value on this one stack. |
+| `write(key: str, value: float)` | Stores a value on this one stack. |
+| `write(key: str, value: str)` | Stores a value on this one stack. |
+| `write(key: str, value: bool)` | Stores a value on this one stack. |
+
+### Item
+
+| | |
+|---|---|
+| `id -> str` | Its id, such as "minecraft:stick". |
+
+### Block
+
+| | |
+|---|---|
+| `id -> str` | Its id, such as "minecraft:pig". |
+
+### EntityType
+
+| | |
+|---|---|
+| `id -> str` | Its id, such as "minecraft:pig". |
+
+### CommandSource
+
+| | |
+|---|---|
+| `reply(message: Text)` | Answers the person who ran a command. |
+| `error(message: Text)` | Answers with a red error message. |
+
+### Gui
+
+| | |
+|---|---|
+| `width -> int` | Width of the screen, in GUI pixels. |
+| `height -> int` | Height of the screen, in GUI pixels. |
+| `text(text: Text, x: int, y: int, color: int = 0xFFFFFF, shadow: bool = True)` | Draws text. |
+| `centered(text: Text, x: int, y: int, color: int = 0xFFFFFF)` | Draws text centred on x. |
+| `text_width(text: str) -> int` | How wide a text will be. |
+| `rect(x: int, y: int, width: int, height: int, color: int)` | Draws a filled rectangle. |
+| `image(texture: Identifier, x: int, y: int, width: int, height: int)` | Draws a picture: gui.image(mod.id("textures/gui/logo.png"), 5, 5, 16, 16). |
+| `bar(x: int, y: int, width: int, height: int, amount: float, color: int)` | Draws a bar that is filled by amount, from 0 to 1. |
+
+### Screen
+
+| | |
+|---|---|
+| `button(text: Text, x: int, y: int, width: int, height: int, on_click: function) -> Button` | Adds a button that calls a function. |
+| `text_box(x: int, y: int, width: int, height: int, text: str = "") -> EditBox` | Adds a box to type in. Its text is box.value. |
+
+### Test
+
+| | |
+|---|---|
+| `world -> World` | The world the test runs in. |
+| `at(x: int, y: int, z: int) -> BlockPos` | Turns a position inside the test area into a world position. |
+| `use_item(player: Player, item: Item)` | Right-clicks with an item, the way a player would. |
+<!-- /HELPERS -->
+
+## Functions
+
+| | |
+|---|---|
+| `await sleep(seconds)`, `await ticks(n)` | waits, in `async` functions |
+| `after(seconds, function)` | runs it once, later |
+| `await background(function)` | runs it away from the game's thread; it must not touch the world |
+| `server()` | the running server, or `None` |
+| `clamp(x, low, high)` | keeps a number between two others |
+| `test_player(test)` | a player for a test |
+
+## Conversions
+
+Where the game expects one thing, you can give a simpler one:
+
+| Expected | You can write |
+|---|---|
+| text (`Component`) | `"Hello"`, with colours: `"&cHello"`. `&&c` is a real `&c` |
+| an item, block, entity type, effect, sound, particle or attribute | its id: `"diamond"`, `"othermod:thing"` |
+| a stack | an item or its id |
+| a block state | a block or its id |
+| a tag | `"#planks"` |
+| an id (`Identifier`) | `"minecraft:stone"` |
+| a position | `(x, y, z)`, a block position, or an entity |
+| an enum value, such as a direction | its name: `"up"`, `"main_hand"` |
+| an effect or entity type | the function or class you made it with |
+| `InteractionResult` | `True` or `False` |
+| a Java function | a function or `lambda` |
+| Java's `float`, `long`, arrays | `float`, `int`, lists |
+
+Ids of the game are checked when you build. `state == "stone"`, `block == "stone"` and `stack.item == "stick"` work too.
+
+Positions can be added, subtracted and multiplied: `pos + (0, 1, 0)`, `player.look * 3`.
+
+## Mixins
+
+| | |
+|---|---|
+| `@mixin(Class, "method", at="head")` | also `"tail"` and `"return"`. Gets `self`, the method's parameters and `ci` |
+| `ci.cancel()`, `ci.return_value = x` | stops the method, at `"head"` or `"return"` |
+| `@mixin.modify_return(Class, "method")` | gets `result`, returns the new one |
+| `@mixin.wrap_method(Class, "method")` | gets the parameters and `original`; call `original(...)` |
+| `@mixin.wrap_call(Class, "method", Other.called)` | gets `instance`, the call's parameters, `self` and `original`; call `original(instance, ...)` |
+| `@mixin.modify_value(Class, "method", Other.called)` | gets `value`, returns the new one |
+
+If several methods have the same name, use typed parameters to pick one. `"__init__"` is the constructor.
+
+## @python
+
+`@python` above a function with typed parameters and result. Call it with `await`. It can take and return `int`, `float`, `str`, `bool`, lists, dicts with `str` keys, and `| None` of them. NumPy numbers and arrays are converted in the result. It can be `async` itself. [Chapter 12](guide/12-python-packages.md) has the rules.
+
+## mod.test
+
+`@mod.test` or `@mod.test(seconds=5)` above `def f(test)`, which can be `async`. `test.world`, `test.at(x, y, z)`, `test.use_item(player, item)`, `test.use_block(BlockPos(x, y, z), player)`, `test.random_tick(BlockPos(x, y, z))`, and everything in Minecraft's `GameTestHelper`. Its own methods take positions inside the test area, without `test.at`.
+
+## Python in Pythonite
+
+Your code looks and behaves like Python, but it is compiled, so types are fixed when you build. Most of the time they are worked out for you.
+
+**Type hints are needed** for the parameters of your own functions, except when the game says what they are (handlers, events, overridden methods) or when they are called `player`, `world`, `entity`, `stack`, `server` or `gui`. They are also needed for empty lists and dicts, and for variables that start as `None`: `target: Player | None = None`.
+
+**Works:** functions with default values and keyword arguments, functions inside functions, `lambda`, classes with inheritance, `@staticmethod`, `@property`, `@dataclass`, f-strings with formats, lists, dicts, sets and tuples, comprehensions, slices, unpacking, `for`/`while` with `else`, `match`, `try`/`except`/`finally`, `raise`, `with`, `assert`, `global`, `nonlocal`, `:=`, `async`/`await`, several files, and the usual built-in functions (`len`, `range`, `sorted`, `min`, `max`, `sum`, `any`, `all`, `zip`, `enumerate`, `round`, `isinstance`...).
+
+**The modules** `math`, `random` and `time` are built in. For other parts of Python's library, use Java's (`java.util`, `java.nio.file`, `java.time`, `java.net.http`) or a `@python` function.
+
+**Different from Python:**
+
+- `int` has 32 bits: above 2,147,483,647 it wraps around. Use `long(...)` for bigger numbers.
+- A variable keeps one type. `x = 1` and later `x = "a"` is an error.
+- A value that could be of several types must be checked with `isinstance` before you use what is special about one.
+- Text is a Java string. An emoji counts as 2 characters in `len`.
+
+**Not supported:** `yield`, `*args` and `**kwargs`, `eval`, `getattr` with a name made while running, metaclasses, decorators of your own, `await` inside `try` or `with`, and importing Python packages outside `@python` functions.

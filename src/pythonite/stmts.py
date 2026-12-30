@@ -387,9 +387,19 @@ class Body(Ctx):
             self.set_name(t.id, e, s)
         elif isinstance(t, (ast.Tuple, ast.List)):
             e = self.keep(e, s)
+            star = next((i for i, x in enumerate(t.elts) if isinstance(x, ast.Starred)), None)
+            if star is not None:
+                l = self.ix.as_super(e.type, LIST) if e.type.kind == "class" else None
+                if not l:
+                    raise CompileError(f"*{getattr(t.elts[star].value, 'id', 'name')} needs a list on the right, not {show(e.type)}", s)
+                el, after = unbox(l.args[0]) if l.args else UNKNOWN, len(t.elts) - star - 1
+                for i, x in enumerate(t.elts):
+                    if i == star:
+                        self.store(x.value, E(f"{PY}.slice({e.code}, {star}, {-after if after else 'null'}, 1)", cls(LIST, *l.args)), s)
+                    else:
+                        self.store(x, E(f"{PY}.get({e.code}, {i if i < star else i - len(t.elts)})", el), s)
+                return
             for x, part in zip(t.elts, self.parts(e, len(t.elts), s)):
-                if isinstance(x, ast.Starred):
-                    raise CompileError("*name in unpacking is not supported", x)
                 self.store(x, part, s)
         elif isinstance(t, ast.Attribute):
             self.set_attr(self.expr(t.value), t.attr, e, t, s)

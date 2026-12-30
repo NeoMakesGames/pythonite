@@ -1,0 +1,9 @@
+id = "{{id}}"
+name = "{{name}}"
+version = "1.0.0"
+description = "My first mod"
+authors = ["Me"]
+license = "MIT"
+
+# Python packages for your @python functions
+requirements = []

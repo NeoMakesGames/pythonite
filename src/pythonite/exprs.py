@@ -200,6 +200,12 @@ class Ctx:
             return f"pythonite.rt.Conv.{f}({e.code})", c
         arg = t.args[0].name if t.args and t.args[0].kind == "class" else ""
         if s == STRING:
+            tag = isinstance(e.const, str) and e.const.startswith("#")
+            if t.name == MC + "tags/TagKey" and tag:
+                reg = {ITEM: "ITEM", BLOCK: "BLOCK", ENTITYTYPE: "ENTITY_TYPE", EFFECT: "MOB_EFFECT"}.get(arg)
+                return (f"pythonite.rt.Mods.tag(net.minecraft.core.registries.Registries.{reg}, {q(e.const[1:] if ':' in e.const else 'minecraft:' + e.const[1:])})", 5) if reg else None
+            if tag and t.name in (BLOCK, ITEM, STATE, ITEMLIKE, ITEMSTACK, ENTITYTYPE):
+                return None
             if t.name in FROM_TEXT:
                 return conv(FROM_TEXT[t.name])
             if t.name == HOLDER:
@@ -521,10 +527,13 @@ class Ctx:
             raise CompileError("tuples have no attributes", n, "use t[0], or unpack it: a, b = t")
         names_ = list(dict.fromkeys((name, camel(name))))
         own = o.code == "this"
+        cap = camel(name)[:1].upper() + camel(name)[1:]
         for f in names_:
             r = self.ix.find_field(t, f)
             if r and not r[0].static and r[0].flags & (PUBLIC | (PROTECTED if own else 0)):
                 fi = self.ix.get(r[0].owner)
+                if not fi.user and not r[0].flags & PUBLIC and self.func and camel(self.func.name) != "get" + cap and any(not x.params and not x.static for x in self.ix.find_methods(t, "get" + cap)):
+                    continue        # a hidden field with a public getter: the getter gives the useful value
                 if fi.user or fi.flags & PUBLIC:
                     return E(f"{o.p()}.{f}", r[1], simple=o.simple)
         g = [m for m in self.prog.ext.get("get_" + name, []) if len(m.params) == 1 and self.fits(t, m)]
@@ -557,7 +566,7 @@ class Ctx:
     def named(self, e: E, t: T, node) -> E | None:
         """A game id written as text, checked now: "zombie" becomes EntityTypes.ZOMBIE."""
         key = t.args[0].name if t.name == HOLDER and t.args and t.args[0].name == EFFECT else ITEM if t.name == ITEMSTACK else BLOCK if t.name == STATE else t.name
-        if e.type != STRING or not isinstance(e.const, str) or key not in self.REGISTRY:
+        if e.type != STRING or not isinstance(e.const, str) or e.const.startswith("#") or key not in self.REGISTRY:
             return None
         kind, holder = self.REGISTRY[key]
         ns, _, name = e.const.rpartition(":")
@@ -647,6 +656,12 @@ class Ctx:
         if any(isinstance(a, ast.Starred) for a in n.args) or any(k.arg is None for k in n.keywords):
             raise CompileError("* and ** in calls are not supported", n)
         kw = {k.arg: k.value for k in n.keywords}
+        t = n.func.value if isinstance(n.func, ast.Attribute) and n.func.attr == "call" else n.func
+        c = self
+        while c.parent:
+            c = c.parent
+        if isinstance(t, ast.Name) and t.id == "original" and getattr(c.func, "wraps", None) is not None:
+            return self.call_original(self.expr(t), n, kw, c.func.wraps)
         if isinstance(n.func, ast.Attribute):
             o = self.expr(n.func.value)
             if o.kind == "class":
@@ -666,6 +681,13 @@ class Ctx:
             return self.construct(f.data, n.args, kw, n, want)
         if f.kind == "decl":
             return f.data(self, n, kw, want)
+        if f.kind == "special" and f.data == "long" and len(n.args) == 1:
+            e = self.value(n.args[0], LONG)
+            if e.type == STRING:
+                return E(f"Long.parseLong({e.p()}.strip())", LONG)
+            if not unbox(e.type).is_num:
+                raise CompileError(f"{show(e.type)} can't become a number", n.args[0])
+            return e if e.type == LONG else E(f"((long) {e.p()})", LONG)
         if f.kind == "func":
             k = f.data
             if k[0] == "user":
@@ -684,6 +706,19 @@ class Ctx:
             m, args, ret = self.bind([m], n.args, kw, n, "this function", want)
             return self.invoke(f, m, args, n, ret)
         raise CompileError("this can't be called", n)
+
+    def call_original(self, o: E, n, kw, wraps):
+        """original(...) in a wrap mixin runs what was there before."""
+        ps, ret = wraps
+        args = n.args
+        if isinstance(n.func, ast.Attribute):
+            if len(args) != 1 or not isinstance(args[0], (ast.List, ast.Tuple)):
+                raise CompileError("write original(...) with the values to pass", n)
+            args = args[0].elts
+        if kw or len(args) != len(ps):
+            raise CompileError(f"original needs {len(ps)} value{'s' * (len(ps) != 1)}", n, f"original({', '.join(ps)})")
+        out = [self.coerce(self.expr(a, t), t, a, f"`{k}`") for a, (k, t) in zip(args, ps.items())]
+        return E(f"{o.p()}.call({', '.join(f'({java(t)}) ({c})' if t.kind == 'prim' or c == 'null' else c for c, t in zip(out, ps.values()))})", ret)
 
     def call_user(self, f: Func, n, kw):
         if f.remote:
@@ -1208,6 +1243,8 @@ class Ctx:
             return E(f"{a.p()}.{'offset' if op == 'Add' else 'subtract'}({c})", cls(BLOCKPOS))
         if op in ("Mult", "Div") and vec and tb.is_num:
             return E(f"{a.p()}.scale({b.code if op == 'Mult' else '1.0 / ' + b.p()})", cls(VEC3))
+        if op == "Mult" and block and tb == INT:
+            return E(f"{a.p()}.multiply({b.code})", cls(BLOCKPOS))
         return None
 
     def x_UnaryOp(self, n, want):

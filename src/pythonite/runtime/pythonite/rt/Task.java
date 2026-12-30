@@ -10,6 +10,8 @@ import net.minecraft.world.entity.Entity;
  * started the function, and is dropped if the player or entity it was started for is gone.
  */
 public final class Task<T> {
+    /** Work going on outside the game's own thread. */
+    static final java.util.concurrent.atomic.AtomicInteger OUTSIDE = new java.util.concurrent.atomic.AtomicInteger();
     public final CompletableFuture<T> future = new CompletableFuture<>();
     private final Entity owner;
     private boolean waitedOn;
@@ -51,6 +53,7 @@ public final class Task<T> {
         }
     }
 
+    static void outside(Task<?> t) { OUTSIDE.incrementAndGet(); t.future.whenComplete((r, e) -> OUTSIDE.decrementAndGet()); }
     public static Task<Void> sleep(double seconds) { return ticks((int) Math.max(1, Math.round(seconds * 20))); }
     public static Task<Void> ticks(int n) {
         var t = new Task<Void>(null);
@@ -61,6 +64,7 @@ public final class Task<T> {
     public static <T> Task<T> background(Fn.F0<T> work) {
         var t = new Task<T>(null);
         t.waitedOn = true;
+        outside(t);
         Thread.ofVirtual().name("pythonite-background").start(() -> { try { t.finish(work.call()); } catch (Throwable e) { t.fail(e); } });
         return t;
     }

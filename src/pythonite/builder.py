@@ -1,7 +1,10 @@
 """Builds a project into a jar."""
 from __future__ import annotations
 
+import io
+import json
 import os
+import re
 import shutil
 import zipfile
 from pathlib import Path
@@ -19,7 +22,8 @@ class Built:
 
 def build(p: Project, tc: Toolchain | None = None, testing=False) -> Built:
     tc = tc or Toolchain(p.minecraft, p.loader, p.fabric_api)
-    c = Compiler(tc.index, p.id, p.name, p.root, testing)
+    index, libs = tc.with_extras(p)
+    c = Compiler(index, p.id, p.name, p.root, testing)
     c.compile(p.sources)
     files = c.java_files()
     if c.prog.errors:
@@ -49,17 +53,17 @@ def build(p: Project, tc: Toolchain | None = None, testing=False) -> Built:
     w("sources.txt", "\n".join(listing))
     w("lines.txt", "\n".join(maps))
     w("access.txt", c.widener())
-    libs = [p.root / x for x in p.libraries]
-    for x in libs:
-        if not x.exists():
-            raise PythoniteError(f"pythonite.toml lists {x.name} under libraries, but {x} does not exist")
     w("args.txt", "\n".join(f"{k}={v}" for k, v in {
         "out": classes, "cp": os.pathsep.join(map(str, [*tc.compile_path(), *libs])), "src": out / "sources.txt", "widener": out / "access.txt", "widened": out / "widened",
         "lines": out / "lines.txt", "sourcepath": os.pathsep.join([str(out / "helpers"), str(own)])}.items()))
     r = run_java(tc.java, ["-Xmx1g", "-cp", tc.tool, "PyTool", "build", out / "args.txt"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         raise java_errors(r, files, src, p)
-    res = c.resources(p)
+    mods, plain = other_mods(libs), []
+    for x in libs:
+        if x not in mods:
+            plain.append((f"META-INF/jars/{x.name}", wrapped(x)))
+    res = c.resources(p, mods.values(), [n for n, _ in plain])
     jar = p.build / (f"{p.id}-{p.version}.jar" if not testing else "test/mod.jar")
     tmp = jar.with_suffix(".tmp")
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
@@ -67,13 +71,35 @@ def build(p: Project, tc: Toolchain | None = None, testing=False) -> Built:
             i = zipfile.ZipInfo(n, (2026, 1, 1, 0, 0, 0))
             i.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(i, res[n] if n in res else (classes / n).read_bytes())
-        for x in libs:
-            z.write(x, f"META-INF/jars/{x.name}")
+        for n, b in plain:
+            z.writestr(n, b)
     try:
         tmp.replace(jar)
     except PermissionError:
         raise PythoniteError(f"{jar.name} is in use. Close Minecraft and build again.")
     return Built(jar, c)
+
+
+def other_mods(libs) -> dict:
+    """The libraries that are Fabric mods, with their ids. Players install those themselves."""
+    out = {}
+    for x in libs:
+        with zipfile.ZipFile(x) as z:
+            if "fabric.mod.json" in z.namelist():
+                out[x] = json.loads(z.read("fabric.mod.json").decode("utf-8"), strict=False)["id"]
+    return out
+
+
+def wrapped(x: Path) -> bytes:
+    """A plain Java library, made loadable from inside a mod jar."""
+    n = re.sub(r"[^a-z0-9_-]+", "_", x.stem.lower()).strip("_-")[:60]
+    b = io.BytesIO()
+    with zipfile.ZipFile(x) as old, zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as new:
+        for i in old.infolist():
+            if not i.is_dir() and not i.filename.upper().endswith((".SF", ".RSA", ".DSA")):
+                new.writestr(zipfile.ZipInfo(i.filename, i.date_time), old.read(i))
+        new.writestr(zipfile.ZipInfo("fabric.mod.json", (2026, 1, 1, 0, 0, 0)), json.dumps({"schemaVersion": 1, "id": f"lib-{n}", "version": "1.0.0", "name": x.stem, "custom": {"fabric-loom:generated": True}}))
+    return b.getvalue()
 
 
 def java_errors(r, files, src, p: Project):

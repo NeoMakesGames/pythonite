@@ -250,6 +250,7 @@ class ClassInfo:
 class Index:
     def __init__(self, path: Path | None):
         self.db = sqlite3.connect(str(path)) if path else sqlite3.connect(":memory:")
+        self.dbs = [self.db]
         self.cache: dict[str, ClassInfo | None] = {}
         self._simple = None
         self.ids: dict = {}      # "item" -> every item id of the game
@@ -279,20 +280,30 @@ class Index:
         db.close()
         tmp.replace(out)
 
+    def attach(self, path: Path):
+        """Adds the classes of another jar."""
+        self.dbs.insert(0, sqlite3.connect(str(path)))
+        self.cache.clear()
+        self._simple = None
+
+    def select(self, what, args=()):
+        for db in self.dbs:
+            yield from db.execute(what, args)
+
     def add(self, info: ClassInfo):
         self.cache[info.name] = info
 
     def names(self):
-        for (n,) in self.db.execute("select name from c"):
+        for (n,) in self.select("select name from c"):
             yield n
 
     def package_exists(self, pkg: str) -> bool:
         lo = pkg + "/"
-        return self.db.execute("select 1 from c where name > ? and name < ? limit 1", (lo, pkg + "0")).fetchone() is not None
+        return next(self.select("select 1 from c where name > ? and name < ? limit 1", (lo, pkg + "0")), None) is not None
 
     def package_classes(self, pkg: str):
         lo = pkg + "/"
-        return [n for (n,) in self.db.execute("select name from c where name > ? and name < ?", (lo, pkg + "0")) if "/" not in n[len(lo):] and "$" not in n]
+        return [n for (n,) in self.select("select name from c where name > ? and name < ?", (lo, pkg + "0")) if "/" not in n[len(lo):] and "$" not in n]
 
     def by_simple_name(self, simple_name: str):
         if self._simple is None:
@@ -304,7 +315,7 @@ class Index:
     def get(self, name: str) -> ClassInfo | None:
         if name in self.cache:
             return self.cache[name]
-        r = self.db.execute("select body from c where name=?", (name,)).fetchone()
+        r = next(self.select("select body from c where name=?", (name,)), None)
         info = self._parse(r[0]) if r else None
         self.cache[name] = info
         return info

@@ -1,0 +1,115 @@
+# 7. Saving things
+
+A normal variable is forgotten when the game closes, and it is the same one for all players. There are three ways to remember more, depending on who the value belongs to.
+
+## On players and creatures
+
+`mod.data` is a value that every player has:
+
+```python
+from pythonite import *
+
+mod = Mod()
+
+MANA = mod.data("mana", 100)
+FRIENDS = mod.data("friends", [], type=list[str])
+HOME = mod.data("home", type=BlockPos)
+
+
+@mod.item()
+def fireball_staff(player, world):
+    if MANA[player] < 20:
+        player.actionbar("&9Not enough mana")
+        return
+    MANA[player] -= 20
+    player.shoot("small_fireball", speed=1.5)
+
+
+@mod.every(seconds=1)
+def recharge(server):
+    for player in server.players:
+        MANA[player] = min(100, MANA[player] + 5)
+```
+
+It looks like a dictionary, and it is saved with the world. The first value is what everyone starts with. Without one, say the type, and it starts as `None`.
+
+It also works on creatures, worlds, chunks and block entities: `ANGER[zombie] = 5`, or `ROUND[world] += 1`.
+
+Options: `saved=False` forgets it when the player leaves, `keep_on_death=False` resets it when they die, and `synced=True` lets the player's screen see it, which [chapter 9](09-screen.md) needs.
+
+## In a block
+
+A block that remembers something needs a *block entity*, a small object for each placed block. Fields written as `saved[...]` are stored with the world:
+
+```python
+class CounterEntity(BlockEntity):
+    clicks: saved[int] = 0
+    last_player: saved[str] = "nobody"
+
+
+COUNTER = mod.block(entity=CounterEntity)
+
+
+@COUNTER.on_use
+def count(player, world, pos):
+    counter = world.get_block_entity(pos)
+    if isinstance(counter, CounterEntity):
+        counter.clicks += 1
+        player.tell(f"{counter.clicks} clicks. Before you: {counter.last_player}")
+        counter.last_player = player.name
+        counter.set_changed()
+```
+
+`set_changed()` tells the game that the block must be saved. The `isinstance` check is needed because `get_block_entity` could return any kind: after it, Pythonite knows that `counter` is a `CounterEntity`.
+
+If the class has a `def tick(self):`, it runs 20 times a second for each placed block. `self.level` is the world and `self.world_position` the place.
+
+## Chests
+
+`Storage` is a set of slots that players can open like a chest:
+
+```python
+class BigChestEntity(BlockEntity):
+    items: saved[Storage] = Storage(54)
+
+
+BIG_CHEST = mod.block(entity=BigChestEntity, tool="axe", sound="wood")
+
+
+@BIG_CHEST.on_use
+def open_chest(player, world, pos):
+    chest = world.get_block_entity(pos)
+    if isinstance(chest, BigChestEntity):
+        chest.items.open(player, "Big Chest")
+```
+
+The items are saved, and fall out when the block is broken. It works for players too, which makes a backpack:
+
+```python
+BACKPACK_ITEMS = mod.data("backpack", Storage(27))
+
+
+@mod.item(max_count=1)
+def backpack(player):
+    BACKPACK_ITEMS[player].open(player, "Backpack")
+```
+
+## Settings for players
+
+`@mod.config` makes a file, `config/<your mod>.json`, that players can edit:
+
+```python
+@mod.config
+class Settings:
+    jump_height: float = 1.5
+    greeting: str = "Hello"
+    banned_items: list[str] = ["tnt"]
+
+
+@mod.item()
+def jump_boots(player):
+    player.launch(0, Settings.jump_height, 0)
+    player.tell(Settings.greeting)
+```
+
+Next: [Creatures and effects](08-creatures.md)

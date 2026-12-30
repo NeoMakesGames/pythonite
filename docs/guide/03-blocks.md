@@ -1,0 +1,125 @@
+# 3. Blocks
+
+## A simple block
+
+```python
+from pythonite import *
+
+mod = Mod()
+
+RUBY = mod.item()
+RUBY_BLOCK = mod.block(hardness=5, tool="pickaxe", level="iron", sound="metal")
+RUBY_LAMP = mod.block(light=15, sound="glass")
+MAGIC_GLASS = mod.block(transparent=True, sound="glass")
+```
+
+This makes the block and the item you place it with. `hardness` is how long it takes to break: dirt is 0.5, stone 1.5 and obsidian 50. With `level="iron"` it only drops when mined with an iron pickaxe or better.
+
+The picture is `textures/ruby_block.png`. For different sides:
+
+```python
+CRATE = mod.block("fancy_crate", texture={"side": "crate_side", "top": "crate_top"}, tool="axe", sound="wood")
+```
+
+![Several blocks made with mod.block in a row](../images/blocks.png)
+
+## What it drops
+
+A block drops itself. Change that with `drops`:
+
+```python
+RUBY_ORE = mod.block(hardness=3, tool="pickaxe", level="iron", drops=RUBY)
+CLOUD = mod.block(hardness=0.1, sound="wool", drops=None)
+mod.ore(RUBY_ORE, size=6, per_chunk=8, y=(-64, 32))
+```
+
+`mod.ore` puts the ore underground in new parts of the world, here in veins of about 6 blocks, 8 times per chunk, between heights -64 and 32. A block with "ore" in its name also follows Fortune and Silk Touch when `drops` is another item.
+
+## Blocks that do things
+
+Like items, a function under `@mod.block()` runs on right-click:
+
+```python
+@mod.block(sound="slime", hardness=0.5)
+def trampoline(player, world, pos):
+    player.tell("Jump on me!")
+
+
+@trampoline.on_step
+def bounce(entity):
+    entity.launch(0, 1.2, 0)
+
+
+@CLOUD.on_place
+def cloud_placed(player, world, pos):
+    world.particles("cloud", pos, count=30)
+```
+
+| | |
+|---|---|
+| `on_use` | right-click |
+| `on_step` | something stands on it |
+| `on_touch` | something is inside it (use `solid=False`) |
+| `on_place`, `on_break` | a player places or breaks it |
+| `on_shot` | an arrow or other projectile hits it |
+| `on_random_tick` | now and then, the way crops grow |
+| `on_neighbor_change` | a block next to it changed; good for redstone |
+| `on_tick` | after you ask with `world.schedule_tick(pos, BLOCK, 20)` |
+
+All of them can receive `world`, `pos` and `state`.
+
+## Changing the world
+
+```python
+@mod.item()
+def builder(player, world):
+    corner = player.block_pos.up(5)
+    world.fill(corner, corner + (4, 4, 4), "glass")
+    world.set_block(corner + (2, 2, 2), RUBY_LAMP)
+
+
+@mod.item()
+def sponge_wand(player, world):
+    removed = 0
+    for pos in player.block_pos.sphere(6):
+        if world.get_block(pos) == "water":
+            world.set_block(pos, "air")
+            removed += 1
+    player.actionbar(f"Removed {removed} blocks of water")
+```
+
+You can write a game block as `"glass"` or `Blocks.GLASS`. A misspelled id is an error when you build, not a surprise in the game. To look for ids, use `pythonite find glass`.
+
+## Blocks with states
+
+A lamp that can be on or off is one block with two *states*. For this you write a class, the way the game does, so this is your first look at Minecraft's own code. It is fine to skip it and come back after [chapter 10](10-minecraft-classes.md).
+
+```python
+from net.minecraft.world.level.block.state.properties import BooleanProperty
+
+
+@mod.block(sound="metal", texture="redstone_lamp_off")
+class Switch(Block):
+    ON = BooleanProperty.create("on")
+
+    def __init__(self, properties):
+        super().__init__(properties)
+        self.register_default_state(self.default_block_state().set_value(Switch.ON, False))
+
+    def create_block_state_definition(self, builder):
+        builder.add(Switch.ON)
+
+    def use_without_item(self, state, level, pos, player, hit):
+        level.set_block(pos, state.cycle(Switch.ON))
+        return True
+
+    def is_signal_source(self, state):
+        return True
+
+    def get_signal(self, state, level, pos, direction):
+        return 15 if state.get_value(Switch.ON) else 0
+```
+
+To give each state its own look, put a file at `resources/assets/<your mod>/blockstates/switch.json`. Files in `resources/` win over the ones Pythonite makes.
+
+Next: [Recipes and treasure](04-recipes.md)

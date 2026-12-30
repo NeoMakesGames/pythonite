@@ -270,7 +270,7 @@ class Toolchain:
             tmp = out.with_name(out.name + ".tmp")
             shutil.rmtree(tmp, ignore_errors=True)
             tmp.mkdir(parents=True)
-            r = subprocess.run([str(self.java / "bin" / "javac"), "-encoding", "UTF-8", "-d", str(tmp), str(src)], env=java_env(), capture_output=True, text=True)
+            r = subprocess.run([str(self.java / "bin" / "javac"), "-encoding", "UTF-8", "-d", str(tmp), str(src)], env=java_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
             if r.returncode:
                 raise PythoniteError("could not prepare the build tool:\n" + r.stderr)
             tmp.replace(out)
@@ -302,7 +302,7 @@ class Toolchain:
         rt.mkdir(exist_ok=True)
         cp = os.pathsep.join(map(str, [out / "minecraft.jar", *mods, *libs]))
         (out / "javac.txt").write_text("\n".join(["-parameters", "-nowarn", "-proc:none", "-encoding", "UTF-8", "-d", quote(rt), "-cp", quote(cp), *(quote(p) for p in sorted((HERE / "runtime/pythonite/rt").glob("*.java")))]))
-        r = subprocess.run([str(self.java / "bin" / "javac"), f"@{out / 'javac.txt'}"], env=java_env(), capture_output=True, text=True)
+        r = subprocess.run([str(self.java / "bin" / "javac"), f"@{out / 'javac.txt'}"], env=java_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             raise PythoniteError("Pythonite's helpers do not fit this Minecraft version yet:\n" + r.stderr[:3000])
         self.tool_run("index", out / "index.tsv", "jdk:java.base,java.desktop,java.net.http,java.logging", out / "minecraft.jar", rt, *mods, *libs)
@@ -319,7 +319,7 @@ class Toolchain:
         return out
 
     def tool_run(self, *args):
-        r = run_java(self.java, ["-Xmx1g", "-cp", self.tool, "PyTool", *args], capture_output=True, text=True)
+        r = run_java(self.java, ["-Xmx1g", "-cp", self.tool, "PyTool", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             raise PythoniteError(f"{args[0]} failed:\n{r.stderr[-3000:]}")
 
@@ -328,6 +328,41 @@ class Toolchain:
         if self._index is None:
             self._index = Index(self.prepare() / "index.db")
         return self._index
+
+    def with_extras(self, p) -> tuple[Index, list[Path]]:
+        """The index plus the classes of a project's libraries and its java/ folder."""
+        libs = [p.root / x for x in p.libraries]
+        for x in libs:
+            if not x.exists():
+                raise PythoniteError(f"pythonite.toml lists {x.name} under libraries, but {x} does not exist")
+        own = p.root / "java"
+        files = sorted(own.rglob("*.java")) if own.exists() else []
+        if not libs and not files:
+            return self.index, []
+        ix = Index(self.prepare() / "index.db")
+        cache = self.home / "extra"
+        for x in libs:
+            self.attach(ix, cache / digest(x, HERE / "javatool/PyTool.java"), x)
+        if files:
+            out = cache / f"java-{digest(*files, *libs)}-{self.key}"
+            if not (out / "index.db").exists():
+                shutil.rmtree(out, ignore_errors=True)
+                (out / "classes").mkdir(parents=True)
+                (out / "javac.txt").write_text("\n".join(["-parameters", "-nowarn", "-proc:none", "-encoding", "UTF-8", "-d", quote(out / "classes"), "-cp", quote(os.pathsep.join(map(str, [*self.compile_path(), *libs]))), *map(quote, files)]), encoding="utf-8")
+                r = subprocess.run([str(self.java / "bin" / "javac"), f"@{out / 'javac.txt'}"], env=java_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+                if r.returncode:
+                    shutil.rmtree(out, ignore_errors=True)
+                    raise PythoniteError("your java/ folder does not compile:\n" + r.stderr[-4000:])
+            self.attach(ix, out, out / "classes")
+        return ix, libs
+
+    def attach(self, ix: Index, out: Path, what: Path):
+        if not (out / "index.db").exists():
+            out.mkdir(parents=True, exist_ok=True)
+            self.tool_run("index", out / "index.tsv", what)
+            Index.build(out / "index.tsv", out / "index.db", {})
+            (out / "index.tsv").unlink()
+        ix.attach(out / "index.db")
 
     def compile_path(self) -> list[Path]:
         p = self.prepare()

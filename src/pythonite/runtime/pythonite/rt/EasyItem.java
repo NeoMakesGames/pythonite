@@ -20,8 +20,8 @@ public class EasyItem extends Item {
     public interface UseEntity { InteractionResult call(ServerPlayer player, ServerLevel world, ItemStack stack, InteractionHand hand, LivingEntity target); }
     public interface Hit { void call(LivingEntity attacker, ServerLevel world, ItemStack stack, LivingEntity target); }
     public interface Tick { void call(Entity holder, ServerLevel world, ItemStack stack, EquipmentSlot slot); }
-    public interface Eat { void call(LivingEntity player, ServerLevel world, ItemStack stack); }
-    public interface Mine { void call(LivingEntity player, ServerLevel world, ItemStack stack, BlockPos pos, net.minecraft.world.level.block.state.BlockState state); }
+    public interface Eat { void call(ServerPlayer player, ServerLevel world, ItemStack stack); }
+    public interface Mine { void call(ServerPlayer player, ServerLevel world, ItemStack stack, BlockPos pos, net.minecraft.world.level.block.state.BlockState state); }
 
     public Use on_use; public UseBlock on_use_block; public UseEntity on_use_entity; public Hit on_hit; public Tick on_tick; public Eat on_eat; public Mine on_mine;
     public double cooldown; public boolean glint; public List<Component> tooltip = List.of();
@@ -58,11 +58,11 @@ public class EasyItem extends Item {
     }
     @Override public ItemStack finishUsingItem(ItemStack s, Level l, LivingEntity e) {
         var before = s.copy(); var r = super.finishUsingItem(s, l, e);
-        if (on_eat != null && l instanceof ServerLevel sl) on_eat.call(e, sl, before);
+        if (on_eat != null && e instanceof ServerPlayer sp) on_eat.call(sp, (ServerLevel) l, before);
         return r;
     }
     @Override public boolean mineBlock(ItemStack s, Level l, net.minecraft.world.level.block.state.BlockState st, BlockPos p, LivingEntity e) {
-        if (on_mine != null && l instanceof ServerLevel sl) on_mine.call(e, sl, s, p, st);
+        if (on_mine != null && e instanceof ServerPlayer sp) on_mine.call(sp, (ServerLevel) l, s, p, st);
         return super.mineBlock(s, l, st, p, e);
     }
     @Override public boolean isFoil(ItemStack s) { return glint || super.isFoil(s); }

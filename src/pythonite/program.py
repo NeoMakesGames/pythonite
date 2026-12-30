@@ -402,6 +402,8 @@ class Program:
                 t = widen_local(self.Ctx(self, f.module).expr(d).type)
                 if t == NULL or t.kind == "unknown":
                     raise CompileError(f"parameter `{x.arg}` needs a type hint", x, f"for example `{x.arg}: Player | None = None`")
+            elif x.arg in N.USUAL:
+                t = cls(N.TYPES[N.USUAL[x.arg]])
             else:
                 raise CompileError(f"parameter `{x.arg}` needs a type hint", x, f"for example `{x.arg}: int` or `{x.arg}: Player`")
             out.append((x.arg, t, d))

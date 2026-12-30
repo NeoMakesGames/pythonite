@@ -1412,6 +1412,7 @@ class Decls:
             op = cls("com/llamalad7/mixinextras/injector/wrapoperation/Operation", box(ret))
             ann = f"@{X}wrapmethod.WrapMethod(method = {q(full)})"
             avail["original"] = (op, "original")
+            f.wraps = dict(zip(me.names, targs)), ret
             jparams.append(f"{java(op)} original")
             result = ret
         else:
@@ -1433,6 +1434,7 @@ class Decls:
                     avail["instance"] = (T("class", tm.owner), "instance")
                 avail.update({n: (p, ident(n)) for n, p in zip(tm.names, cps)})
                 avail["original"] = (op, "original")
+                f.wraps = {**({} if tm.static else {"instance": T("class", tm.owner)}), **dict(zip(tm.names, cps))}, cr
                 jparams = ([] if tm.static else [f"{java(T('class', tm.owner))} instance"]) + [f"{java(p)} {ident(n)}" for n, p in zip(tm.names, cps)] + [f"{java(op)} original"]
             result = cr
         a.done()

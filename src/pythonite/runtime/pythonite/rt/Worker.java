@@ -23,6 +23,7 @@ public final class Worker {
     public static <T> Task<T> call(String fn, Type type, Object... args) {
         synchronized (Worker.class) { if (instance == null) instance = new Worker(); }
         var t = new Task<T>(null);
+        Task.outside(t);
         instance.send(fn, args).whenComplete((r, e) -> {
             if (e != null) t.future.completeExceptionally(e);
             else try { t.future.complete(GSON.fromJson(r, type)); } catch (RuntimeException x) { t.future.completeExceptionally(new IllegalStateException(fn + "() returned " + r + ", which does not match its return type", x)); }

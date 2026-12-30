@@ -18,8 +18,8 @@ import net.minecraft.world.phys.BlockHitResult;
 public class EasyBlock extends Block {
     public interface Use { InteractionResult call(ServerPlayer player, ServerLevel world, BlockPos pos, BlockState state, Direction side); }
     public interface Step { void call(Entity entity, ServerLevel world, BlockPos pos, BlockState state); }
-    public interface Place { void call(LivingEntity player, ServerLevel world, BlockPos pos, BlockState state); }
-    public interface Break { void call(Player player, ServerLevel world, BlockPos pos, BlockState state); }
+    public interface Place { void call(ServerPlayer player, ServerLevel world, BlockPos pos, BlockState state); }
+    public interface Break { void call(ServerPlayer player, ServerLevel world, BlockPos pos, BlockState state); }
     public interface Tick { void call(ServerLevel world, BlockPos pos, BlockState state); }
     public interface Shot { void call(Projectile projectile, ServerLevel world, BlockPos pos, BlockState state); }
 
@@ -33,8 +33,8 @@ public class EasyBlock extends Block {
     }
     @Override public void stepOn(Level l, BlockPos pos, BlockState st, Entity e) { super.stepOn(l, pos, st, e); if (on_step != null && l instanceof ServerLevel s) on_step.call(e, s, pos, st); }
     @Override protected void entityInside(BlockState st, Level l, BlockPos pos, Entity e, InsideBlockEffectApplier a, boolean b) { super.entityInside(st, l, pos, e, a, b); if (on_touch != null && l instanceof ServerLevel s) on_touch.call(e, s, pos, st); }
-    @Override public void setPlacedBy(Level l, BlockPos pos, BlockState st, LivingEntity by, ItemStack i) { super.setPlacedBy(l, pos, st, by, i); if (on_place != null && l instanceof ServerLevel s) on_place.call(by, s, pos, st); }
-    @Override public BlockState playerWillDestroy(Level l, BlockPos pos, BlockState st, Player p) { if (on_break != null && l instanceof ServerLevel s) on_break.call(p, s, pos, st); return super.playerWillDestroy(l, pos, st, p); }
+    @Override public void setPlacedBy(Level l, BlockPos pos, BlockState st, LivingEntity by, ItemStack i) { super.setPlacedBy(l, pos, st, by, i); if (on_place != null && by instanceof ServerPlayer sp) on_place.call(sp, (ServerLevel) l, pos, st); }
+    @Override public BlockState playerWillDestroy(Level l, BlockPos pos, BlockState st, Player p) { if (on_break != null && p instanceof ServerPlayer sp) on_break.call(sp, (ServerLevel) l, pos, st); return super.playerWillDestroy(l, pos, st, p); }
     @Override protected void randomTick(BlockState st, ServerLevel l, BlockPos pos, RandomSource r) { if (on_random_tick != null) on_random_tick.call(l, pos, st); }
     @Override protected void tick(BlockState st, ServerLevel l, BlockPos pos, RandomSource r) { if (on_tick != null) on_tick.call(l, pos, st); }
     @Override protected void neighborChanged(BlockState st, Level l, BlockPos pos, Block b, Orientation o, boolean m) { super.neighborChanged(st, l, pos, b, o, m); if (on_neighbor_change != null && l instanceof ServerLevel s) on_neighbor_change.call(s, pos, st); }

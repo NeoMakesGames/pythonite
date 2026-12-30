@@ -1,0 +1,389 @@
+# Cookbook
+
+Short answers to "how do I...?". Each one goes into a mod that starts with `from pythonite import *` and `mod = Mod()`.
+
+## Items
+
+### A wand that shoots something
+
+```python
+@mod.item(max_count=1, cooldown=0.5)
+def snow_wand(player):
+    player.shoot("snowball", speed=2)
+```
+
+Try `"arrow"`, `"small_fireball"`, `"wither_skull"`, `"trident"` or `"egg"`. `shoot` returns the projectile, so you can change it.
+
+### A grappling hook
+
+```python
+@mod.item(max_count=1)
+def grapple(player):
+    target = player.looking_at(40)
+    if target:
+        player.velocity = (target.center - player.pos).normalize() * 1.8
+        player.fall_distance = 0
+```
+
+### A magnet
+
+```python
+from net.minecraft.world.entity.item import ItemEntity
+
+
+@mod.item(max_count=1)
+def magnet(player):
+    player.tell("Keep me in your inventory")
+
+
+@magnet.on_tick
+def pull(holder):
+    for item in holder.nearby(8, ItemEntity):
+        item.velocity = (holder.pos - item.pos).normalize() * 0.4
+```
+
+### A pickaxe that mines a 3 by 3 hole
+
+```python
+HAMMER = mod.pickaxe(material="diamond", name="Hammer")
+
+
+@HAMMER.on_mine
+def mine_more(player, world, pos, stack):
+    if player.sneaking:
+        return
+    for p in (pos + (-1, -1, -1)).box_to(pos + (1, 1, 1)):
+        if world.get_state(p).is_("#mineable/pickaxe") and p.y >= pos.y:
+            world.break_block(p)
+            stack.wear(player)
+```
+
+### A sword with a chance of something
+
+```python
+import random
+
+VAMPIRE_SWORD = mod.sword(material="iron", damage=5)
+
+
+@VAMPIRE_SWORD.on_hit
+def drink(attacker, target):
+    if random.random() < 0.3:
+        attacker.heal(2)
+        attacker.world.particles("heart", attacker, count=3)
+```
+
+### Armor with a power
+
+```python
+FROST_HELMET, FROST_CHEST, FROST_LEGS, FROST_BOOTS = mod.armor("frost")
+
+
+@mod.every(seconds=1)
+def frost_armor(server):
+    for player in server.players:
+        if player.get_item_by_slot("feet").item == FROST_BOOTS:
+            player.add_effect("speed", 2, particles=False)
+```
+
+### Something that wears out
+
+```python
+@mod.item(durability=50)
+def fire_starter(player, world, stack):
+    pos = player.looking_at()
+    if pos and world.is_air(pos.up()):
+        world.set_block(pos.up(), "fire")
+        stack.wear(player)
+```
+
+## Blocks
+
+### A landmine
+
+```python
+@mod.block(name="Landmine", hardness=0.5)
+def landmine(player):
+    player.tell("Careful with that")
+
+
+@landmine.on_step
+def boom(entity, world, pos):
+    if isinstance(entity, LivingEntity):
+        world.set_block(pos, "air")
+        world.explosion(pos, power=3)
+```
+
+### Two linked teleporters
+
+```python
+WAITING = mod.data("teleporter_waiting", type=BlockPos)
+
+
+class TeleporterEntity(BlockEntity):
+    target: saved[BlockPos | None] = None
+
+
+TELEPORTER = mod.block(entity=TeleporterEntity, light=10)
+
+
+@TELEPORTER.on_place
+def link(player, world, pos):
+    here = world.get_block_entity(pos)
+    other_pos = WAITING[player]
+    if other_pos is None:
+        WAITING[player] = pos
+        player.tell("Now place the other one")
+        return
+    WAITING.reset(player)
+    there = world.get_block_entity(other_pos)
+    if isinstance(here, TeleporterEntity) and isinstance(there, TeleporterEntity):
+        here.target = other_pos
+        there.target = pos
+        player.tell("&aLinked")
+
+
+@TELEPORTER.on_use
+def travel(player, world, pos):
+    e = world.get_block_entity(pos)
+    if isinstance(e, TeleporterEntity) and e.target:
+        player.teleport(e.target.up())
+        world.sound("entity.enderman.teleport", e.target)
+```
+
+### A machine that works by itself
+
+```python
+class GeneratorEntity(BlockEntity):
+    progress: saved[int] = 0
+
+    def tick(self):
+        self.progress += 1
+        if self.progress >= 100:
+            self.progress = 0
+            self.level.drop("cobblestone", self.world_position.up())
+        self.set_changed()
+
+
+GENERATOR = mod.block("cobble_generator", entity=GeneratorEntity, tool="pickaxe")
+```
+
+### A crop-like block that grows
+
+```python
+@mod.block(sound="grass", hardness=0, solid=False, transparent=True)
+def magic_seed(player):
+    player.tell("Not yet...")
+
+
+@magic_seed.on_random_tick
+def grow(world, pos):
+    world.set_block(pos, "oak_log")
+    world.fill(pos.up(1), pos.up(4), "oak_log")
+```
+
+## The world
+
+### Rain of something
+
+```python
+@mod.command(permission="op")
+async def cake_rain(player, seconds: int = 10):
+    for i in range(seconds * 4):
+        spot = player.pos + (random.uniform(-10, 10), 15, random.uniform(-10, 10))
+        player.world.drop("cake", spot)
+        await ticks(5)
+```
+
+### Build a house with one click
+
+```python
+@mod.item()
+def instant_house(player, world):
+    a = player.block_pos + (2, 0, 2)
+    b = a + (6, 4, 6)
+    world.fill(a, b, "oak_planks")
+    world.fill(a + (1, 1, 1), b - (1, 1, 1), "air")
+    world.fill(a + (3, 1, 0), a + (3, 2, 0), "air")
+    world.set_block(a + (3, 3, 3), "sea_lantern")
+```
+
+### Something every night
+
+```python
+was_night = False
+
+
+@mod.every(seconds=5)
+def night_falls(server):
+    global was_night
+    night = 13000 < server.overworld().time < 23000
+    if night and not was_night:
+        server.broadcast("&5The night begins...")
+    was_night = night
+```
+
+### Another dimension
+
+```python
+from net.minecraft.world.level import Level
+
+
+@mod.command
+def nether(player):
+    world = player.server.get_level(Level.NETHER)
+    if world:
+        player.teleport(world, player.pos)
+```
+
+New dimensions are JSON files; see [chapter 4](guide/04-recipes.md#anything-else-in-json).
+
+## Players
+
+### A kit for new players
+
+```python
+HAS_KIT = mod.data("has_kit", False)
+
+
+@mod.on.player_join
+def starter_kit(player):
+    if not HAS_KIT[player]:
+        HAS_KIT[player] = True
+        player.give("iron_sword")
+        player.give("bread", 16)
+        player.tell("&6Have fun!")
+```
+
+### Money
+
+```python
+MONEY = mod.data("money", 0, synced=True)
+
+
+@mod.command
+def pay(player, target: Player, amount: int):
+    if amount <= 0 or MONEY[player] < amount:
+        return "&cYou don't have that much"
+    MONEY[player] -= amount
+    MONEY[target] += amount
+    target.tell(f"&a{player.name} paid you {amount}")
+    return f"Paid {amount} to {target.name}"
+```
+
+### Double jump
+
+```python
+jumps = 0
+
+
+@mod.key("SPACE", name="Double jump")
+def air_jump(player):
+    if not player.on_ground():
+        jump_again()
+
+
+CAN_JUMP = mod.data("can_jump", True, saved=False)
+
+
+@mod.server_call
+def jump_again(player):
+    if CAN_JUMP[player] and not player.on_ground():
+        CAN_JUMP[player] = False
+        player.velocity = (player.velocity.x, 0.6, player.velocity.z)
+        player.fall_distance = 0
+
+
+@mod.every(ticks=1)
+def landed(server):
+    for player in server.players:
+        if player.on_ground():
+            CAN_JUMP[player] = True
+```
+
+### A scoreboard on the screen
+
+```python
+KILLS = mod.data("kills", 0, synced=True)
+
+
+@mod.on.player_kill
+def count_kill(player):
+    KILLS[player] += 1
+
+
+@mod.hud
+def show_kills(gui, player):
+    label = f"Kills: {KILLS[player]}"
+    gui.rect(gui.width - gui.text_width(label) - 12, 6, gui.text_width(label) + 8, 14, 0x80000000)
+    gui.text(label, gui.width - gui.text_width(label) - 8, 9)
+```
+
+## Creatures
+
+### Make a normal mob special
+
+```python
+from net.minecraft.world.entity.animal.chicken import Chicken
+
+
+@mod.on.entity_load
+def giant_chickens(entity):
+    if isinstance(entity, Chicken) and random.random() < 0.1:
+        entity.set_attribute("scale", 4)
+```
+
+### A boss with a health bar
+
+```python
+from net.minecraft.world.entity.monster.zombie import Zombie
+from net.minecraft.server.level import ServerBossEvent
+from net.minecraft.world import BossEvent
+
+
+@mod.entity(health=300, damage=12, size=(1.2, 3.9))
+class ZombieKing(Zombie):
+    bar: ServerBossEvent | None = None
+
+    def start_seen_by_player(self, player):
+        super().start_seen_by_player(player)
+        if self.bar is None:
+            self.bar = ServerBossEvent(self.uuid, "Zombie King", BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS)
+        self.bar.add_player(player)
+
+    def stop_seen_by_player(self, player):
+        super().stop_seen_by_player(player)
+        if self.bar:
+            self.bar.remove_player(player)
+
+    def tick(self):
+        super().tick()
+        if self.bar:
+            self.bar.progress = self.health / self.max_health
+        if self.world.is_client:
+            return
+        if self.tick_count % 100 == 0:
+            self.world.spawn("zombie", self)
+
+    def is_sun_sensitive(self):
+        return False
+```
+
+## The internet
+
+### Ask a web service
+
+```python
+@python
+def fetch_joke() -> str:
+    import json
+    import urllib.request
+    with urllib.request.urlopen("https://official-joke-api.appspot.com/random_joke", timeout=10) as r:
+        joke = json.load(r)
+    return f"{joke['setup']} {joke['punchline']}"
+
+
+@mod.command
+async def joke(player):
+    player.tell(await fetch_joke())
+```

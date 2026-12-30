@@ -173,7 +173,7 @@ public final class Easy {
     /** Breaks a block, with its particles and drops. */
     public static boolean break_block(Level w, BlockPos pos, @Opt("true") boolean drop) { return w.destroyBlock(pos, drop); }
     /** Fills the box between two corners. Returns how many blocks changed. */
-    public static int fill(Level w, BlockPos from, BlockPos to, BlockState state) { int n = 0; for (var p : BlockPos.betweenClosed(from, to)) if (w.setBlock(p, state, 3)) n++; return n; }
+    public static int fill(Level w, BlockPos corner, BlockPos other_corner, BlockState state) { int n = 0; for (var p : BlockPos.betweenClosed(corner, other_corner)) if (w.setBlock(p, state, 3)) n++; return n; }
     /** Is there no block? */
     public static boolean is_air(BlockGetter w, BlockPos pos) { return w.getBlockState(pos).isAir(); }
     /** Spawns an entity and returns it. */
@@ -239,10 +239,12 @@ public final class Easy {
     public static BlockPos down(BlockPos p, @Opt("1") int n) { return p.below(n); }
     /** The middle of the block. */
     public static Vec3 get_center(BlockPos p) { return Vec3.atCenterOf(p); }
-    /** How far away another entity is. */
+    /** How far away something else is. */
     public static double distance(Entity a, Entity other) { return a.distanceTo(other); }
-    /** How far away another position is. */
+    /** How far away something else is. */
     public static double distance(Vec3 a, Vec3 other) { return a.distanceTo(other); }
+    /** How far away something else is. */
+    public static double distance(BlockPos a, Vec3 other) { return Vec3.atCenterOf(a).distanceTo(other); }
     /** All blocks between two corners, corners included. */
     public static List<BlockPos> box_to(BlockPos a, BlockPos corner) { var l = new ArrayList<BlockPos>(); for (var p : BlockPos.betweenClosed(a, corner)) l.add(p.immutable()); return l; }
     /** All blocks within a radius. */
@@ -268,6 +270,7 @@ public final class Easy {
     public static double read(ItemStack s, String key, double fallback) { return tag(s).getDoubleOr(key, fallback); }
     public static String read(ItemStack s, String key, String fallback) { return tag(s).getStringOr(key, fallback); }
     public static boolean read(ItemStack s, String key, boolean fallback) { return tag(s).getBooleanOr(key, fallback); }
+    /** Stores a value on this one stack. */
     public static void write(ItemStack s, String key, int value) { CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putInt(key, value)); }
     public static void write(ItemStack s, String key, double value) { CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putDouble(key, value)); }
     public static void write(ItemStack s, String key, String value) { CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putString(key, value)); }

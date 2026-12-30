@@ -33,6 +33,7 @@ public final class EasyTest {
         catch (Throwable e) { Py.LOG.error("Test failed", e); t.fail(message(e)); return; }
         if (task == null) { if (finish) t.succeed(); return; }
         t.succeedWhen(() -> {
+            if (!task.done() && Task.OUTSIDE.get() > 0) try { Thread.sleep(50); } catch (InterruptedException e) { } // tests run faster than real time; other processes do not
             if (!task.done()) throw t.assertionException(net.minecraft.network.chat.Component.literal("the test did not finish in time"));
             if (task.future.isCompletedExceptionally()) t.fail(message(task.future.exceptionNow()));
         });

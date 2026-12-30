@@ -30,8 +30,11 @@ def docs() -> dict:
     """(class, method) -> the comment above it in the Java source."""
     out = {}
     for f in RUNTIME.glob("*.java"):
-        for m in re.finditer(r"/\*\*((?:(?!\*/).)*)\*/\s*(?:@\w+(?:\([^)]*\))?\s*)*public (?:static )?(?:final )?(?:<[^(]*?> )?[\w.<>?, \[\]]+? (\w+)\(", f.read_text(encoding="utf-8"), re.S):
-            out.setdefault((f.stem, m[2]), re.sub(r"\s*\n\s*\*?\s*", " ", m[1]).strip())
+        for m in re.finditer(r"/\*\*((?:(?!\*/).)*)\*/\s*(?:@\w+(?:\([^)]*\))?\s*)*public (?:static )?(?:final )?(?:<[^(]*?> )?[\w.<>?, \[\]]+? (\w+)\(((?:\([^()]*\)|[^()])*)\)", f.read_text(encoding="utf-8"), re.S):
+            args = tuple(re.findall(r"(\w+)(?=,|$)", re.sub(r"@Opt\((?:\"(?:\\.|[^\"])*\")\)|<[^<>]*(?:<[^<>]*>[^<>]*)*>", "", m[3])))
+            doc = re.sub(r"\s*\n\s*\*?\s*", " ", m[1]).strip()
+            out[f.stem, m[2], args] = doc
+            out.setdefault((f.stem, m[2]), doc)
     return out
 
 
@@ -44,9 +47,9 @@ class Helper:
     """player.tell(message), world.time and the rest."""
     def __init__(self, cls_: str, m: Method):
         self.cls, self.m, self.on = cls_, m, m.params[0] if m.params else None
-        self.prop = m.name[4:] if re.match(r"[gs]et_", m.name) and len(m.params) == (1 if m.name[0] == "g" else 2) else None
+        self.prop = m.name[4:] if re.match(r"[gs]et_", m.name) and m.name != "set_on_fire" and len(m.params) == (1 if m.name[0] == "g" else 2) else None
         self.name = self.prop or m.name
-        self.doc = docs().get((cls_, m.name), "")
+        self.doc = docs().get((cls_, m.name, tuple(m.names)), docs().get((cls_, m.name), ""))
 
     def signature(self, typed=True) -> str:
         if self.prop:

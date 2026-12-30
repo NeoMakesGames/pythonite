@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pythonite"
+dynamic = ["version"]
+description = "Write Minecraft Fabric mods in Python"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+keywords = ["minecraft", "fabric", "modding"]
+classifiers = ["Programming Language :: Python :: 3", "Topic :: Games/Entertainment"]
+
+[project.scripts]
+pythonite = "pythonite.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "pythonite.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pythonite = ["*.pyi", "javatool/*", "python/*", "runtime/pythonite/rt/*.java", "templates/new/*", "templates/new/*/*"]

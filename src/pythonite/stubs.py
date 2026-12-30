@@ -213,13 +213,14 @@ class Member:
 
     def short(self, types: bool) -> str:
         """The parameters, for people: gui, mouse_x, mouse_y"""
+        plain = lambda x: re.sub(r"[\w.]+\.(\w+)", r"\1", x)
         out = []
         for p in self.params:
             n, _, t = p.partition(": ")
             if n != "self":
-                t = re.sub(r"[\w.]+\.(\w+)", r"\1", t.removeprefix("_t.Union["))
-                out.append(f"{n}: {re.split(r'[,\[\]]', t)[0]}" if types and t else n)
-        return ", ".join(out) + (f" -> {re.sub(r'[\w.]+[.](\w+)', r'\1', self.type)[:60]}" if types and self.type != "None" else "")
+                t = re.split(r"[,\[\]]", plain(t.removeprefix("_t.Union[")))[0]
+                out.append(f"{n}: {t}" if types and t else n)
+        return ", ".join(out) + (f" -> {plain(self.type)[:60]}" if types and self.type != "None" else "")
 
 
 @dataclass

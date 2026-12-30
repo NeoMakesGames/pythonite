@@ -1,11 +1,23 @@
 """The package as people get it: a wheel, installed by pip, which also compiles every .py file in it."""
 import os
+import shutil
 import subprocess
 import sys
 import venv
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).parent.parent
+
+
+def test_python_3_11_can_read_it():
+    """Newer Pythons allow a backslash and the same quotes inside an f-string's {}; 3.11 doesn't."""
+    old = shutil.which("python3.11")
+    if not old:
+        pytest.skip("Python 3.11 is not installed")
+    code = "import sys\nfor f in sys.argv[1:]: compile(open(f, encoding='utf-8').read(), f, 'exec')"
+    subprocess.run([old, "-c", code, *map(str, (ROOT / "src/pythonite").rglob("*.py"))], check=True)
 
 
 def test_new_from_wheel(tmp_path):

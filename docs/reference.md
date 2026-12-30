@@ -18,6 +18,7 @@
 | `pythonite build` | makes the jar in `build/` |
 | `pythonite test` | runs the `@mod.test` functions in the game |
 | `pythonite install` | copies the jar to your Minecraft's `mods` folder (`--to FOLDER` for another one) |
+| `pythonite download [VERSIONS]` | puts Minecraft versions in the cache ahead of time |
 | `pythonite show CLASS [WORD]` | lists what a class has |
 | `pythonite find WORD` | searches classes and ids |
 | `pythonite java` | lists the Java made from your code |

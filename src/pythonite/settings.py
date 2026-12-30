@@ -10,7 +10,7 @@ from pathlib import Path
 from .errors import PythoniteError
 
 # Everything Pythonite puts in the cache. Nothing else in that folder is ever moved or deleted.
-PARTS = ("assets", "downloads", "envs", "extra", "extracted", "java.txt", "jdk", "libraries", "minecraft", "natives", "prepared", "projects.txt", "tool", "typings")
+PARTS = ("assets", "downloads", "envs", "extra", "extracted", "java.txt", "jdk", "libraries", "minecraft", "natives", "prepared", "projects.txt", "tool", "typings", "versions")
 
 
 def base() -> tuple[Path, Path]:

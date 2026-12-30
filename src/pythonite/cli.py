@@ -314,6 +314,28 @@ def test(a):
     say(f"All {n} tests passed")
 
 
+def download(a):
+    """gets Minecraft versions ready in the cache: pythonite download 26.2 26.4"""
+    from .settings import home
+    from .toolchain import Toolchain
+    from .versions import Versions
+    v = Versions()
+    todo = list(dict.fromkeys(v.newest(x) for x in a.versions)) or v.lines()
+    say(f"Getting {', '.join(todo)}")
+    bad = []
+    for mc in todo:
+        try:
+            loader, api = v.fabric(mc)
+            say(f"Minecraft {mc}, Fabric Loader {loader}, Fabric API {api}")
+            Toolchain(mc, loader, api).download()
+        except PythoniteError as e:
+            bad.append(mc)
+            say(f"  problem: {e}")
+    say(f"\nReady in {home()}: {', '.join(x for x in todo if x not in bad) or 'nothing'}")
+    if bad:
+        raise PythoniteError(f"not complete: {', '.join(bad)}. Run the same command again; it continues where it stopped.")
+
+
 def install(a):
     """copies the jar into your normal Minecraft's mods folder"""
     p = Project.find(Path.cwd())
@@ -463,7 +485,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="pythonite", description="Write Minecraft mods in Python.")
     ap.add_argument("--version", action="version", version=f"pythonite {__version__}")
     sub = ap.add_subparsers(dest="cmd", metavar="command")
-    for f in (new, template, run, build, test, install, hints, show, find, java, editor, config, doctor):
+    for f in (new, template, run, build, test, install, download, hints, show, find, java, editor, config, doctor):
         c = sub.add_parser(f.__name__, help=f.__doc__, description=f.__doc__)
         c.set_defaults(f=f)
         if f is new:
@@ -483,6 +505,8 @@ def main(argv=None):
         elif f is show:
             c.add_argument("name", help="a class, or Class.word")
             c.add_argument("filter", nargs="?", help="only names with this in them")
+        elif f is download:
+            c.add_argument("versions", nargs="*", help="such as 26.4; leave it out for the newest of each line")
         elif f is find:
             c.add_argument("text")
     a = ap.parse_args(argv)

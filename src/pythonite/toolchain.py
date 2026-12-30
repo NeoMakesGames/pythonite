@@ -246,17 +246,26 @@ class Toolchain:
 
     @property
     def gametest_jar(self) -> Path:
-        """Fabric's test module is not part of the normal download; its version is in the pom."""
+        return self.test_module("gametest", "fabric-gametest-api-v1")
+
+    def test_module(self, folder, name) -> Path:
+        """Fabric's test modules are not part of the normal download; their versions are in the pom."""
         base = f"net/fabricmc/fabric-api/fabric-api/{self.fapi}/fabric-api-{self.fapi}.pom"
-        local = sorted((self.home / "extracted" / f"gametest-{self.fapi}").glob("*.jar"))
+        local = sorted((self.home / "extracted" / f"{folder}-{self.fapi}").glob("*.jar"))
         if local:
             return local[0]
         pom = fetch(FABRIC + base, self.lib / base).read_text()
-        m = re.search(r"<artifactId>fabric-gametest-api-v1</artifactId>\s*<version>([^<]+)</version>", pom)
+        m = re.search(rf"<artifactId>{name}</artifactId>\s*<version>([^<]+)</version>", pom)
         if not m:
             raise PythoniteError("this Fabric API version has no test module")
-        p = maven(f"net.fabricmc.fabric-api:fabric-gametest-api-v1:{m[1]}")
-        return fetch(FABRIC + p, self.home / "extracted" / f"gametest-{self.fapi}" / Path(p).name)
+        p = maven(f"net.fabricmc.fabric-api:{name}:{m[1]}")
+        return fetch(FABRIC + p, self.home / "extracted" / f"{folder}-{self.fapi}" / Path(p).name)
+
+    def download(self):
+        """Everything needed to build and test, without the game's sounds."""
+        self.client_jar, self.libraries(), self.loader_libs(), self.fabric_modules(), self.gametest_jar
+        self.test_module("client-gametest", "fabric-client-gametest-api-v1")
+        self.assets(sounds=False)
 
     # -- prepared once per version
     @property
@@ -378,11 +387,11 @@ class Toolchain:
         return [p / "minecraft.jar", *self.fabric_modules(), *self.extras, self.gametest_jar, *libs]
 
     # -- running
-    def assets(self) -> tuple[Path, str]:
+    def assets(self, sounds=True) -> tuple[Path, str]:
         a = self.version_json["assetIndex"]
         root = self.home / "assets"
         idx = json.loads(fetch(a["url"], root / f"indexes/{a['id']}.json", a["sha1"]).read_text())
-        fetch_all([(f"https://resources.download.minecraft.net/{o['hash'][:2]}/{o['hash']}", root / f"objects/{o['hash'][:2]}/{o['hash']}", o["hash"]) for o in {v["hash"]: v for v in idx["objects"].values()}.values()], "game sounds and textures")
+        fetch_all([(f"https://resources.download.minecraft.net/{o['hash'][:2]}/{o['hash']}", root / f"objects/{o['hash'][:2]}/{o['hash']}", o["hash"]) for o in {v["hash"]: v for k, v in idx["objects"].items() if sounds or not k.endswith(".ogg")}.values()], "game sounds and textures")
         return root, a["id"]
 
     def game_path(self) -> str:

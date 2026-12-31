@@ -1350,7 +1350,8 @@ class Decls:
             if "draw" not in c.funcs and not model:
                 if item is None:
                     raise CompileError(f"how should {c.name} look?", s, 'use item="fire_charge", write def draw(self, pen), or save a model from Blockbench as models/' + n + ".bbmodel")
-                c.extra.append(f"@Override public void draw(pythonite.rt.Pen pen) {{ pen.move(0, 0.2, 0).facing().item({x.coerce(x.expr(item), cls(ITEMSTACK), item, "`item`")}, 0.6, false); }}")
+                look = x.coerce(x.expr(item), cls(ITEMSTACK), item, "`item`")
+                c.extra.append(f"@Override public void draw(pythonite.rt.Pen pen) {{ pen.move(0, 0.2, 0).facing().item({look}, 0.6, false); }}")
         if thing:
             self.a.lang[f"entity.{self.modid}.{n}"] = a.const("name", "str") or self.title(n)
             a.done(f"is for creatures, and this class extends {'Projectile' if shot else 'Entity itself'}")

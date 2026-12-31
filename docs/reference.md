@@ -309,6 +309,7 @@ Pythonite adds these to Minecraft's classes. The ones without `()` are values yo
 | `nearby(radius: float, type: a class) -> list[T]` | Every other entity of one type within a distance: player.nearby(10, Zombie). |
 | `looking_at(distance: float = 5.0) -> BlockPos` | The block an entity looks at, or None. |
 | `looking_at_entity(distance: float = 5.0) -> Entity` | The entity an entity looks at, or None. Blocks in between hide it. |
+| `play(animation: str)` | Plays an animation of its Blockbench model once: self.play("roar"). |
 | `distance(other: Entity) -> float` | How far away something else is. |
 
 ### World
@@ -444,6 +445,7 @@ For `def draw(self, pen)` in [an entity that is not a creature](guide/08-creatur
 | `pen.age` | how old the entity is, in ticks with decimals |
 | `pen.move(x = 0.0, y = 0.0, z = 0.0)` | A pen that is somewhere else. |
 | `pen.turn(x = 0.0, y = 0.0, z = 0.0)` | A pen that is turned. |
+| `pen.facing()` |  |
 | `pen.scale(size)` | A pen that draws everything bigger or smaller. |
 | `pen.flat(picture, size, spin = 0.0, color = 0xFFFFFF, light = 1.0)` | A shining picture that lies flat, such as a magic circle. |
 | `pen.band(picture, size, height, spin = 0.0, color = 0xFFFFFF, light = 1.0, times = 2)` | A shining picture that goes around like a crown. |
@@ -451,6 +453,7 @@ For `def draw(self, pen)` in [an entity that is not a creature](guide/08-creatur
 | `pen.glow(size, color = 0xFFFFFF, light = 1.0)` | A soft ball of light. |
 | `pen.fire(size, height, color = 0xFF6A1A, light = 1.0)` | Flames that go up. |
 | `pen.item(item, size = 1.0, bright = False)` | The model of an item or a block, also of your own from models/. |
+| `pen.model(name, animation = "", time = -1.0, size = 1.0, bright = False, color = 0xFFFFFF)` |  |
 | `pen.particles(particle, count = 1, spread = 0.5, speed = 0.0)` | Shows particles where the pen is, in each tick. |
 | `pen.shake(power)` | Shakes the view of players who are near. |
 | `pen.flash(color = 0xFFFFFF, light = 1.0)` | Colors the whole screen of players who are near. |

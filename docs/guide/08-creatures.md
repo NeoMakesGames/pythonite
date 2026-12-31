@@ -107,6 +107,67 @@ class JumpGoal(Goal):
 
 and add it with `self.goal_selector.add_goal(3, JumpGoal(self))`.
 
+## Your own model and animations
+
+Make the model in [Blockbench](https://www.blockbench.net) (the "Generic Model" format), paint it, and save the project as `models/crystal_golem.bbmodel` in your mod's folder. A creature with the same name uses it. There is nothing to export:
+
+```python
+from net.minecraft.world.entity.monster import Monster
+
+
+@mod.entity(health=200, damage=12, speed=0.25)
+class CrystalGolem(Monster):
+    def hurt_server(self, level: World, source: DamageSource, damage: float):
+        if self.health < 50:
+            self.play("roar")
+        return super().hurt_server(level, source, damage)
+```
+
+Animations with these names play by themselves:
+
+| Name | When |
+|---|---|
+| `idle` | it stands (set it to Loop in Blockbench) |
+| `walk` | it walks, as fast as its steps (Loop) |
+| `attack` | it hits something |
+| `hurt` | it is hit |
+| `death` | it dies; without one, it tips over |
+
+Every other animation plays when you say so, with `self.play("roar")`. Everyone nearby sees it.
+
+- A bone called `head` looks where the creature looks.
+- Keyframes can be linear, smooth (Catmull-Rom), Bezier or step, and a number can be a formula with `query.anim_time` and `math.sin`, `math.cos` and the like.
+- Only cubes are used, not meshes. Keep "Embed Textures" on, which Blockbench does by itself.
+- `@mod.entity(model="golem")` uses a model with another name, so that several creatures can share one.
+- The hitbox follows the size of the model. `size=(width, height)` sets your own.
+- A creature with a model can also have `draw(self, pen)`, for glow and other effects on top.
+- `pen.model("crystal_golem", "walk")` draws a model anywhere a pen is.
+
+![A golem made in Blockbench, playing its roar](../images/golem.png)
+
+## Things that fly
+
+A class that extends `Projectile` flies, falls a little, and is gone when it hits something:
+
+```python
+@mod.entity(gravity=0.01, item="amethyst_shard")
+class Shard(Projectile):
+    def on_hit_entity(self, hit):
+        hit.entity.damage(6, by=self.owner)
+
+    def on_hit_block(self, hit):
+        self.world.particles("crit", self, count=10)
+
+
+@mod.item()
+def shard_wand(player: Player):
+    player.shoot(Shard, speed=2)
+```
+
+- `item=` is what it looks like. Instead, write `draw(self, pen)`, or save a Blockbench model with its name.
+- `gravity=0` flies straight. The normal value is 0.03, like a snowball.
+- `on_hit_entity` and `on_hit_block` run on the server. `self.owner` is who shot it.
+
 ## Things that are not alive
 
 A class that extends `Entity` itself is something in the world that is not a creature: a magic circle, a floating stone, a meteor. It has no health and no goals. `tick` is what it does, and `draw` is what you see:

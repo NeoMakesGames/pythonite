@@ -64,6 +64,35 @@ def count(player: Player, world: World, pos: BlockPos):
 
 If the class has a `def tick(self):`, it runs 20 times a second for each placed block. `self.level` is the world and `self.world_position` the place.
 
+## Showing what a block holds
+
+Give the block entity a `draw(self, pen)` to draw something on or above the block. The pen starts at the middle of the block's floor, so `y=1` is its top:
+
+```python
+import math
+
+
+class PedestalEntity(BlockEntity):
+    item: saved[ItemStack] = ItemStack.EMPTY
+
+    def draw(self, pen: Pen):
+        pen.move(y=1.4 + math.sin(pen.age * 0.1) * 0.1).turn(y=pen.age * 3).item(self.item, 0.8)
+
+
+PEDESTAL = mod.block("pedestal", entity=PedestalEntity)
+
+
+@PEDESTAL.on_use
+def put_on(player: Player, world: World, pos: BlockPos):
+    block = world.get_block_entity(pos)
+    if isinstance(block, PedestalEntity):
+        block.item = player.held_item.copy_with_count(1)
+```
+
+![A block with a diamond floating above it and a shining star on top](../images/block-draw.png)
+
+The players see the `saved` fields, so `draw` can use them. Assigning one is enough. When you change what is inside a saved list, call `self.set_changed()`. [Creatures and effects](08-creatures.md#things-that-are-not-alive) shows what else a pen can do.
+
 ## Chests
 
 `Storage` is a set of slots that players can open like a chest:

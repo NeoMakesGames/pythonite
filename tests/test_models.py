@@ -13,7 +13,7 @@ from pythonite.errors import PythoniteError
 from pythonite.toolchain import java_env
 
 HERE = Path(__file__).parent
-GOLEM = HERE.parent / "dev/t1/models/crystal_golem.bbmodel"
+GOLEM = HERE / "models/golem.bbmodel"
 OLD = HERE / "models/old.bbmodel"
 
 

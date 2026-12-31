@@ -501,6 +501,11 @@ item: The model of an item or a block, also of your own from models/.
   item: an item, a block or an id
   size: 1 is as big as a block
   bright: True means it shines in the dark
+particles: Shows particles where the pen is, in each tick. They stay behind when it moves on, which makes a trail.
+  particle: such as "flame" or ParticleTypes.HEART
+  count: how many in each tick
+  spread: how far around, in blocks
+  speed: how fast they fly away
 shake: Shakes the view of players who are near. Call it as long as it should shake.
   power: 1 is a little and 6 a lot
 flash: Colors the whole screen of players who are near.

@@ -44,6 +44,7 @@ import net.minecraft.client.gui.screens
 import net.minecraft.client.renderer.blockentity
 import net.minecraft.client.renderer.entity
 import net.minecraft.core
+import net.minecraft.core.particles
 import net.minecraft.gametest.framework
 import net.minecraft.network.chat
 import net.minecraft.server
@@ -695,6 +696,15 @@ class Pen:
             item: an item, a block or an id
             size: 1 is as big as a block
             bright: True means it shines in the dark
+        """
+    def particles(self, particle: _t.Union[net.minecraft.core.particles.ParticleOptions, _ids.ParticleId], count: int = 1, spread: float = 0.5, speed: float = 0.0) -> None:
+        """Shows particles where the pen is, in each tick. They stay behind when it moves on, which makes a trail.
+
+        Args:
+            particle: such as "flame" or ParticleTypes.HEART
+            count: how many in each tick
+            spread: how far around, in blocks
+            speed: how fast they fly away
         """
     def shake(self, power: float) -> None:
         """Shakes the view of players who are near. Call it as long as it should shake.

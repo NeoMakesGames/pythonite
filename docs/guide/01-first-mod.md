@@ -15,7 +15,7 @@ cd magic_wands
 pythonite run
 ```
 
-If you got Pythonite as a file, use its name instead: `pip install pythonite-0.4.0-py3-none-any.whl`.
+If you got Pythonite as a file, use its name instead: `pip install pythonite-0.5.0-py3-none-any.whl`.
 
 `pythonite template` makes a mod that already does something, so you have code to play with. When you want to start from nothing, use `pythonite new "My Mod"`. To see all the ready-made ones, use `pythonite template` alone.
 

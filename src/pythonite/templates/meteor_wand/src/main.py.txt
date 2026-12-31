@@ -43,14 +43,6 @@ class Meteor(Entity):
             self.hit()
         elif age == END:
             self.discard()
-        if age < HIT:
-            world.particles("flame", self, count=3, spread=2.5, speed=0.02)
-        if ARRIVE < age < HIT:
-            turned = math.radians(-self.y_rot)
-            side = math.sin(math.radians(TILT)) * self.distance_left(age)
-            sky = self.pos + (math.sin(turned) * side, math.cos(math.radians(TILT)) * self.distance_left(age), math.cos(turned) * side)
-            world.particles("large_smoke", sky, count=12, spread=0.8, speed=0.03, far=True)
-            world.particles("lava", sky, count=3, spread=0.8, far=True)
 
     def distance_left(self, age: float) -> float:
         """How far the meteor still is: it hangs in the portal, and then falls faster and faster."""
@@ -86,6 +78,9 @@ class Meteor(Entity):
         pen.move(y=0.3 + rise).band("magic/runes", 5.6, 0.9, -age * 2, GOLD, magic * rise)
         pen.move(y=0.3 + rise * 3).band("magic/runes", 4.2, 0.7, age * 3, VIOLET, magic * rise)
 
+        if age < HIT:
+            pen.particles("flame", 2, spread=2.5, speed=0.02)
+
         # From here on, "up" is the way to the portal
         up = pen.turn(x=TILT, y=-self.y_rot)
         rays = smooth((age - 10) / 8) * (1 - smooth((age - FALL) / 5))
@@ -110,6 +105,8 @@ class Meteor(Entity):
             big = 6 * smooth((age - ARRIVE) / 20)
             fast = smooth((age - FALL) / 8)
             meteor = up.move(y=self.distance_left(age), x=math.sin(age * 5) * (1 - fast) * 0.15)
+            meteor.particles("large_smoke", 8, spread=0.8, speed=0.05)
+            meteor.particles("lava", 2, spread=0.8)
             meteor.fire(big * 0.75, big * (1 + 3 * fast), RED)
             meteor.turn(x=age * 9, z=age * 5).item(METEOR_ROCK, big, bright=True)
             meteor.glow(big * 1.6, GOLD, 0.6)

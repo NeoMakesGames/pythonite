@@ -1,5 +1,6 @@
 package pythonite.rt;
 
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.world.item.ItemStack;
 
 /** Draws an entity in the world: def draw(self, pen). It is used for each picture on the screen, so everything moves smoothly.
@@ -26,6 +27,8 @@ public abstract class Pen {
     public abstract void fire(double size, double height, @Opt("0xFF6A1A") int color, @Opt("1.0") double light);
     /** The model of an item or block. */
     public abstract void item(ItemStack item, @Opt("1.0") double size, @Opt("false") boolean bright);
+    /** Shows particles where the pen is, in each tick. */
+    public abstract void particles(ParticleOptions particle, @Opt("1") int count, @Opt("0.5") double spread, @Opt("0.0") double speed);
     /** Shakes the view of players who are near. */
     public abstract void shake(double power);
     /** Colors the whole screen of players who are near. */

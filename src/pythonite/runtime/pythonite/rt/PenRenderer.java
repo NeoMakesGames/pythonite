@@ -20,7 +20,7 @@ public class PenRenderer extends EntityRenderer<EasyEntity, PenRenderer.State> {
     static final Identifier WHITE = Mods.id("textures/pythonite/white.png");
     static double shake, flash; static int flashColor;
 
-    public static class State extends EntityRenderState { EasyEntity entity; double age; }
+    public static class State extends EntityRenderState { EasyEntity entity; double age; boolean fresh; Vector3f base; }
 
     final ItemModelResolver items;
     public PenRenderer(EntityRendererProvider.Context c) { super(c); items = c.getItemModelResolver(); }
@@ -29,6 +29,7 @@ public class PenRenderer extends EntityRenderer<EasyEntity, PenRenderer.State> {
     @Override public void extractRenderState(EasyEntity e, State s, float part) { super.extractRenderState(e, s, part); s.entity = e; s.age = e.tickCount + part; }
     @Override public void submit(State s, PoseStack pose, SubmitNodeCollector out, CameraRenderState camera) {
         super.submit(s, pose, out, camera);
+        s.fresh = s.entity.drawn != s.entity.tickCount && !Minecraft.getInstance().isPaused(); s.entity.drawn = s.entity.tickCount; s.base = pose.last().pose().getTranslation(new Vector3f());
         var p = new Client(this, s, new Matrix4f(pose.last().pose()), out, camera); p.age = s.age; s.entity.draw(p);
     }
 
@@ -89,6 +90,12 @@ public class PenRenderer extends EntityRenderer<EasyEntity, PenRenderer.State> {
             var state = new ItemStackRenderState(); r.items.updateForTopItem(state, item, ItemDisplayContext.FIXED, s.entity.level(), null, 0);
             var p = new PoseStack(); p.mulPose(m); p.scale((float) size, (float) size, (float) size);
             state.submit(p, out, bright ? BRIGHT : s.lightCoords, OverlayTexture.NO_OVERLAY, 0);
+        }
+        @Override public void particles(net.minecraft.core.particles.ParticleOptions particle, int count, double spread, double speed) {
+            if (!s.fresh) return;
+            var d = m.getTranslation(new Vector3f()).sub(s.base); var l = s.entity.level(); var dice = l.getRandom();
+            for (int i = 0; i < count; i++) l.addAlwaysVisibleParticle(particle, true, s.entity.getX() + d.x + dice.nextGaussian() * spread, s.entity.getY() + d.y + dice.nextGaussian() * spread, s.entity.getZ() + d.z + dice.nextGaussian() * spread,
+                dice.nextGaussian() * speed, dice.nextGaussian() * speed, dice.nextGaussian() * speed);
         }
         private double near() { var p = Minecraft.getInstance().player; return p == null ? 0 : java.lang.Math.max(0, 1 - p.distanceTo(s.entity) / 80); }
         @Override public void shake(double power) { shake = java.lang.Math.max(shake, power * near()); }

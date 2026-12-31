@@ -182,4 +182,4 @@ def throw_rock(player: Player, stack: ItemStack):
     stack.shrink(1)
 ```
 
-`mod.entity` is for creatures. For other entities, build the type with `EntityType.Builder` like this, and choose who draws it. `ThrownItemRenderer` shows the item, like a snowball.
+For something that is not alive, `@mod.entity()` above a class that extends `Entity` is enough ([chapter 8](guide/08-creatures.md#things-that-are-not-alive)). A projectile has a parent of its own, so build the type with `EntityType.Builder` like this, and choose who draws it. `ThrownItemRenderer` shows the item, like a snowball.

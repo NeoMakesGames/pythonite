@@ -451,6 +451,7 @@ For `def draw(self, pen)` in [an entity that is not a creature](guide/08-creatur
 | `pen.glow(size, color = 0xFFFFFF, light = 1.0)` | A soft ball of light. |
 | `pen.fire(size, height, color = 0xFF6A1A, light = 1.0)` | Flames that go up. |
 | `pen.item(item, size = 1.0, bright = False)` | The model of an item or a block, also of your own from models/. |
+| `pen.particles(particle, count = 1, spread = 0.5, speed = 0.0)` | Shows particles where the pen is, in each tick. |
 | `pen.shake(power)` | Shakes the view of players who are near. |
 | `pen.flash(color = 0xFFFFFF, light = 1.0)` | Colors the whole screen of players who are near. |
 <!-- /PEN -->

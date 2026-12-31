@@ -1,0 +1,182 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+# A newer push to the same branch or pull request replaces the older run.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONITE_HOME: ${{ github.workspace }}/../pythonite-cache
+  PYTHONUTF8: "1"
+
+jobs:
+  quick:
+    name: Quick (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.x"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - run: python -m pip install -e . pytest
+      # The tests that need no Minecraft. PYTHONITE_OFFLINE makes sure of that.
+      - name: Test
+        shell: bash
+        env:
+          PYTHONITE_OFFLINE: "1"
+        run: >
+          python -m pytest -v
+          tests/test_install.py
+          tests/test_versions.py
+          tests/test_minecraft.py
+          --deselect tests/test_minecraft.py::test_one_jar_for_each_version
+          --deselect tests/test_minecraft.py::test_a_jar_promises_only_what_fits
+          tests/test_docs.py::test_links_work
+          tests/test_editor.py::test_typings_is_there_before_the_first_build
+          tests/test_editor.py::test_cache_moves_with_its_projects
+          tests/test_notes.py::test_every_file_can_be_read
+          tests/test_notes.py::test_docstring
+          tests/test_notes.py::test_values_are_not_overstated
+
+  minecraft:
+    name: Minecraft ${{ matrix.mc }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ["26.1.2", "26.2", "26.3", "26.4.1"]
+    env:
+      PYTHONITE_TEST_MC: ${{ matrix.mc }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - run: python -m pip install -e . pytest jedi
+      # A cache is private to this repository's workflows; the game's files are never uploaded as artifacts.
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ env.PYTHONITE_HOME }}/minecraft
+            ${{ env.PYTHONITE_HOME }}/libraries
+            ${{ env.PYTHONITE_HOME }}/assets
+            ${{ env.PYTHONITE_HOME }}/extracted
+          key: minecraft-${{ runner.os }}-${{ matrix.mc }}-${{ hashFiles('src/pythonite/project.py', 'src/pythonite/toolchain.py') }}
+      - run: pythonite download ${{ matrix.mc }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ env.PYTHONITE_HOME }}/minecraft
+            ${{ env.PYTHONITE_HOME }}/libraries
+            ${{ env.PYTHONITE_HOME }}/assets
+            ${{ env.PYTHONITE_HOME }}/extracted
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      # reference.md and the type files are made from the newest version, so only that one can check them.
+      - name: Test
+        run: >
+          python -m pytest -v --durations=15
+          tests/test_game.py tests/test_docs.py tests/test_editor.py
+          ${{ matrix.mc != '26.4.1' && '--deselect tests/test_docs.py::test_reference_is_up_to_date --deselect tests/test_editor.py::test_type_files_in_the_package_are_up_to_date' || '' }}
+
+  all-versions:
+    name: All Minecraft versions together
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - run: python -m pip install -e . pytest
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ env.PYTHONITE_HOME }}/minecraft
+            ${{ env.PYTHONITE_HOME }}/libraries
+            ${{ env.PYTHONITE_HOME }}/assets
+            ${{ env.PYTHONITE_HOME }}/extracted
+          key: minecraft-${{ runner.os }}-all-${{ hashFiles('src/pythonite/project.py', 'src/pythonite/toolchain.py') }}
+      - run: pythonite download 26.1.2 26.2 26.3 26.4.1
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ env.PYTHONITE_HOME }}/minecraft
+            ${{ env.PYTHONITE_HOME }}/libraries
+            ${{ env.PYTHONITE_HOME }}/assets
+            ${{ env.PYTHONITE_HOME }}/extracted
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Test
+        run: >
+          python -m pytest -v --durations=15
+          tests/test_errors.py tests/test_merge.py tests/test_notes.py tests/test_minecraft.py
+
+  wheel:
+    name: Wheel (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Build the wheel
+        run: |
+          python -m pip install build
+          python -m build --wheel
+      - name: Install it in a fresh environment
+        run: |
+          python -m venv ../env
+          if [ "$RUNNER_OS" = Windows ]; then bin=$(cd ../env/Scripts && pwd); else bin=$(cd ../env/bin && pwd); fi
+          "$bin/python" -m pip install dist/*.whl
+          echo "$(if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$bin"; else echo "$bin"; fi)" >> "$GITHUB_PATH"
+      - name: Make a mod, build it and test it in the game
+        run: |
+          cd ..
+          pythonite --version
+          pythonite template "Magic Wands" "Try Wands"
+          cd try_wands
+          pythonite build
+          pythonite test

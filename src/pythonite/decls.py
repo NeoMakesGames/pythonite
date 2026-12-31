@@ -698,8 +698,26 @@ class Decls:
         me = java(T("class", u.jname))
         u.extra.append(f"public static net.minecraft.world.level.block.entity.BlockEntityType<{me}> TYPE;")
         u.ctor = f"public {u.name}(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {{ super(TYPE, pos, state); }}"
+        if "draw" in u.funcs:
+            self.shown(u)
+            st, _ = self.step(ctx.mod, u.node)
+            st.client = True
+            st.lines.append((0, f"pythonite.rt.EasyClient.block_entity_renderer({me}.TYPE, pythonite.rt.PenRenderer.Blocks<{me}>::new);", u.node.lineno))
+            self.pen_files()
         tick = "tick" in u.funcs and len(u.funcs["tick"].node.args.args) == 1
         return f"p_ -> new pythonite.rt.EasyEntityBlock(p_, {me}::new, {f'e_ -> (({me}) e_).tick()' if tick else 'null'})"
+
+    def shown(self, u):
+        """The players' computers know the saved fields of this block entity."""
+        if u.shown:
+            return
+        u.shown = True
+        if "getUpdateTag" not in u.info.methods:
+            u.extra.append("@Override public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderLookup.Provider r) { return saveCustomOnly(r); }")
+        if "getUpdatePacket" not in u.info.methods:
+            u.extra.append("@Override public net.minecraft.network.protocol.Packet<net.minecraft.network.protocol.game.ClientGamePacketListener> getUpdatePacket() { return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this); }")
+        if "setChanged" not in u.info.methods:
+            u.extra.append("@Override public void setChanged() { super.setChanged(); if (level != null && !level.isClientSide()) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2); }")
 
     def before(self, version) -> bool:
         return compare(self.p.minecraft, "<", version)
@@ -1289,11 +1307,10 @@ class Decls:
 
     def c_entity(self, m, c, s, node, kw):
         t = T("class", c.jname)
-        thing = self.ix.is_sub(t, RT + "EasyEntity")
+        shot = self.ix.is_sub(t, RT + "EasyProjectile")
+        thing = shot or self.ix.is_sub(t, RT + "EasyEntity")
         if not thing and not self.ix.is_sub(t, MC + "world/entity/LivingEntity"):
             raise CompileError(f"{c.name} must extend a creature class, or Entity", s, f"class {c.name}(Monster): or Zombie, Animal, PathfinderMob... For things that are not alive: class {c.name}(Entity):")
-        if not thing and "draw" in c.funcs:
-            raise CompileError("draw(self, pen) is only for classes that extend Entity itself", c.funcs["draw"].node, "a creature gets its look from texture=, or from a renderer: entity_renderer(...)")
         if c.init:
             raise CompileError("an entity can't have its own __init__", c.init.node, "give fields a starting value in the class, and set things up in register_goals or finalize_spawn")
         me = java(t)
@@ -1305,21 +1322,42 @@ class Decls:
         self.check_id(n, node)
         self.claim("entity", n, node)
         monster = self.ix.is_sub(t, MC + "world/entity/monster/Enemy")
+        model = a.const("model", "str")
+        if model is None and self.a.blockbench(n):
+            model = n
+        if model is not None and not self.a.blockbench(model):
+            raise CompileError(f"there is no models/{model}.bbmodel", a.kw["model"], "save your Blockbench project there with File > Save Project As")
+        if "draw" in c.funcs and not thing and model is None:
+            raise CompileError("a creature needs a model from Blockbench before it can draw more", c.funcs["draw"].node, f"save one as models/{n}.bbmodel, or extend Entity if it is not alive")
+        body = self.a.blockbench(model) if model else None
         cat = a.const("category", "str", "misc" if thing else "monster" if monster else "creature").upper()
         if cat not in self.ix.get(MC + "world/entity/MobCategory").fields:
             raise CompileError(f"no category \"{cat.lower()}\"", a.kw["category"], "use monster, creature, ambient, water_creature or misc")
-        size = [float(self.const(x, y, "float", "size")) for y in a.const("size", "list", ())] or ([1.0, 1.0] if thing else [0.6, 1.8])
+        size = [float(self.const(x, y, "float", "size")) for y in a.const("size", "list", ())] or (list(body["size"]) if body else [0.4, 0.4] if shot else [1.0, 1.0] if thing else [0.6, 1.8])
         more = "b.fireImmune();" if a.const("fireproof", "bool", False) or thing else ""
         more += "" if a.const("save", "bool", True) else " b.noSave();"
         more += " b.clientTrackingRange(10);" if thing else ""
         st.lines.append((0, f"{code} = pythonite.rt.Mods.<{me}>entity({q(n)}, {me}::new, net.minecraft.world.entity.MobCategory.{cat}, {size[0]}, {size[1]}, b -> {{ {more} }});", s.lineno))
+        if model:
+            st.lines.append((0, f"pythonite.rt.Anim.register({code}, {', '.join(map(q, body['animations'])) or 'new String[0]'});", s.lineno))
+            if "handleEntityEvent" not in c.info.methods:
+                c.extra.append("@Override public void handleEntityEvent(byte id) { if (!pythonite.rt.Anim.event(this, id)) super.handleEntityEvent(id); }")
+        if shot:
+            g, item = a.const("gravity", "float", 0.03), a.node_of("item")
+            if "getDefaultGravity" not in c.info.methods:
+                c.extra.append(f"@Override protected double getDefaultGravity() {{ return {float(g)}; }}")
+            if "draw" not in c.funcs and not model:
+                if item is None:
+                    raise CompileError(f"how should {c.name} look?", s, 'use item="fire_charge", write def draw(self, pen), or save a model from Blockbench as models/' + n + ".bbmodel")
+                c.extra.append(f"@Override public void draw(pythonite.rt.Pen pen) {{ pen.move(0, 0.2, 0).facing().item({x.coerce(x.expr(item), cls(ITEMSTACK), item, "`item`")}, 0.6, false); }}")
         if thing:
             self.a.lang[f"entity.{self.modid}.{n}"] = a.const("name", "str") or self.title(n)
-            a.done("is for creatures, and this class extends Entity itself")
+            a.done(f"is for creatures, and this class extends {'Projectile' if shot else 'Entity itself'}")
+            pen = f"c_ -> new pythonite.rt.PenRenderer(c_, {q(model)}, 0)" if model else "pythonite.rt.PenRenderer::new"
             st2, _ = self.step(m, s)
             st2.client = True
-            st2.lines.append((0, f"pythonite.rt.EasyClient.entity_renderer({code}, pythonite.rt.PenRenderer::new);", s.lineno))
-            self.a.files[f"assets/{self.modid}/textures/pythonite/white.png"] = png([[(255, 255, 255, 255)] * 2] * 2)      # for light without a picture
+            st2.lines.append((0, f"pythonite.rt.EasyClient.entity_renderer({code}, {pen});", s.lineno))
+            self.pen_files()
             return
         base = self.attributes_of(t)
         for k, f in (("health", "MAX_HEALTH"), ("speed", "MOVEMENT_SPEED"), ("damage", "ATTACK_DAMAGE"), ("armor", "ARMOR"), ("follow_range", "FOLLOW_RANGE"), ("knockback_resistance", "KNOCKBACK_RESISTANCE")):
@@ -1352,7 +1390,14 @@ class Decls:
         a.done()
         st2, _ = self.step(m, s)
         st2.client = True
+        if model:
+            st2.lines.append((0, f"pythonite.rt.EasyClient.entity_renderer({code}, c_ -> new pythonite.rt.PenRenderer(c_, {q(model)}, {size[0] / 2}));", s.lineno))
+            self.pen_files()
+            return
         st2.lines.append((0, self.renderer(t, code, self.a.texture("entity", tex, bytes) if has or ":" in tex else None, m, c), s.lineno))
+
+    def pen_files(self):
+        self.a.files[f"assets/{self.modid}/textures/pythonite/white.png"] = png([[(255, 255, 255, 255)] * 2] * 2)      # for light without a picture
 
     def attributes_of(self, t: T):
         for x in self.ix.walk(t):
@@ -1420,8 +1465,9 @@ class Decls:
                     r.append(f"this.{j} = in.get{k}Or({q(n)}, this.{j});")
                 else:
                     co = self.codec(ft, s)
-                    w.append(f"if (this.{j} != null) out.store({q(n)}, {co}, this.{j});")
-                    r.append(f"in.read({q(n)}, {co}).ifPresent(v -> this.{j} = v);")
+                    none = q(n + "_is_none")
+                    w.append(f"if (this.{j} != null) out.store({q(n)}, {co}, this.{j}); else out.putBoolean({none}, true);")
+                    r.append(f"if (in.getBooleanOr({none}, false)) this.{j} = null; else in.read({q(n)}, {co}).ifPresent(v -> this.{j} = v);")
         V = "net.minecraft.world.level.storage."
         c.extra.append(f"@Override public void {save}({V}ValueOutput out) {{ super.{save}(out); {' '.join(w)} }}")
         c.extra.append(f"@Override public void {load}({V}ValueInput in) {{ super.{load}(in); {' '.join(r)} }}")

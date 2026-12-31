@@ -231,6 +231,7 @@ class UClass:
     extra: list = field(default_factory=list)       # generated Java members
     ctor: str | None = None                         # generated constructor when there is no __init__
     config: bool = False
+    shown: bool = False                             # a block entity that players see: its saved fields are sent to them
     uses: list = field(default_factory=list)
 
     @property
@@ -469,6 +470,8 @@ class Program:
             t = self.ann(b, mod)
             if t.name == N.TYPES["Entity"] and any(isinstance(d, ast.Call) and getattr(d.func, "attr", "") == "entity" for d in node.decorator_list):
                 t = cls(RT + "EasyEntity")      # fills in what every entity needs, and can be drawn
+            if t.name == N.TYPES["Projectile"] and any(isinstance(d, ast.Call) and getattr(d.func, "attr", "") == "entity" for d in node.decorator_list):
+                t = cls(RT + "EasyProjectile")
             bi = self.index.get(t.name)
             if bi and bi.user:
                 self.prepare_class(bi.user)
@@ -480,6 +483,9 @@ class Program:
                 sup = t
                 if bi and bi.flags & FINAL and not bi.user:
                     self.widen_class(t.name, "extendable", b)
+        drawn = RT + "Pen$Drawn"
+        if any(isinstance(x, ast.FunctionDef) and x.name == "draw" for x in node.body) and any(self.index.is_sub(sup, x) for x in (N.TYPES["Entity"], N.TYPES["BlockEntity"])) and not self.index.is_sub(sup, drawn):
+            ifs.append(cls(drawn))
         info.super, info.ifaces = sup, tuple(ifs)
         c.dataclass = c.dataclass or any(getattr(d, "id", getattr(getattr(d, "func", None), "id", "")) == "dataclass" for d in node.decorator_list)
         me = T("class", c.jname)

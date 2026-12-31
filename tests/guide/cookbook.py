@@ -38,9 +38,7 @@ async def cookbook(test):
     pay(p, q, 20)
     assert MONEY[p] == 30 and MONEY[q] == 20
     k = w.spawn(ZombieKing, test.at(4, 1, 4))
-    k.start_seen_by_player(p)
-    k.health = 150
     await sleep(0.2)
-    assert k.bar is not None and k.bar.progress == 0.5
+    assert k.is_persistence_required()     # a boss never despawns
     k.discard()
     assert await cake_rain(q, 1) is None

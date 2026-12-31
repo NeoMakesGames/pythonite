@@ -113,6 +113,7 @@ Goes above a class that extends a creature (`Monster`, `Zombie`, `Animal`, `Pig`
 | `save` | `False`: it is gone when the world is loaded again |
 | `name`, `texture`, `fireproof` | |
 | `spawns_in`, `spawn_weight`, `group` | `"overworld"`, `"nether"` or `"end"`; how common (20); how many together (`(1, 3)`) |
+| `boss_bar` | a health bar at the top of the screen for players nearby, in `"pink"`, `"blue"`, `"red"`, `"green"`, `"yellow"`, `"purple"` or `"white"`. A boss never despawns |
 | `spawn_egg`, `color`, `tab` | an egg is made unless `spawn_egg=False` |
 | `category` | `"monster"`, `"creature"`, `"ambient"`, `"water_creature"` or `"misc"` |
 

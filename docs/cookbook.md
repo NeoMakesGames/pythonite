@@ -339,32 +339,13 @@ def giant_chickens(entity: Entity):
 
 ```python
 from net.minecraft.world.entity.monster.zombie import Zombie
-from net.minecraft.server.level import ServerBossEvent
-from net.minecraft.world import BossEvent
 
 
-@mod.entity(health=300, damage=12, size=(1.2, 3.9))
+@mod.entity(health=300, damage=12, size=(1.2, 3.9), boss_bar="red")
 class ZombieKing(Zombie):
-    bar: ServerBossEvent | None = None
-
-    def start_seen_by_player(self, player: Player):
-        super().start_seen_by_player(player)
-        if self.bar is None:
-            self.bar = ServerBossEvent(self.uuid, "Zombie King", BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS)
-        self.bar.add_player(player)
-
-    def stop_seen_by_player(self, player: Player):
-        super().stop_seen_by_player(player)
-        if self.bar:
-            self.bar.remove_player(player)
-
     def tick(self):
         super().tick()
-        if self.bar:
-            self.bar.progress = self.health / self.max_health
-        if self.world.is_client:
-            return
-        if self.tick_count % 100 == 0:
+        if not self.world.is_client and self.tick_count % 100 == 0:
             self.world.spawn("zombie", self)
 
     def is_sun_sensitive(self):

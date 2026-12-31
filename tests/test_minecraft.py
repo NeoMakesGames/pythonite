@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from pythonite import cli, project
+from pythonite import builder, cli, project
 from pythonite.builder import build
 from pythonite.errors import CompileError, PythoniteError
 from pythonite.project import KNOWN, LOADER, NEWEST, Project
@@ -133,6 +133,13 @@ WRONG = CODE.replace('''    if MINECRAFT < "26.4":
 @pytest.mark.skipif(len(MCS) < 4, reason="only some versions are tested")
 def test_one_jar_for_each_version(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "write_stubs", lambda *a, **k: None)
+    real = builder.Toolchain
+
+    def without_26_4(mc, *a):       # or a computer that can download 26.4 checks it, and then promises it too
+        if mc == "26.4":
+            raise PythoniteError("26.4 is not downloaded")
+        return real(mc, *a)
+    monkeypatch.setattr(builder, "Toolchain", without_26_4)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "src").mkdir()
     main = tmp_path / "src/main.py"

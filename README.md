@@ -29,7 +29,7 @@ That is a whole mod: a wand with its name, picture and cooldown, and a `/heal` c
 - **Nothing is out of reach.** The objects you get are Minecraft's own, and every class of the game, the Fabric API and other mods can be imported, extended and changed, with mixins if needed.
 - **It is a real Fabric mod.** Your Python is compiled, so there is no Python in the game to slow it down. Players need Fabric Loader, the Fabric API and your jar, nothing else.
 - **Python packages work too.** Functions marked `@python` run in real Python next to the game, with NumPy or anything from PyPI.
-- **Your editor helps.** Completion and documentation for all of Minecraft, in VS Code, PyCharm and any editor with a Python language server.
+- **Your editor helps.** It completes all of Minecraft and tells you what methods and their parameters are for, in VS Code, PyCharm and any editor with a Python language server.
 - **Mistakes are found early.** Wrong names, types, item ids, and client code used on the server are errors when you build, with the line and a hint.
 
 ## Start
@@ -81,5 +81,7 @@ python tools/make_reference.py
 ```
 
 `src/pythonite` has the compiler (`exprs.py`, `stmts.py`, `program.py`), what `mod.` can do (`decls.py`), the helpers that go into each mod (`runtime/`, in Java), and the command line (`cli.py`).
+
+The descriptions in `src/pythonite/notes` are Pythonite's own (`easy.txt`, `minecraft.txt`), or come from [Fabric API](https://github.com/FabricMC/fabric) (`fabric.txt`, Apache License 2.0) and [Parchment](https://parchmentmc.org) (`parchment.txt`, CC0). `tools/make_notes.py` makes the last two.
 
 Not affiliated with Mojang, Microsoft or Fabric. MIT license.

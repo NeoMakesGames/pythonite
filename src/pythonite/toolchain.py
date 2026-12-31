@@ -341,8 +341,10 @@ class Toolchain:
             ids["particle"] |= {Path(n).stem for n in z.namelist() if n.startswith("assets/minecraft/particles/")}
             ids["item"] |= {Path(n).stem for n in z.namelist() if n.startswith("assets/minecraft/items/")}
             ids["block"] |= {Path(n).stem for n in z.namelist() if n.startswith("assets/minecraft/blockstates/")}
-        Index.build(out / "index.tsv", out / "index.db", ids)
+        self.tool_run("facts", out / "facts.tsv", os.pathsep.join(map(str, [self.client_jar, *self.fabric_modules()])))
+        Index.build(out / "index.tsv", out / "index.db", ids, out / "facts.tsv")
         (out / "index.tsv").unlink()
+        (out / "facts.tsv").unlink()
         if done.exists() and not (done / "index.db").exists():
             shutil.rmtree(done, ignore_errors=True)
         try:

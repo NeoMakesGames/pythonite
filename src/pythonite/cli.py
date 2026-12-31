@@ -174,7 +174,7 @@ def write_stubs(p: Project, force=False):
     have = [(v, toolchain(v)) for v in every]
     have = [x for x in have if x[1].ready or len(every) == 1] or [(p.main, toolchain(p.main))]
     names = [v.label if len(have) > 1 else v.minecraft for v, _ in have]
-    want = f"{'+'.join(names)}-{digest(HERE / 'stubs.py', HERE / 'api.pyi', HERE / 'names.py')}-{have[-1][1].key.rsplit('-', 1)[-1]}"
+    want = f"{'+'.join(names)}-{digest(HERE / 'stubs.py', HERE / 'explain.py', HERE / 'api.pyi', HERE / 'names.py', *sorted((HERE / 'notes').glob('*.txt')))}-{have[-1][1].key.rsplit('-', 1)[-1]}"
     if not force and mark.exists() and mark.read_text(encoding="utf-8") == want:
         return
     shared = home() / "typings" / want
@@ -444,7 +444,8 @@ def java(a):
 
 def show(a):
     """lists what a Minecraft class can do: pythonite show Player"""
-    from .helpers import docs, fits, helpers
+    from .explain import Notes
+    from .helpers import fits, helpers
     from .index import ABSTRACT, PROTECTED, PUBLIC, T, show as sh, simple
     from .names import TYPES
     from .helpers import snake
@@ -467,20 +468,31 @@ def show(a):
         for h in hits:
             say(f"  pythonite show {h.replace('/', '.').replace('$', '.')}")
         return
-    t = T("class", hits[0])
+    t, notes = T("class", hits[0]), Notes(ix)
+
+    def tell(rows):
+        """Everything about a few, or the first sentence about many."""
+        for line, note in rows:
+            if len(rows) > 12:
+                say(f"{line:<58}  {note.short}".rstrip())
+            else:
+                say("\n".join([line, *("      " + l for l in note.lines())]))
     say(f"from {hits[0].rpartition('/')[0].replace('/', '.')} import {simple(hits[0]).split('.')[0]}" if name not in TYPES else f"{name} (from pythonite; in Java it is {hits[0].replace('/', '.')})")
+    if notes.about(t.name):
+        say(notes.about(t.name))
     word = (member or a.filter or "").lower().replace("_", "")
     match = lambda n: word in n.lower().replace("_", "")
     mine = [h for h in helpers(ix) if fits(ix, t, h) and match(h.name)]
     if mine:
         say("\nEasy helpers")
-        seen = set()
+        seen, rows = set(), []
         for h in mine:
             line = f"  {h.signature()}" + (f" -> {sh(h.m.ret)}" if h.m.ret.name != "void" else "")
             if h.prop and (h.name in seen or h.m.name[0] == "s" and any(x.prop == h.prop and x.m.name[0] == "g" for x in mine)):
                 continue
             seen.add(h.name)
-            say(f"{line:<58} {h.doc}".rstrip())
+            rows.append((line, notes.helper(h)))
+        tell(rows)
     done = set()
     for x in ix.walk(t):
         i = ix.get(x.name)
@@ -489,7 +501,7 @@ def show(a):
         rows = []
         for f in i.fields.values():
             if f.flags & (PUBLIC | PROTECTED) and match(f.name) and "$" not in f.name:
-                rows.append(f"  {snake(f.name)}: {sh(f.type)}")
+                rows.append((f"  {snake(f.name)}: {sh(f.type)}", notes.attribute(x.name, snake(f.name), f.name)))
         for n, ms in i.methods.items():
             for m in ms:
                 k = (n, m.desc)
@@ -497,10 +509,10 @@ def show(a):
                     continue
                 done.add(k)
                 ps = ", ".join(f"{snake(b)}: {sh(c)}" for b, c in zip(m.names or [f"arg{j}" for j in range(len(m.params))], m.params))
-                rows.append(f"  {simple(x.name) if n == '<init>' else snake(n)}({ps})" + (f" -> {sh(m.ret)}" if m.ret.name != "void" else "") + ("   (static)" if m.static else "") + ("   (override me)" if m.flags & ABSTRACT else ""))
+                rows.append((f"  {simple(x.name) if n == '<init>' else snake(n)}({ps})" + (f" -> {sh(m.ret)}" if m.ret.name != "void" else "") + ("   (static)" if m.static else "") + ("   (override me)" if m.flags & ABSTRACT else ""), notes.method(x.name, m)))
         if rows:
             say(f"\n{'From ' if x.name != t.name else ''}{simple(x.name)}")
-            say("\n".join(rows))
+            tell(rows)
 
 
 def find(a):

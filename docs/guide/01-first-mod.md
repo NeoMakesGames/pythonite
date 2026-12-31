@@ -15,7 +15,7 @@ cd magic_wands
 pythonite run
 ```
 
-If you got Pythonite as a file, use its name instead: `pip install pythonite-0.3.0-py3-none-any.whl`.
+If you got Pythonite as a file, use its name instead: `pip install pythonite-0.4.0-py3-none-any.whl`.
 
 `pythonite template` makes a mod that already does something, so you have code to play with. When you want to start from nothing, use `pythonite new "My Mod"`. To see all the ready-made ones, use `pythonite template` alone.
 
@@ -109,6 +109,23 @@ Fix the line the arrow points at and try again.
 ## Your editor
 
 Open the mod's folder (not just the file) in your editor. After the first build, it completes the names of Pythonite, Minecraft and Fabric, and shows what they do. In **VS Code** you only need the Python extension. **PyCharm** and editors that use Pyright, Pylance, Jedi, ty, Pyrefly or Zuban find their settings in the folder.
+
+Point at a name to read what it is for. Most methods have a description, and many say what each parameter is:
+
+```
+add_goal(prio: int, goal: Goal)
+
+Adds something for this creature to do.
+
+Args:
+    prio: How important it is. Lower numbers win: a goal with 1 stops one with 5
+          if both need the same part of the body.
+    goal: what to do, such as FloatGoal(self)
+
+self.goal_selector.add_goal(2, MeleeAttackGoal(self, 1.0, True))
+```
+
+[Chapter 10](10-minecraft-classes.md#descriptions) tells where these texts come from.
 
 For parameters, an editor can only help if the type is written: `player: Player`. You can leave it out and let Pythonite add it:
 

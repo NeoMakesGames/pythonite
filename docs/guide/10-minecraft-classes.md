@@ -9,12 +9,18 @@ There is no wall between the two. `player` was always Minecraft's real `Player` 
 Suppose you want creatures to stop being able to see. Ask Pythonite what a `Mob` can do:
 
 ```
-$ pythonite show Mob ai
+$ pythonite show Mob no_ai
 Mob (from pythonite; in Java it is net.minecraft.world.entity.Mob)
+A creature with a mind of its own: every animal and monster, but not players.
 
 Mob
+  TAG_NO_AI: str
+      = "NoAI"
   set_no_ai(flag: bool)
+      Switches its mind off or on. Without it, a creature stands still and doesn't even fall.
+        flag  True switches it off
   is_no_ai() -> bool
+      Is its mind switched off? It then stands still.
 ```
 
 ```python
@@ -30,9 +36,29 @@ def statue_wand(player: Player):
         target.set_no_ai(True)
 ```
 
-- `pythonite show Player` lists everything a class has. Add a word to filter: `pythonite show Player sleep`.
+- `pythonite show Player` lists everything a class has. Add a word to filter: `pythonite show Player sleep`. A short list comes with everything that is known, a long one only with the first sentence.
 - `pythonite find lightning` searches classes and ids by name, and prints the `import` line you need.
-- Your editor completes the same names after you write a dot.
+- Your editor completes the same names after you write a dot, and shows the same descriptions.
+
+## Descriptions
+
+Minecraft itself comes without any explanation of its code. What you read in your editor and in `pythonite show` comes from four places:
+
+- **Written for Pythonite:** all of Pythonite's own functions, and about a thousand things in Minecraft that mods use most: creatures and their goals, players, items, blocks, worlds, screens.
+- **Fabric API:** the comments in its source code.
+- **[Parchment](https://parchmentmc.org):** a project where modders describe Minecraft together.
+- **The game's code**, for the rest. Pythonite looks up who uses something, who has its own version of it, and which values the game passes:
+
+```
+$ pythonite show LivingEntity.travel_flying
+...
+  travel_flying(input: Vec3, speed: float)
+      Used by Allay.travel, Ghast.travel and Phantom.travel.
+        input  an exact position or a direction, such as Vec3(10.5, 64, -5.5)
+        speed  Where the game writes a number here, it is 0.02 or 0.2.
+```
+
+"Used by" is a good hint: look at how the game does it, and do the same. Where the code shows nothing either, you only get the name and the types.
 
 ## Names
 

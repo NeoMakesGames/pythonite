@@ -1,5 +1,5 @@
 """Pythonite: write Minecraft Fabric mods in Python."""
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 
 def __getattr__(name):

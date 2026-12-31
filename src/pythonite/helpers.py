@@ -18,6 +18,7 @@ CONVERTS = {      # what else is accepted where one of these is expected
 DEFAULTS = {"null": "None", "true": "True", "false": "False", "net.minecraft.network.chat.Component.empty()": '""'}
 
 
+@lru_cache(None)
 def snake(n: str) -> str:
     """The Python name of a Java member."""
     if n.isupper() or "_" in n:

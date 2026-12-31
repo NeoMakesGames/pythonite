@@ -66,7 +66,14 @@ MINECRAFT: str
 
 class Food:
     """How filling a food is: Food(8, 0.9, always_edible=True)"""
-    def __init__(self, nutrition: int = 4, saturation: float = 0.6, always_edible: bool = False) -> None: ...
+    def __init__(self, nutrition: int = 4, saturation: float = 0.6, always_edible: bool = False) -> None:
+        """How filling a food is.
+
+        Args:
+            nutrition: how many half drumsticks it fills
+            saturation: how long it keeps the player from getting hungry. Bread has 0.6 and golden carrots 1.2.
+            always_edible: True means it can be eaten with a full food bar
+        """
 
 class long(int):
     """A 64-bit whole number. Normal int values go up to about 2 billion."""
@@ -190,82 +197,369 @@ class Mod:
 
     # things you make by calling
     def item(self, id: str = ..., *, name: str = ..., texture: str = ..., model: str = ..., color: int = ..., max_count: int = 64, food: Food | int = ..., durability: int = ..., rarity: _t.Literal["common", "uncommon", "rare", "epic"] = "common", fireproof: bool = False, enchantability: int = ..., glint: bool = False, cooldown: float = ..., tooltip: _Text | list[_Text] = ..., tags: list[str] = ..., tab: str = ...) -> SimpleItem:
-        """A new item. Also a decorator: @mod.item() above a function that runs on right-click, or above a class that extends Item."""
+        """A new item. Also a decorator: @mod.item() above a function that runs on right-click, or above a class that extends Item.
+
+        Args:
+            id: Its id, such as "ruby". Above a function or class it is the name of that. Don't change it after people have worlds with your mod.
+            name: what players see; made from the id if you leave it out
+            texture: a picture in textures/ without .png, normally the id; or one of the game, such as "minecraft:item/stick"
+            model: the id of a model of yours in resources/, instead of the flat picture
+            color: color of the stand-in picture while you have no texture, such as 0xFF0000
+            max_count: how many fit in one slot, from 1 to 99
+            food: makes it something to eat: how many half drumsticks it fills, or Food(...)
+            durability: how often it can be used before it breaks
+            rarity: the color of its name
+            fireproof: True means it doesn't burn in lava
+            enchantability: how good its enchantments are. Iron has 14 and gold 22.
+            glint: True means it shines like an enchanted item
+            cooldown: seconds before the player can use it again
+            tooltip: gray text under its name; a list for several lines
+            tags: groups of the game that it belongs to, such as ["beacon_payment_items"]
+            tab: the creative tab: the id of one of yours, or "minecraft:combat"
+
+        ```python
+        RUBY = mod.item("ruby", rarity="rare")
+        ```
+        """
     def food(self, id: str = ..., *, food: Food | int = 4, name: str = ..., texture: str = ..., max_count: int = 64, tooltip: _Text | list[_Text] = ..., rarity: str = ..., tags: list[str] = ..., tab: str = ...) -> SimpleItem:
-        """Something to eat. food is the number of half drumsticks, or Food(...)."""
-    def sword(self, id: str = ..., *, material: ToolMaterial | str = ..., damage: float = 3, speed: float = -2.4, name: str = ..., texture: str = ..., tooltip: _Text | list[_Text] = ..., glint: bool = False, rarity: str = ..., fireproof: bool = False, tab: str = ...) -> SimpleItem: ...
-    def pickaxe(self, id: str = ..., *, material: ToolMaterial | str = ..., damage: float = 1, speed: float = -2.8, name: str = ..., texture: str = ..., tooltip: _Text | list[_Text] = ..., glint: bool = False, rarity: str = ..., fireproof: bool = False, tab: str = ...) -> SimpleItem: ...
-    def axe(self, id: str = ..., *, material: ToolMaterial | str = ..., damage: float = 5, speed: float = -3.0, name: str = ..., texture: str = ..., tooltip: _Text | list[_Text] = ..., glint: bool = False, rarity: str = ..., fireproof: bool = False, tab: str = ...) -> SimpleItem: ...
-    def shovel(self, id: str = ..., *, material: ToolMaterial | str = ..., damage: float = 1.5, speed: float = -3.0, name: str = ..., texture: str = ..., tooltip: _Text | list[_Text] = ..., glint: bool = False, rarity: str = ..., fireproof: bool = False, tab: str = ...) -> SimpleItem: ...
-    def hoe(self, id: str = ..., *, material: ToolMaterial | str = ..., damage: float = 0, speed: float = -1.0, name: str = ..., texture: str = ..., tooltip: _Text | list[_Text] = ..., glint: bool = False, rarity: str = ..., fireproof: bool = False, tab: str = ...) -> SimpleItem: ...
+        """Something to eat.
+
+        Args:
+            id: its id, such as "pie"
+            food: how many half drumsticks it fills, or Food(...)
+            name: what players see; made from the id if you leave it out
+            texture: a picture in textures/ without .png, normally the id
+            max_count: how many fit in one slot, from 1 to 99
+            tooltip: gray text under its name; a list for several lines
+        """
+    def sword(self, id: str = ..., *, material: ToolMaterial | str = ..., damage: float = 3, speed: float = -2.4, name: str = ..., texture: str = ..., tooltip: _Text | list[_Text] = ..., glint: bool = False, rarity: str = ..., fireproof: bool = False, tab: str = ...) -> SimpleItem:
+        """A sword.
+
+        Args:
+            id: its id, such as "ruby_sword"
+            material: what it is made of: one from mod.tool_material, or "wood", "stone", "copper", "iron", "gold", "diamond", "netherite"
+            damage: added to the damage of its material, in half hearts
+            speed: how fast it hits: -2.4 is 1.6 hits a second. Nearer to 0 is faster.
+        """
+    def pickaxe(self, id: str = ..., *, material: ToolMaterial | str = ..., damage: float = 1, speed: float = -2.8, name: str = ..., texture: str = ..., tooltip: _Text | list[_Text] = ..., glint: bool = False, rarity: str = ..., fireproof: bool = False, tab: str = ...) -> SimpleItem:
+        """A pickaxe.
+
+        Args:
+            id: its id, such as "ruby_pickaxe"
+            material: what it is made of: one from mod.tool_material, or a name such as "iron"
+            damage: added to the damage of its material, in half hearts
+            speed: how fast it hits: -2.8 is 1.2 hits a second. How fast it digs comes from the material.
+        """
+    def axe(self, id: str = ..., *, material: ToolMaterial | str = ..., damage: float = 5, speed: float = -3.0, name: str = ..., texture: str = ..., tooltip: _Text | list[_Text] = ..., glint: bool = False, rarity: str = ..., fireproof: bool = False, tab: str = ...) -> SimpleItem:
+        """An axe.
+
+        Args:
+            id: its id, such as "ruby_axe"
+            material: what it is made of: one from mod.tool_material, or a name such as "iron"
+            damage: added to the damage of its material, in half hearts
+            speed: how fast it hits: -3.0 is one hit a second. How fast it chops comes from the material.
+        """
+    def shovel(self, id: str = ..., *, material: ToolMaterial | str = ..., damage: float = 1.5, speed: float = -3.0, name: str = ..., texture: str = ..., tooltip: _Text | list[_Text] = ..., glint: bool = False, rarity: str = ..., fireproof: bool = False, tab: str = ...) -> SimpleItem:
+        """A shovel, which also makes paths.
+
+        Args:
+            id: its id, such as "ruby_shovel"
+            material: what it is made of: one from mod.tool_material, or a name such as "iron"
+            damage: added to the damage of its material, in half hearts
+            speed: how fast it hits: -3.0 is one hit a second. How fast it digs comes from the material.
+        """
+    def hoe(self, id: str = ..., *, material: ToolMaterial | str = ..., damage: float = 0, speed: float = -1.0, name: str = ..., texture: str = ..., tooltip: _Text | list[_Text] = ..., glint: bool = False, rarity: str = ..., fireproof: bool = False, tab: str = ...) -> SimpleItem:
+        """A hoe.
+
+        Args:
+            id: its id, such as "ruby_hoe"
+            material: what it is made of: one from mod.tool_material, or a name such as "iron"
+            damage: added to the damage of its material, in half hearts
+            speed: how fast it hits: -1.0 is three hits a second
+        """
     def tool_material(self, id: str = ..., *, durability: int = 1000, speed: float = 8, damage: float = 3, enchantability: int = 12, mines_like: _t.Literal["wood", "stone", "copper", "iron", "gold", "diamond", "netherite"] = "diamond", repair: _Ingredient = ...) -> ToolMaterial:
-        """What tools are made of. Pass it as material=."""
+        """What tools are made of. Pass it as material=.
+
+        Args:
+            id: its id, such as "ruby"
+            durability: how often a tool can be used. Iron has 250 and diamond 1561.
+            speed: how fast it digs. Iron has 6 and diamond 8.
+            damage: how much its tools hurt more, in half hearts. Iron has 2 and diamond 3.
+            enchantability: how good the enchantments are. Iron has 14 and gold 22.
+            mines_like: it can dig what tools of this material can dig
+            repair: the item that repairs it in an anvil
+        """
     def armor(self, id: str = ..., *, defense: list[int] = [3, 8, 6, 3], durability: int = 33, toughness: float = 0, knockback_resistance: float = 0, enchantability: int = 10, repair: _Ingredient = ..., name: str = ..., color: int = ..., tab: str = ...) -> tuple[SimpleItem, SimpleItem, SimpleItem, SimpleItem]:
-        """Four pieces: HELMET, CHEST, LEGS, BOOTS = mod.armor("ruby", defense=[3, 8, 6, 3])"""
+        """Four pieces: HELMET, CHEST, LEGS, BOOTS = mod.armor("ruby", defense=[3, 8, 6, 3])
+
+        Args:
+            id: the start of the ids: "ruby" makes ruby_helmet, ruby_chestplate and so on
+            defense: armor points of the helmet, chestplate, leggings and boots. Diamond has [3, 8, 6, 3].
+            durability: how long it lasts. Iron has 15 and diamond 33.
+            toughness: protects better against strong hits. Diamond has 2.
+            knockback_resistance: from 0 to 1 for each piece. Netherite has 0.1.
+            enchantability: how good the enchantments are. Iron has 9 and diamond 10.
+            repair: the item that repairs it in an anvil
+            color: color of the stand-in pictures while you have no textures
+        """
     def block(self, id: str = ..., *, name: str = ..., texture: str | dict[str, str] = ..., model: str = ..., color: int = ..., hardness: float = 1.5, resistance: float = ..., tool: _t.Literal["pickaxe", "axe", "shovel", "hoe"] = ..., level: _t.Literal["stone", "iron", "diamond"] = ..., needs_tool: bool = ..., light: int = 0, sound: _t.Literal["stone", "wood", "grass", "gravel", "metal", "glass", "wool", "sand", "snow", "slime", "amethyst", "deepslate", "netherite"] = "stone", transparent: bool = False, solid: bool = True, drops: _Ingredient | None = ..., drop_count: int = 1, entity: type[BlockEntity] = ..., tags: list[str] = ..., tab: str = ...) -> SimpleBlock:
-        """A new block, with its item. Also a decorator: @mod.block() above a function that runs on right-click, or above a class that extends Block."""
+        """A new block, with its item. Also a decorator: @mod.block() above a function that runs on right-click, or above a class that extends Block.
+
+        Args:
+            id: its id, such as "ruby_block". Above a function or class it is the name of that.
+            name: what players see; made from the id if you leave it out
+            texture: a picture in textures/ without .png, normally the id; or one for each side: {"side": ..., "top": ..., "bottom": ...}
+            model: the id of a model of yours in resources/, instead of a cube
+            color: color of the stand-in picture while you have no texture
+            hardness: How long it takes to break. Stone is 1.5, obsidian 50, and -1 can't be broken.
+            resistance: how strong it is against explosions; normally the same as hardness. Stone has 6.
+            tool: the tool that breaks it fast
+            level: the weakest tool that gets the drop
+            needs_tool: True means it drops nothing without the right tool
+            light: how much it shines, from 0 to 15. A torch has 14.
+            sound: how it sounds when you walk on it or break it
+            transparent: True for pictures with parts to see through
+            solid: False lets things walk through it
+            drops: what it drops instead of itself; None for nothing
+            drop_count: how many it drops
+            entity: your BlockEntity class, when each block has to remember something
+            tags: groups of the game that it belongs to, such as ["logs"]
+            tab: the creative tab: the id of one of yours, or "minecraft:building_blocks"
+        """
     def ore(self, block: _Ingredient, *, size: int = 8, per_chunk: int = 8, y: tuple[int, int] = (-64, 32), where: _t.Literal["overworld", "nether", "end"] = "overworld") -> None:
-        """Makes a block appear underground in new chunks."""
+        """Makes a block appear underground in new chunks.
+
+        Args:
+            block: the block to put there
+            size: about how many blocks are together
+            per_chunk: how many groups there are in each chunk (16 x 16 blocks)
+            y: the lowest and the highest place
+            where: "overworld", "nether" or "end"
+        """
     def shaped(self, result: _Ingredient, pattern: list[str], key: dict[str, _Ingredient], *, count: int = 1, id: str = ...) -> None:
-        """A crafting recipe with a shape: mod.shaped(SWORD, ["r", "r", "s"], {"r": RUBY, "s": "stick"})"""
+        """A crafting recipe with a shape.
+
+        Args:
+            result: what you get
+            pattern: one text for each row, with one letter for each item and a space for an empty place
+            key: what each letter means
+            count: how many you get
+            id: a name for the recipe, if there are several for the same item
+
+        ```python
+        mod.shaped(SWORD, ["r", "r", "s"], {"r": RUBY, "s": "stick"})
+        ```
+        """
     def shapeless(self, result: _Ingredient, ingredients: list[_Ingredient], *, count: int = 1, id: str = ...) -> None:
-        """A crafting recipe where the order does not matter."""
+        """A crafting recipe where the order doesn't matter.
+
+        Args:
+            result: what you get
+            ingredients: what goes in; write an item twice if two are needed
+            count: how many you get
+            id: a name for the recipe, if there are several for the same item
+        """
     def smelt(self, ingredient: _Ingredient, result: _Ingredient, *, seconds: float = 10, xp: float = 0.1, blasting: bool = False, id: str = ...) -> None:
-        """A furnace recipe; blasting=True adds the blast furnace too."""
+        """A furnace recipe.
+
+        Args:
+            ingredient: what goes in
+            result: what comes out
+            seconds: how long it takes. Normal is 10.
+            xp: how much experience each one gives
+            blasting: True means it also works in a blast furnace, twice as fast
+            id: a name for the recipe, if there are several for the same item
+        """
     def loot(self, table: str, item: _Ingredient, *, chance: float = 1, count: int = 1) -> None:
-        """Adds an item to a loot table of the game, such as "chests/simple_dungeon" or "entities/zombie"."""
+        """Adds an item to what the game already drops or hides in chests.
+
+        Args:
+            table: which one, such as "chests/simple_dungeon", "entities/zombie" or "blocks/grass_block"
+            item: what to add
+            chance: how often it is there, from 0 to 1
+            count: how many
+        """
     def tag(self, id: str, values: list[_Ingredient] = [], *, kind: _t.Literal["item", "block", "entity_type"] = "item") -> TagKey:
-        """A named group. Test it with stack.is_(TAG) or state.is_(TAG)."""
+        """A named group. Test it with stack.is_(TAG) or state.is_(TAG).
+
+        Args:
+            id: its id, such as "gems"
+            values: what is in it
+            kind: "item", "block" or "entity_type"
+        """
     def tab(self, id: str = ..., *, name: str = ..., icon: _Ingredient = ...) -> str:
-        """A creative tab. Put things in it with tab="its id"."""
+        """A creative tab. Put things in it with tab="its id".
+
+        Args:
+            id: its id
+            name: what players see
+            icon: the item on the tab
+        """
     def sound(self, id: str = ..., *, files: list[str] = ..., subtitle: str = ...) -> Sound:
-        """A sound from sounds/<name>.ogg. Play it with world.sound(SOUND, pos)."""
+        """A sound from sounds/<name>.ogg. Play it with world.sound(SOUND, pos).
+
+        Args:
+            id: its id, and the name of the file
+            files: several files, to play one at random
+            subtitle: text for players who can't hear it
+        """
     @_t.overload
-    def data(self, id: str, default: T, *, saved: bool = True, synced: bool = False, keep_on_death: bool = True) -> Data[T]: ...
+    def data(self, id: str, default: T, *, saved: bool = True, synced: bool = False, keep_on_death: bool = True) -> Data[T]:
+        """A value stored on every player, entity, world, chunk or block entity: MANA[player] = 5
+
+        Args:
+            id: a name for it; it is saved under this name
+            default: the value where none was stored
+            saved: False forgets it when the world is closed
+            synced: True means the player's own computer knows it too, for drawing it on the screen
+            keep_on_death: False forgets it when the player dies
+        """
     @_t.overload
     def data(self, id: str, default: T = ..., *, type: type[T], saved: bool = True, synced: bool = False, keep_on_death: bool = True) -> Data[T]:
-        """A value stored on every player, entity, world, chunk or block entity."""
+        """A value stored on every player, entity, world, chunk or block entity: MANA[player] = 5
+
+        Args:
+            id: a name for it; it is saved under this name
+            default: the value where none was stored
+            type: what kind of value it is, when there is no default
+            saved: False forgets it when the world is closed
+            synced: True means the player's own computer knows it too, for drawing it on the screen
+            keep_on_death: False forgets it when the player dies
+        """
     def id(self, path: str) -> Identifier:
-        """mod.id("ruby") is the id "yourmod:ruby"."""
+        """mod.id("ruby") is the id "yourmod:ruby".
+
+        Args:
+            path: the part after the colon
+        """
 
     # decorators
     def command(self, name: str = ..., *, permission: _t.Literal["everyone", "moderator", "op", "admin", "owner"] = "everyone") -> _Deco:
-        """A chat command. The function's parameters become its arguments, and returned text is the answer."""
+        """A chat command. The function's parameters become its arguments, and returned text is the answer.
+
+        Args:
+            name: what to type after the slash, normally the function's name. It can have several words: "home set".
+            permission: who may use it
+        """
     def every(self, seconds: float = ..., *, ticks: int = ..., client: bool = False) -> _Deco:
-        """Runs a function again and again."""
+        """Runs a function again and again.
+
+        Args:
+            seconds: how long to wait in between
+            ticks: the same in ticks (20 are one second); use one of the two
+            client: True runs it on each player's own computer instead of the server
+        """
     def effect(self, id: str = ..., *, name: str = ..., kind: _t.Literal["beneficial", "harmful", "neutral"] = "neutral", color: int = ..., every: float = 1) -> _Deco:
-        """A potion effect; the function (entity, level) runs while it lasts."""
+        """A potion effect; the function (entity, level) runs while it lasts.
+
+        Args:
+            id: its id, normally the function's name
+            name: what players see
+            kind: decides the color of its name and where it is shown
+            color: color of its particles and of the stand-in picture
+            every: how many seconds are between two runs of the function
+        """
     def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., fireproof: bool = False, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ...) -> _Deco:
-        """A creature. Goes on a class that extends Monster, Zombie, Animal, Pig..."""
+        """A creature. Goes above a class that extends Monster, Zombie, Animal, Pig...
+
+        Args:
+            id: its id, normally the name of the class
+            name: what players see
+            texture: a picture in textures/, painted like the one of its parent
+            health: in half hearts. Players and zombies have 20.
+            speed: how fast it walks. Zombies have 0.23 and wolves 0.3.
+            damage: how much its hits hurt, in half hearts
+            armor: armor points, like armor on a player
+            follow_range: how far it sees its target, in blocks
+            knockback_resistance: from 0 to 1, where 1 can't be pushed
+            size: how wide and how tall it is, in blocks
+            category: decides how many there can be, such as "monster" or "creature"
+            fireproof: True means fire and lava don't hurt it
+            spawn_egg: False means there is no egg for it
+            color: color of the egg
+            spawns_in: makes it appear by itself in that dimension
+            spawn_weight: how often, compared with others. Zombies have 95 and endermen 10.
+            group: the fewest and the most that appear together
+            tab: the creative tab of the egg
+        """
     def key(self, key: str, *, name: str = ..., hold: bool = False) -> _Deco:
-        """Runs a function (player) on the player's own computer when a key is pressed."""
+        """Runs a function (player) on the player's own computer when a key is pressed.
+
+        Args:
+            key: the key at first, such as "G", "F5" or "SPACE". Players can change it.
+            name: what it is called in the settings
+            hold: True runs it in every tick while the key is held
+        """
     def hud(self, f: _F) -> _F:
-        """Draws on the screen every frame: def f(gui, player)"""
+        """Draws on the screen in every frame: def f(gui, player)"""
     def server_call(self, f: _t.Callable[_t.Concatenate[_t.Any, _P], _t.Any]) -> _t.Callable[_P, None]:
         """Called on the player's computer, runs on the server: def f(player, ...)"""
     def client_call(self, f: _F) -> _F:
         """Called on the server, runs on that player's computer: def f(player, ...)"""
     def config(self, c: type) -> _t.Any:
-        """Settings that players can change in config/yourmod.json."""
+        """Settings that players can change in config/yourmod.json. Goes above a class with values."""
     def test(self, f: _t.Any = ..., *, seconds: float = 5) -> _t.Any:
-        """A test that runs inside the game with `pythonite test`: def f(test)"""
+        """A test that runs inside the game with `pythonite test`: def f(test)
+
+        Args:
+            seconds: how long it may take before it has failed
+        """
 
 class mixin:
     """Runs a function inside one of the game's own methods: @mixin(Creeper, "tick", at="tail")"""
-    def __init__(self, target: type, method: str, at: _t.Literal["head", "tail", "return"] = "head") -> None: ...
+    def __init__(self, target: type, method: str, at: _t.Literal["head", "tail", "return"] = "head") -> None:
+        """Runs a function inside one of the game's own methods.
+
+        Args:
+            target: the class of the game to change
+            method: the name of its method
+            at: "head" runs before it, "tail" at its end, and "return" at every place where it returns
+
+        ```python
+        @mixin(Creeper, "tick", at="tail")
+        ```
+        """
     def __call__(self, f: _F) -> _F: ...
     @staticmethod
     def wrap_method(target: type, method: str) -> _Deco:
-        """Replaces a method; original(...) runs the old one."""
+        """Replaces one of the game's own methods; original(...) runs the old one.
+
+        Args:
+            target: the class of the game to change
+            method: the name of its method
+
+        ```python
+        @mixin.wrap_method(Creeper, "explode_creeper")
+        def quiet(self, original):
+            self.discard()
+        ```
+        """
     @staticmethod
     def wrap_call(target: type, method: str, call: object) -> _Deco:
-        """Replaces one call inside a method; original(...) makes it."""
+        """Replaces one call inside a method; original(...) makes it.
+
+        Args:
+            target: the class of the game to change
+            method: the name of the method that the call is in
+            call: which call, such as LivingEntity.jump_from_ground
+        """
     @staticmethod
     def modify_return(target: type, method: str) -> _Deco:
-        """Changes what a method returns: def f(self, result)"""
+        """Changes what a method returns: def f(self, result)
+
+        Args:
+            target: the class of the game to change
+            method: the name of its method
+        """
     @staticmethod
     def modify_value(target: type, method: str, call: object) -> _Deco:
-        """Changes the result of one call inside a method: def f(self, value)"""
+        """Changes the result of one call inside a method: def f(self, value)
+
+        Args:
+            target: the class of the game to change
+            method: the name of the method that the call is in
+            call: which call, such as LivingEntity.jump_from_ground
+        """
 
 def python(f: _t.Callable[_P, _R]) -> _t.Callable[_P, Task[_R]]:
     """The function runs in real Python, where any package can be imported. Use `await` to get its result."""
@@ -292,25 +586,106 @@ class Task(_t.Generic[T]):
 class Storage(net.minecraft.world.SimpleContainer):
     CODEC: _t.ClassVar[com.mojang.serialization.Codec[Storage]]
     def __init__(self, slots: int) -> None: ...
-    def open(self, player: net.minecraft.world.entity.player.Player, title: _t.Union[net.minecraft.network.chat.Component, str]) -> None: ...
-    def set_changed(self) -> None: ...
-    def still_valid(self, p: net.minecraft.world.entity.player.Player) -> bool: ...
+    def open(self, player: net.minecraft.world.entity.player.Player, title: _t.Union[net.minecraft.network.chat.Component, str]) -> None:
+        """
+        Args:
+            title: text, with its colors
+        """
+    def set_changed(self) -> None:
+        """Say that something changed, so that it is saved."""
+    def still_valid(self, p: net.minecraft.world.entity.player.Player) -> bool:
+        """May this player go on using it? Return False when they are too far away."""
     def own(self, e: net.minecraft.world.level.block.entity.BlockEntity) -> None: ...
     def load(self, from_: Storage) -> None: ...
-    def spill(self, l: net.minecraft.world.level.Level, p: _t.Union[net.minecraft.core.BlockPos, net.minecraft.world.phys.Vec3, net.minecraft.world.entity.Entity, tuple[float, float, float]]) -> None: ...
-def sleep(seconds: float) -> Task[None]: ...
-def ticks(n: int) -> Task[None]: ...
-def background(work: _t.Callable[[], T]) -> Task[T]: ...
-def after(seconds: float, r: _t.Callable[[], object]) -> None: ...
-def server() -> net.minecraft.server.MinecraftServer: ...
+    def spill(self, l: net.minecraft.world.level.Level, p: _t.Union[net.minecraft.core.BlockPos, net.minecraft.world.phys.Vec3, net.minecraft.world.entity.Entity, tuple[float, float, float]]) -> None:
+        """
+        Args:
+            l: a world
+            p: the place of a block, such as BlockPos(10, 64, -5)
+        """
+def sleep(seconds: float) -> Task[None]:
+    """Waits without stopping the game: await sleep(2)
+
+    Args:
+        seconds: how long
+    """
+def ticks(n: int) -> Task[None]:
+    """Waits without stopping the game: await ticks(10)
+
+    Args:
+        n: how many ticks; 20 are one second
+    """
+def background(work: _t.Callable[[], T]) -> Task[T]:
+    """Runs slow work next to the game, and waits for its result: await background(lambda: load())
+
+    Args:
+        work: a function without parameters. Don't touch the world in it.
+    """
+def after(seconds: float, r: _t.Callable[[], object]) -> None:
+    """Runs a function once, later.
+
+    Args:
+        seconds: how long to wait
+        r: a function without parameters
+
+    ```python
+    after(3, lambda: player.tell("Boom"))
+    ```
+    """
+def server() -> net.minecraft.server.MinecraftServer:
+    """The running server, or None in the main menu and on a player's computer that joined another one."""
 @_t.overload
-def clamp(v: float, lo: float, hi: float) -> float: ...
+def clamp(v: float, lo: float, hi: float) -> float:
+    """The number, but not smaller or bigger than allowed.
+
+    Args:
+        v: the number
+        lo: the smallest that is allowed
+        hi: the biggest that is allowed
+    """
 @_t.overload
-def clamp(v: int, lo: int, hi: int) -> int: ...
-def open_screen(s: net.minecraft.client.gui.screens.Screen) -> None: ...
-def close_screen() -> None: ...
-def minecraft() -> net.minecraft.client.Minecraft: ...
-def entity_renderer(type: _t.Union[net.minecraft.world.entity.EntityType[T], _ids.EntityId], renderer: _t.Union[net.minecraft.client.renderer.entity.EntityRendererProvider, _t.Callable[[net.minecraft.client.renderer.entity.EntityRendererProvider.Context], net.minecraft.client.renderer.entity.EntityRenderer[T, _t.Any]]]) -> None: ...
-def block_entity_renderer(type: net.minecraft.world.level.block.entity.BlockEntityType[T], renderer: _t.Union[net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider, _t.Callable[[net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context], net.minecraft.client.renderer.blockentity.BlockEntityRenderer[T, S]]]) -> None: ...
-def menu_screen(type: net.minecraft.world.inventory.MenuType[M], screen: _t.Union[net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor, _t.Callable[[M, net.minecraft.world.entity.player.Inventory, net.minecraft.network.chat.Component], U]]) -> None: ...
-def test_player(t: net.minecraft.gametest.framework.GameTestHelper) -> net.minecraft.server.level.ServerPlayer: ...
+def clamp(v: int, lo: int, hi: int) -> int:
+    """The number, but not smaller or bigger than allowed.
+
+    Args:
+        v: the number
+        lo: the smallest that is allowed
+        hi: the biggest that is allowed
+    """
+def open_screen(s: net.minecraft.client.gui.screens.Screen) -> None:
+    """Shows a screen of yours on this player's computer. Only for client code.
+
+    Args:
+        s: such as MyScreen()
+    """
+def close_screen() -> None:
+    """Closes the screen that is open. Only for client code."""
+def minecraft() -> net.minecraft.client.Minecraft:
+    """The game on this player's own computer. Only for client code."""
+def entity_renderer(type: _t.Union[net.minecraft.world.entity.EntityType[T], _ids.EntityId], renderer: _t.Union[net.minecraft.client.renderer.entity.EntityRendererProvider, _t.Callable[[net.minecraft.client.renderer.entity.EntityRendererProvider.Context], net.minecraft.client.renderer.entity.EntityRenderer[T, _t.Any]]]) -> None:
+    """Says how your creature is drawn.
+
+    Args:
+        type: your creature
+        renderer: the class that draws it
+    """
+def block_entity_renderer(type: net.minecraft.world.level.block.entity.BlockEntityType[T], renderer: _t.Union[net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider, _t.Callable[[net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context], net.minecraft.client.renderer.blockentity.BlockEntityRenderer[T, S]]]) -> None:
+    """Says how your block entity is drawn.
+
+    Args:
+        type: your block entity
+        renderer: the class that draws it
+    """
+def menu_screen(type: net.minecraft.world.inventory.MenuType[M], screen: _t.Union[net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor, _t.Callable[[M, net.minecraft.world.entity.player.Inventory, net.minecraft.network.chat.Component], U]]) -> None:
+    """Says which screen belongs to a container.
+
+    Args:
+        type: your MenuType
+        screen: the class of the screen
+    """
+def test_player(t: net.minecraft.gametest.framework.GameTestHelper) -> net.minecraft.server.level.ServerPlayer:
+    """A player for a test, standing in the test area.
+
+    Args:
+        t: the test that you were given
+    """

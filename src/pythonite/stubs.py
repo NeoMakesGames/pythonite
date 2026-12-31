@@ -1,6 +1,7 @@
 """Writes .pyi files, so editors can complete and explain Minecraft's classes with Python names."""
 from __future__ import annotations
 
+import ast
 import keyword
 import re
 import shutil
@@ -9,6 +10,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from . import names as N
+from .explain import Note, Notes, docstring
 from .helpers import CONVERTS, default, fits, helpers, snake
 from .index import INTERFACE, LIST, MAP, OBJECT, PROTECTED, PUBLIC, SET, STRING, T, ClassInfo, Index, cls, simple
 
@@ -30,7 +32,7 @@ def dotted(name: str) -> str:
 
 class Writer:
     def __init__(self, ix: Index):
-        self.ix, self.used = ix, set()
+        self.ix, self.used, self.notes = ix, set(), Notes(ix)
         self.known = {n for n in ix.names() if n.startswith(ROOTS) and not n.startswith(SKIP) and not any(keyword.iskeyword(p) or p[:1].isdigit() for p in dotted(n).split("."))}
         self.helpers: dict[str, list] = {}
         for h in helpers(ix):
@@ -139,15 +141,18 @@ class Writer:
         if tv:
             bases.append(f"_t.Generic[{', '.join(tv.values())}]")
         node = Node(i.name, list(dict.fromkeys(bases)))
+        jdk = i.name.startswith("java/")
+        node.about = "" if jdk else self.notes.about(i.name)
         for c in children.get(i.name, ()):
             node.inner.append(self.klass(self.ix.get(c), children, (*outer, *tv.values()), False))
         attr = lambda n, ty, doc="": node.members.append(Member(n, None, ty, doc))
-        taken = {snake(k) for k in i.methods}
+        taken, fields = {snake(k) for k in i.methods}, set()
         for f in i.fields.values():
             if f.flags & (PUBLIC | PROTECTED) and f.name.isidentifier() and "$" not in f.name and snake(f.name) not in taken:
                 n = snake(f.name)
+                fields.add(n)
                 ty = self.type(f.type, False, tv)
-                attr(n + "_" * keyword.iskeyword(n), f"_t.ClassVar[{ty}]" if f.static and not has_var(f.type) else ty)
+                attr(n + "_" * keyword.iskeyword(n), f"_t.ClassVar[{ty}]" if f.static and not has_var(f.type) else ty, "" if jdk else self.notes.attribute(i.name, n, f.name).text)
         props, defs, mine = {}, {}, self.helpers.get(i.name, ())
         for name, ms in i.methods.items():
             n = "__init__" if name == "<init>" else snake(name)
@@ -155,32 +160,34 @@ class Writer:
                 continue
             for m in ms:
                 if m.flags & (PUBLIC | PROTECTED):
-                    defs.setdefault(n + "_" * keyword.iskeyword(n), []).append((m, 0, ""))
+                    defs.setdefault(n + "_" * keyword.iskeyword(n), []).append((m, 0, None))
                     if not m.static and not m.params and m.ret.name != "void" and name[:3] == "get" and name[3:4].isupper():
-                        props.setdefault(snake(name[3:]), self.type(m.ret, False, tv))
+                        props.setdefault(snake(name[3:]), (self.type(m.ret, False, tv), m))
         fixed = {h.name for h in mine if h.prop}
-        for p, ty in props.items():
-            if p not in taken and p not in fixed and p.isidentifier() and not keyword.iskeyword(p):
-                attr(p, ty)
+        for p, (ty, m) in props.items():
+            if p not in taken and p not in fixed and p not in fields and p.isidentifier() and not keyword.iskeyword(p):
+                attr(p, ty, "" if jdk else self.notes.method(i.name, m).text.replace("The result can be None", "Can be None"))
         for h in mine:
             if not h.prop:
-                defs.setdefault(h.name, []).append((h.m, 1, h.doc))
+                defs.setdefault(h.name, []).append((h.m, 1, h))
             elif h.m.name[0] == "g" or not any(x.prop == h.prop and x.m.name[0] == "g" for x in mine):
                 attr(h.name, self.type(h.m.ret if h.m.name[0] == "g" else h.m.params[1], False, tv), h.doc)
         for x in list(self.ix.walk(T("class", i.name)))[1:]:       # a class that has its own set_block must not hide the easy one
             for h in self.helpers.get(x.name, ()):
                 if not h.prop and h.name in defs:
-                    defs[h.name].append((h.m, 1, h.doc))
+                    defs[h.name].append((h.m, 1, h))
         for n, ms in defs.items():
-            for m, skip, doc in sorted(ms, key=lambda x: -x[1]):
+            for m, skip, h in sorted(ms, key=lambda x: -x[1]):
                 mt = self.method_vars(m, tv)
                 static = m.static and not skip
                 ps = self.params(m, mt, skip)
+                note = self.notes.helper(h) if h else Note() if jdk else self.notes.method(i.name, m)
+                told = {k: v for k, v in zip((p.partition(":")[0].lstrip("*") for p in ps), (note.params.get(snake(x)) for x in m.names[skip:])) if v}
                 spawn = skip and n in ("spawn", "shoot")
                 if spawn:
                     ps[0] = f"{ps[0].partition(':')[0]}: {self.type(m.params[1], False, mt)}"
-                add = lambda q, ret, doc="": node.members.append(Member(n, tuple(q if static else ["self", *q]), ret, doc, static))
-                add(ps, "None" if n == "__init__" else self.type(m.ret, False, mt), doc)
+                add = lambda q, ret: node.members.append(Member(n, tuple(q if static else ["self", *q]), ret, note.text, static, told))
+                add(ps, "None" if n == "__init__" else self.type(m.ret, False, mt))
                 if spawn:       # one more for each kind of creature that has a class of its own
                     first = ps[0].partition(":")[0]
                     for c, names in self.spawns.items():
@@ -203,6 +210,7 @@ class Member:
     type: str
     doc: str = ""
     static: bool = False
+    told: dict = field(default_factory=dict)        # what each parameter is
 
     @property
     def key(self):
@@ -230,29 +238,27 @@ class Node:
     bases: list
     members: list = field(default_factory=list)
     inner: list = field(default_factory=list)
-    doc: str = ""
+    doc: str = ""               # the versions it is in
+    about: str = ""
 
     def lines(self, ind="") -> list[str]:
         out = [f"{ind}class {simple(self.full).rsplit('.', 1)[-1]}{'(' + ', '.join(self.bases) + ')' if self.bases else ''}:"]
         ind += "    "
-        if self.doc:
-            out.append(f'{ind}"""{self.doc}"""')
+        out += docstring(" ".join(filter(None, (self.doc, self.about))), {}, ind)
         for x in self.inner:
             out += x.lines(ind)
         many = Counter(m.name for m in self.members if m.params is not None)
         for m in self.members:
             if m.params is None:
                 out.append(f"{ind}{m.name}: {m.type}")
-                if m.doc:
-                    out.append(f'{ind}"""{m.doc}"""')
+                out += docstring(m.doc, {}, ind)
                 continue
             if many[m.name] > 1:
                 out.append(f"{ind}@_t.overload")
             if m.static:
                 out.append(f"{ind}@staticmethod")
-            out.append(f"{ind}def {m.name}({', '.join(m.params)}) -> {m.type}:" + ("" if m.doc else " ..."))
-            if m.doc:
-                out.append(f'{ind}    """{m.doc}"""')
+            out.append(f"{ind}def {m.name}({', '.join(m.params)}) -> {m.type}:" + ("" if m.doc or m.told else " ..."))
+            out += docstring(m.doc, m.told, ind + "    ")
         if len(out) == 1:
             out.append(f"{ind}pass")
         return out
@@ -323,7 +329,7 @@ def merged(found: list, every: list) -> Node:
     """One class out of the same class in several versions, oldest first: found = [(Side, Node)]. What differs says so."""
     here, news = [s for s, _ in found], found[-1][1]
     gone = [s for s in every if s not in here]
-    out = Node(news.full, news.bases)
+    out = Node(news.full, news.bases, about=news.about)
     if gone:
         out.doc = f"Only in Minecraft {listed(s.label for s in here)}."
         moved = {}
@@ -451,11 +457,31 @@ def api(ix: Index, w: Writer) -> str:
             tv = w.method_vars(m, {})
             if many:
                 body.append("@_t.overload")
-            body.append(f"def {k}({', '.join(w.params(m, tv))}) -> {w.type(m.ret, False, tv).replace('pythonite.rt.', '')}: ...")
+            note = w.notes.function(k, m)
+            body.append(f"def {k}({', '.join(w.params(m, tv))}) -> {w.type(m.ret, False, tv).replace('pythonite.rt.', '')}:")
+            body += docstring(note.text, note.params, "    ")
     text = (Path(__file__).parent / "api.pyi").read_text(encoding="utf-8")
     text = text.replace("#EVENTS#", "\n".join(ev)).replace("#SOUNDS#", ", ".join(f'"{s}"' for s in SOUNDS))
     for c in ("EasyItem", "EasyBlock"):
         for n, f in ix.get(N.RT + c).fields.items():
             text = text.replace(f"#{c}.{n}#", shown(ix.functional(f.type)) if n.startswith("on_") else "")
     head = HEAD + "\n".join(lines) + "\n" + "".join(f"import {u.replace('/', '.')}\n" for u in sorted(w.used) if not u.startswith("pythonite"))
-    return head + declare(w.vars) + text + "\n".join(body) + "\n"
+    return head + declare(w.vars) + told(text, w.notes.easy) + "\n".join(body) + "\n"
+
+
+def told(text: str, notes: dict) -> str:
+    """Puts what notes/easy.txt says about mod.item and the others in the file."""
+    lines = text.split("\n")
+    for c in reversed(ast.parse(text).body):
+        for f in reversed(c.body if isinstance(c, ast.ClassDef) else ()):
+            note = notes.get(f"pythonite.{c.name}", {}).get(("init" if f.name == "__init__" else f.name, None)) if isinstance(f, ast.FunctionDef) else None
+            if note:
+                names = [a.arg for a in (*f.args.args, *f.args.kwonlyargs)]
+                doc = docstring(note.text or ast.get_docstring(f) or "", {n: note.params[n] for n in names if n in note.params}, "        ")
+                start = f.body[0].lineno - 1
+                if lines[start].endswith(": ...") and start == f.lineno - 1:
+                    lines[start] = lines[start].removesuffix(" ...")
+                    lines[start + 1:start + 1] = doc
+                else:
+                    lines[start:f.end_lineno] = doc
+    return "\n".join(lines)

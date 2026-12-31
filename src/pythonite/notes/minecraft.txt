@@ -1,0 +1,1975 @@
+## Descriptions written for Pythonite. The format is explained in explain.py.
+## Times are in ticks (20 are one second), health is in half hearts, distances are in blocks.
+
+# net.minecraft.world.entity.ai.goal.Goal: One thing a creature can do, such as attacking or following. Extend it to make your own, and give it to a creature with goal_selector.add_goal.
+can_use: Should this goal start now? Return True when it can. The game asks again and again while the goal is not running, so keep it fast.
+can_continue_to_use: Should this goal go on? It is asked while the goal runs. If you don't write it, it asks can_use again.
+start: Runs once when the goal starts.
+stop: Runs once when the goal ends, also when a more important goal takes over. Clean up here, for example with self.mob.navigation.stop().
+tick: Runs while the goal is active, normally every second tick. Return True from requires_update_every_tick to run every tick.
+requires_update_every_tick: Return True to have tick run every tick instead of every second one.
+is_interruptable: Can a more important goal stop this one? Normally True.
+set_flags: Says which parts of the body this goal needs, so that two goals don't fight over them. Goals that share a flag never run together.
+  required_control_flags: from Goal.Flag: MOVE, LOOK, JUMP and TARGET
+adjusted_tick_delay: Turns a time in ticks into how many times tick will run in that time.
+  ticks: the time you want, in ticks
+reduced_tick_delay: Half of a number of ticks, rounded up. For waiting inside can_use, which runs every second tick.
+get_flags: The parts of the body this goal needs.
+# net.minecraft.world.entity.ai.goal.Goal.Flag: What a goal controls. Goals that share one of these never run at the same time.
+MOVE: walking
+LOOK: where the head points
+JUMP: jumping
+TARGET: choosing whom to attack
+# net.minecraft.world.entity.ai.goal.GoalSelector: A creature's list of goals. It starts the ones that can run, the most important first.
+add_goal: Adds something for this creature to do.
+  > self.goal_selector.add_goal(2, MeleeAttackGoal(self, 1.0, True))
+  prio: How important it is. Lower numbers win: a goal with 1 stops one with 5 if both need the same part of the body.
+  goal: what to do, such as FloatGoal(self)
+remove_goal: Takes one goal away. It has to be the same object that was added.
+  to_remove: the goal that you gave to add_goal
+remove_all_goals: Takes away every goal that passes a test. This is how you make an existing creature forget something.
+  > self.goal_selector.remove_all_goals(lambda goal: isinstance(goal, PanicGoal))
+  predicate: gets each goal; return True to remove it
+get_available_goals: Every goal that was added, running or not.
+disable_control_flag: Stops every goal that needs this part of the body, until enable_control_flag.
+enable_control_flag: Lets goals use this part of the body again.
+set_control_flag: Allows or forbids the goals that need a part of the body.
+  enabled: False stops them
+# net.minecraft.world.entity.ai.goal.FloatGoal: Keeps the creature's head above water. Nearly every land creature has it, with priority 0.
+init: Swims up when it is in water.
+  mob: the creature, normally self
+# net.minecraft.world.entity.ai.goal.MeleeAttackGoal: Runs to the target and hits it. It needs something in target_selector that chooses a target.
+init: Runs to the target and hits it.
+  mob: the creature that attacks, normally self
+  speed_modifier: How fast it runs at the target. 1.0 is its normal speed.
+  following_target_even_if_not_seen: True keeps chasing when it can't see the target
+  attack_interval: ticks between two hits, normally 20
+# net.minecraft.world.entity.ai.goal.ZombieAttackGoal: Like MeleeAttackGoal, but the arms go up while attacking.
+init: Runs to the target and hits it, with raised arms.
+  speed_modifier: How fast it runs at the target. 1.0 is its normal speed.
+  track_target: True keeps chasing when it can't see the target
+  attack_interval: ticks between two hits, normally 20
+# net.minecraft.world.entity.ai.goal.RandomStrollGoal: Walks to a random place now and then.
+init: Walks to a random place now and then.
+  mob: the creature, normally self
+  speed_modifier: How fast it walks. 1.0 is its normal speed.
+  interval: How long it waits on average, in ticks. Normally 120, which is six seconds.
+  check_no_action_time: True stops walking around when no player has been near for a while
+# net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal: Walks to a random place now and then, but not into water. The usual one for land creatures.
+init: Walks to a random place now and then, but not into water.
+  mob: the creature, normally self
+  speed_modifier: How fast it walks. 1.0 is its normal speed.
+  probability: How often it may choose any place instead of a dry one, from 0 to 1. Normally 0.001.
+# net.minecraft.world.entity.ai.goal.WaterAvoidingRandomFlyingGoal: Flies to a random place now and then. For creatures with a flying navigation, such as parrots.
+init: Flies to a random place now and then.
+  speed_modifier: How fast it flies. 1.0 is its normal speed.
+# net.minecraft.world.entity.ai.goal.RandomSwimmingGoal: Swims to a random place now and then. For water creatures.
+init: Swims to a random place now and then.
+  speed_modifier: How fast it swims. 1.0 is its normal speed.
+  interval: how long it waits on average, in ticks
+# net.minecraft.world.entity.ai.goal.LookAtPlayerGoal: Looks at somebody nearby from time to time. It only turns the head.
+init: Looks at somebody nearby from time to time.
+  mob: the creature, normally self
+  look_at_type: whom to look at, such as Player
+  look_distance: how near they must be, in blocks. Usually 6 to 8.
+  probability: The chance to start, from 0 to 1, each time it is asked (ten times a second). Normally 0.02.
+  only_horizontal: True doesn't look up or down
+# net.minecraft.world.entity.ai.goal.InteractGoal: Like LookAtPlayerGoal, but it also stands still meanwhile.
+init: Stands still and looks at somebody nearby from time to time.
+  look_at_type: whom to look at, such as Player
+  look_distance: how near they must be, in blocks
+  probability: the chance to start, from 0 to 1, each time it is asked (ten times a second)
+# net.minecraft.world.entity.ai.goal.RandomLookAroundGoal: Looks in a random direction now and then.
+init: Looks in a random direction now and then.
+  mob: the creature, normally self
+# net.minecraft.world.entity.ai.goal.PanicGoal: Runs away when it is hurt or burning.
+init: Runs around when it is hurt or burning.
+  mob: the creature, normally self
+  speed_modifier: How fast it runs. 1.0 is its normal speed; animals use 1.25 to 2.
+  panic_causing_damage_types: only panic from these kinds of damage: a damage type tag, or a function that chooses one
+# net.minecraft.world.entity.ai.goal.AvoidEntityGoal: Runs away from a kind of creature, like creepers from cats.
+init: Runs away from a kind of creature.
+  mob: the creature that runs away, normally self
+  avoid_class: whom to run from, such as Player
+  avoid_predicate: gets the other creature; return False to not be afraid of it
+  max_dist: how near they must be, in blocks
+  walk_speed_modifier: speed while they are far (more than 7 blocks)
+  sprint_speed_modifier: speed while they are near
+  predicate_on_avoid_entity: gets the other creature; return False to not be afraid of it
+# net.minecraft.world.entity.ai.goal.TemptGoal: Follows a player who holds certain items, like cows and wheat.
+init: Follows a player who holds certain items.
+  > self.goal_selector.add_goal(3, TemptGoal(self, 1.2, lambda stack: stack.is_(Items.APPLE), False))
+  mob: the creature, normally self
+  speed_modifier: How fast it follows. 1.0 is its normal speed.
+  items: gets the item in the player's hand; return True to follow it
+  can_scare: True makes it stop when the player moves suddenly, like cats do
+  stop_distance: how near it comes to the player, in blocks
+# net.minecraft.world.entity.ai.goal.BreedGoal: Looks for a partner after being fed, and has a baby.
+init: Looks for a partner after being fed.
+  animal: the animal, normally self
+  speed_modifier: How fast it walks to its partner. 1.0 is its normal speed.
+  clazz: the class of possible partners; normally its own
+# net.minecraft.world.entity.ai.goal.FollowParentGoal: Babies walk after a grown-up of their kind.
+init: Babies walk after a grown-up of their kind.
+  animal: the animal, normally self
+  speed_modifier: How fast the baby follows. 1.0 is its normal speed.
+# net.minecraft.world.entity.ai.goal.FollowOwnerGoal: A tame animal follows its owner, and teleports when it is left far behind.
+init: Follows its owner.
+  tamable: the tame animal, normally self
+  speed_modifier: How fast it follows. 1.0 is its normal speed.
+  start_distance: it starts to walk when the owner is further away than this, in blocks. Wolves use 10.
+  stop_distance: it stops when it is this near. Wolves use 2.
+# net.minecraft.world.entity.ai.goal.FollowMobGoal: Follows another kind of creature, like parrots do.
+init: Follows another creature nearby.
+  speed_modifier: How fast it follows. 1.0 is its normal speed.
+  stop_distance: how near it comes, in blocks
+  area_size: how far it looks for somebody to follow, in blocks
+# net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal: A tame animal sits when its owner told it to.
+init: Sits when its owner told it to.
+  mob: the tame animal, normally self
+# net.minecraft.world.entity.ai.goal.LeapAtTargetGoal: Jumps at the target when it is 2 to 4 blocks away, like wolves and spiders.
+init: Jumps at the target when it is 2 to 4 blocks away.
+  mob: the creature, normally self
+  yd: how strong the jump goes up. 0.4 is usual.
+# net.minecraft.world.entity.ai.goal.RangedAttackGoal: Keeps a distance from the target and shoots. The creature needs a perform_ranged_attack method, which does the shooting.
+init: Keeps a distance from the target and shoots at it.
+  mob: the creature, normally self. Its class has to extend RangedAttackMob too.
+  speed_modifier: How fast it walks into range. 1.0 is its normal speed.
+  attack_interval: ticks between two shots. Snow golems use 20.
+  attack_interval_min: ticks between two shots when the target is very near
+  attack_interval_max: ticks between two shots when the target is at the edge of the range
+  attack_radius: how far it can shoot, in blocks
+# net.minecraft.world.entity.ai.goal.RangedBowAttackGoal: Shoots with a bow and walks sideways around the target, like skeletons.
+init: Shoots with a bow and walks sideways around the target.
+  mob: the creature, normally self. It has to hold a bow and extend RangedAttackMob.
+  speed_modifier: How fast it walks into range. 1.0 is its normal speed.
+  attack_interval_min: the shortest time between two shots, in ticks. Skeletons use 20 on hard.
+  attack_radius: how far it can shoot, in blocks
+# net.minecraft.world.entity.ai.goal.RangedCrossbowAttackGoal: Loads a crossbow, aims and shoots, like pillagers.
+init: Loads a crossbow, aims and shoots.
+  speed_modifier: How fast it walks into range. 1.0 is its normal speed.
+  attack_radius: how far it can shoot, in blocks
+# net.minecraft.world.entity.ai.goal.MoveTowardsTargetGoal: Walks towards the target without attacking.
+init: Walks towards the target without attacking.
+  speed_modifier: How fast it walks. 1.0 is its normal speed.
+  within: only when the target is nearer than this, in blocks
+# net.minecraft.world.entity.ai.goal.MoveTowardsRestrictionGoal: Walks back when it is too far from its home. See Mob.set_home_to.
+init: Walks back when it is too far from its home.
+  move_speed_modifier: How fast it walks. 1.0 is its normal speed.
+# net.minecraft.world.entity.ai.goal.MoveToBlockGoal: Looks for a block it likes and walks there. Extend it and write is_valid_target.
+init: Looks for a block and walks there.
+  speed_modifier: How fast it walks. 1.0 is its normal speed.
+  search_range: how far it looks to the sides, in blocks
+  vertical_search_range: how far it looks up and down, in blocks
+is_valid_target: Return True if the block at pos is one it wants to go to.
+  level: the world
+  pos: the block that is being looked at
+# net.minecraft.world.entity.ai.goal.RemoveBlockGoal: Walks to a kind of block and breaks it, like zombies and turtle eggs.
+init: Walks to a kind of block and breaks it.
+  block_to_remove: the kind of block, such as Blocks.TURTLE_EGG
+  speed_modifier: How fast it walks. 1.0 is its normal speed.
+  vertical_search_range: how far it looks up and down, in blocks
+# net.minecraft.world.entity.ai.goal.OpenDoorGoal: Opens wooden doors in its way.
+init: Opens wooden doors in its way. The creature's navigation has to allow doors: see PathNavigation.set_can_open_doors.
+  close_door_after: True closes the door behind it
+# net.minecraft.world.entity.ai.goal.BreakDoorGoal: Breaks wooden doors in its way, like zombies.
+init: Breaks wooden doors in its way.
+  seconds: How long it takes, in ticks although it is called seconds. It is never less than 240.
+  valid_difficulties: gets the world's difficulty; return True if it may break doors in it
+# net.minecraft.world.entity.ai.goal.RestrictSunGoal: Doesn't walk into the sun by day.
+init: Doesn't walk into the sun by day.
+# net.minecraft.world.entity.ai.goal.FleeSunGoal: Looks for shade when it burns in the sun.
+init: Looks for shade when it burns in the sun.
+  speed_modifier: How fast it runs. 1.0 is its normal speed.
+# net.minecraft.world.entity.ai.goal.EatBlockGoal: Eats grass, like sheep.
+init: Eats grass now and then, and calls the creature's ate method.
+# net.minecraft.world.entity.ai.goal.target.TargetGoal: The base of goals that choose whom to attack. They go in target_selector.
+init: The base of goals that choose whom to attack.
+  must_see: True only takes targets it can see
+  must_reach: True only takes targets it can walk to
+# net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal: Chooses the nearest creature of a kind as the target. It goes in target_selector, and something like MeleeAttackGoal does the attacking.
+init: Chooses the nearest creature of a kind as the target.
+  > self.target_selector.add_goal(2, NearestAttackableTargetGoal(self, Player, True))
+  mob: the creature that attacks, normally self
+  target_type: whom to attack, such as Player or Cow
+  must_see: True only takes targets it can see
+  must_reach: True only takes targets it can walk to. This costs more time.
+  random_interval: How long it waits on average between two looks, in ticks. Normally 10; 0 looks every time.
+  selector: gets a possible target and the world; return False to leave it alone
+# net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal: Attacks whoever hurt it. It goes in target_selector.
+init: Attacks whoever hurt it. Add .set_alert_others() to make its friends help.
+  > self.target_selector.add_goal(1, HurtByTargetGoal(self))
+  mob: the creature, normally self
+  ignore_damage_from_these_types: kinds of creature that it never fights back against
+set_alert_others: Others of its kind nearby attack too.
+  except_these_types: kinds of creature that don't come to help
+# net.minecraft.world.entity.ai.goal.target.OwnerHurtByTargetGoal: A tame animal attacks whoever hurt its owner. It goes in target_selector.
+init: Attacks whoever hurt its owner.
+  tame_animal: the tame animal, normally self
+# net.minecraft.world.entity.ai.goal.target.OwnerHurtTargetGoal: A tame animal attacks what its owner attacks. It goes in target_selector.
+init: Attacks what its owner attacks.
+  tame_animal: the tame animal, normally self
+# net.minecraft.world.entity.ai.goal.target.NonTameRandomTargetGoal: Attacks a kind of creature, but only while it is not tame, like wild wolves and sheep.
+init: Attacks a kind of creature while it is not tame.
+  target_type: whom to attack, such as Rabbit
+  must_see: True only takes targets it can see
+  subselector: gets a possible target and the world; return False to leave it alone
+# net.minecraft.world.entity.ai.goal.target.ResetUniversalAngerTargetGoal: For angry creatures such as endermen, with the game rule universal_anger.
+init: Attacks any player nearby after one made it angry, if the game rule universal_anger is on.
+  alert_others_of_same_type: True makes the others of its kind angry too
+
+# net.minecraft.world.entity.Mob: A creature with a mind of its own: every animal and monster, but not players.
+register_goals: Decides what this creature does. Write it in your own creature and add goals to self.goal_selector and self.target_selector. The game calls it once, while the creature is being made.
+  > def register_goals(self):
+  >     self.goal_selector.add_goal(0, FloatGoal(self))
+  >     self.goal_selector.add_goal(5, WaterAvoidingRandomStrollGoal(self, 1.0))
+goal_selector: The creature's list of things to do, such as walking and attacking. Whom it attacks goes in target_selector.
+target_selector: The goals that choose whom to attack. The attack itself goes in goal_selector.
+navigation: Finds the way and walks: self.navigation.move_to(target, 1.0)
+look_control: Turns the head: self.look_control.set_look_at(entity)
+move_control: Moves the body one step at a time. For walking somewhere, use navigation.
+jump_control: Makes it jump: self.jump_control.jump()
+xp_reward: How much experience it gives when a player kills it. Monsters give 5.
+get_target: Whom it is attacking.
+set_target: Chooses whom to attack.
+  target: the creature to attack, or None to stop
+is_aggressive: Is it attacking right now? Zombies raise their arms then.
+set_aggressive: Shows that it is attacking, for example with raised arms. It doesn't choose a target.
+  flag: True while attacking
+is_no_ai: Is its mind switched off? It then stands still.
+set_no_ai: Switches its mind off or on. Without it, a creature stands still and doesn't even fall.
+  flag: True switches it off
+is_persistence_required: Does it stay in the world when no player is near?
+set_persistence_required: Makes it stay in the world when no player is near. Creatures with a name do this by themselves.
+remove_when_far_away: Return False to keep it in the world when players are far away. Animals do that.
+  dist_sqr: the distance to the nearest player, squared (64 blocks are 4096)
+requires_custom_persistence: Return True to keep it in the world whatever happens, for example while it carries something.
+finalize_spawn: Runs once when it appears in the world. Choose its equipment, color or size here, and call super().
+  level: the world
+  difficulty: how hard the game is at that place
+  spawn_reason: why it appeared, such as EntitySpawnReason.SPAWN_ITEM_USE for a spawn egg
+  group_data: something shared by a group that appears together. Pass it on to super().
+mob_interact: Runs when a player right-clicks it. Return InteractionResult.SUCCESS if something happened, or super()'s answer.
+  player: who clicked
+  hand: the hand that was used. Get the item with player.get_item_in_hand(hand).
+custom_server_ai_step: Runs every tick on the server, after the goals. For anything a goal doesn't fit.
+  level: the world
+get_ambient_sound: The sound it makes now and then. Return None for silence.
+get_ambient_sound_interval: How long it is quiet between two sounds, at least, in ticks. Normally 80.
+play_ambient_sound: Makes its usual sound now.
+populate_default_equipment_slots: Gives it its weapons and armor when it appears.
+  random: for random choices
+  difficulty: how hard the game is at that place
+set_can_pick_up_loot: Lets it pick up and wear items from the ground.
+  can_pick_up_loot: True allows it
+can_pick_up_loot: May it pick up items from the ground?
+wants_to_pick_up: Return True for the items it should pick up.
+  item_stack: the item on the ground
+set_guaranteed_drop: Makes it always drop what it has in this place, undamaged.
+  slot: which piece, such as EquipmentSlot.MAINHAND
+set_drop_chance: How likely it drops what it has in this place.
+  slot: which piece, such as EquipmentSlot.HEAD
+  percent: from 0 to 1. Normally 0.085. More than 1 drops it undamaged.
+create_mob_attributes: The starting values that every creature has. Add yours to it, or use the options of mod.entity.
+create_navigation: Chooses how it finds its way. Return a FlyingPathNavigation for flying ones, or a WaterBoundPathNavigation for fish.
+  level: the world
+set_pathfinding_malus: Makes it like or avoid a kind of ground when it chooses its way.
+  path_type: the kind of ground, such as PathType.WATER
+  cost: 0 is no problem, 8 is avoided if there is another way, and -1 is never
+get_pathfinding_malus: How much it avoids a kind of ground. -1 is never.
+look_at: Turns its body and head towards something, at once.
+  entity: what to look at
+  y_max: the most degrees to turn sideways
+  x_max: the most degrees to turn up or down
+is_within_melee_attack_range: Is this creature near enough to hit?
+do_hurt_target: Hits another creature with its attack damage and what it holds. Returns whether it hurt.
+  level: the world
+  target: whom to hit
+set_home_to: Gives it a home that it doesn't leave, if it has a goal such as MoveTowardsRestrictionGoal.
+  new_center: the middle of its home
+  radius: how far it may go, in blocks
+has_home: Does it have a home it stays near?
+clear_home: Lets it go anywhere again.
+convert_to: Turns it into another kind of creature, like a zombie that drowns.
+  entity_type: what it becomes
+  params: what it keeps, such as its equipment. See ConversionParams.single.
+  after_conversion: gets the new creature, to change it before it appears
+set_item_slot_and_drop_when_killed: Gives it an item that it always drops when it dies.
+  slot: where, such as EquipmentSlot.MAINHAND
+get_sensing: Remembers for a moment what it can see. self.sensing.has_line_of_sight(entity) is faster than asking the creature.
+set_baby: Makes it a baby or a grown-up. Only some kinds can be babies.
+get_max_head_x_rot: How far it can look up and down, in degrees.
+get_max_head_y_rot: How far it can turn its head sideways, in degrees.
+get_max_spawn_cluster_size: How many can appear together in nature.
+check_mob_spawn_rules: The rule most creatures use for where they can appear: on something solid.
+is_left_handed: Does it hold things in its left hand?
+# net.minecraft.world.entity.PathfinderMob: A creature that walks. Most goals need one of these.
+get_walk_target_value: How much it likes to be at a place. Higher is better; the random walks choose the best of some places.
+  pos: the place
+is_path_finding: Is it walking somewhere?
+is_panicking: Is it running around in panic?
+# net.minecraft.world.entity.ai.navigation.PathNavigation: Finds the way for a creature and walks it.
+move_to: Walks somewhere. Returns False if there is no way. It only starts the walk; is_done says when it has ended.
+  > self.navigation.move_to(player, 1.2)
+  target: who or what to walk to. It goes where they are now; call it again to follow them.
+  x: east (+) and west (-)
+  y: height
+  z: south (+) and north (-)
+  speed_modifier: How fast it walks. 1.0 is its normal speed.
+  reach_range: how near is near enough, in blocks
+  new_path: a way from create_path
+create_path: Finds a way without walking it. Returns None if there is none.
+  pos: where to
+  target: who or what to go to
+  reach_range: how near is near enough, in blocks
+  max_path_length: how far it looks, in blocks
+stop: Stops walking.
+is_done: Has it arrived, or given up?
+is_in_progress: Is it walking somewhere?
+get_path: The way it is walking.
+set_can_float: Lets it swim when its way goes through water.
+  can_float: True allows it
+set_can_open_doors: Lets its way go through closed wooden doors. It also needs an OpenDoorGoal.
+  can_open_doors: True allows it
+set_speed_modifier: Changes the speed while it is walking.
+  speed_modifier: 1.0 is its normal speed
+is_stuck: Is it trying to walk but not getting anywhere?
+get_target_pos: Where it is walking to.
+is_stable_destination: Can it stand there?
+recompute_path: Finds the way again, because the world changed.
+# net.minecraft.world.entity.ai.control.LookControl: Turns a creature's head.
+set_look_at: Turns the head towards something. Call it every tick to keep looking.
+  target: what to look at
+  vec: the place to look at
+  x: east (+) and west (-)
+  y: height
+  z: south (+) and north (-)
+  y_max_rot_speed: how far it can turn sideways in one tick, in degrees. Normally 10.
+  x_max_rot_angle: how far it can look up and down, in degrees
+is_looking_at_target: Is the head still turning towards something?
+# net.minecraft.world.entity.ai.control.MoveControl: Moves a creature's body, straight and without looking for a way. Extend it to make another way of moving.
+set_wanted_position: Goes straight to a place, also into walls. Use navigation.move_to to go around things.
+  x: east (+) and west (-)
+  y: height
+  z: south (+) and north (-)
+  speed_modifier: 1.0 is its normal speed
+strafe: Walks forwards and sideways without turning, like skeletons.
+  forwards: forwards (+) or back (-), from -1 to 1
+  right: right (-) or left (+), from -1 to 1
+has_wanted: Is it going somewhere?
+tick: Runs every tick and moves the creature. This is what you write in your own.
+# net.minecraft.world.entity.ai.control.JumpControl: Makes a creature jump.
+jump: Jumps in the next tick, if it stands on something.
+# net.minecraft.world.entity.AgeableMob: A creature that can be a baby and grows up.
+get_age: Below 0 it is a baby, and the number is how many ticks are left until it has grown up. Above 0 it can't have babies again for that many ticks.
+set_age: Makes it younger or older.
+  new_age: Below 0 is a baby (-24000 grows up in 20 minutes), 0 is grown up, and above 0 waits that many ticks before it can have babies again.
+age_up: Makes a baby grow up sooner.
+  seconds: how much older it gets, in seconds
+  forced: True shows green particles, as after feeding
+get_breed_offspring: Makes the baby of two animals. Return a new one of your kind, or None.
+  > return MY_ANIMAL.create(level, EntitySpawnReason.BREEDING)
+  level: the world
+  partner: the other parent
+can_breed: Is it ready to have babies?
+# net.minecraft.world.entity.animal.Animal: A peaceful creature that can be fed and have babies.
+is_food: Return True for the items it eats. Feeding it makes it look for a partner, or grow.
+  item_stack: what the player holds
+can_mate: Can these two have a baby together?
+  partner: the other animal
+is_in_love: Was it fed, and is it looking for a partner?
+set_in_love: Makes it look for a partner for 30 seconds, with hearts.
+  player: who fed it, or None
+reset_love: Stops looking for a partner.
+get_love_cause: The player who fed it.
+create_animal_attributes: The starting values of animals. Add yours to it, or use the options of mod.entity.
+spawn_child_from_breeding: Puts the baby of two animals in the world and makes both wait before the next.
+  partner: the other parent
+check_animal_spawn_rules: The rule animals use for where they can appear: on grass, with light.
+# net.minecraft.world.entity.TamableAnimal: An animal that can belong to a player, like wolves and cats.
+is_tame: Does it belong to somebody?
+set_tame: Makes it tame or wild. To give it to a player, use tame.
+  is_tame: True for tame
+  include_side_effects: True also changes what comes with it, such as the health of a wolf
+tame: Gives it to a player.
+  player: the new owner
+get_owner: The player it belongs to, if they are in the world.
+is_owned_by: Does it belong to this one?
+set_ordered_to_sit: Tells it to sit or to stand up. It needs a SitWhenOrderedToGoal.
+  ordered_to_sit: True to sit
+is_ordered_to_sit: Was it told to sit?
+is_in_sitting_pose: Does it look like it is sitting?
+set_in_sitting_pose: Changes only how it looks. To make it sit, use set_ordered_to_sit.
+wants_to_attack: Return False for targets it should leave alone, even when its owner attacks them.
+  target: whom it could attack
+  owner: its owner
+spawn_taming_particles: Shows hearts or smoke.
+  success: True for hearts, False for smoke
+# net.minecraft.world.entity.monster.Monster: A creature that is against players and appears in the dark.
+create_monster_attributes: The starting values of monsters, with attack damage. Add yours to it, or use the options of mod.entity.
+check_monster_spawn_rules: The rule monsters use for where they can appear: in the dark, and not in peaceful.
+check_any_light_monster_spawn_rules: Like check_monster_spawn_rules, but also in the light.
+is_dark_enough_to_spawn: Is it dark enough here for monsters?
+# net.minecraft.world.entity.monster.RangedAttackMob: Add this to a creature that shoots, for RangedAttackGoal and RangedBowAttackGoal.
+perform_ranged_attack: Shoots. Write it in your creature: make the arrow or whatever it is, and add it to the world.
+  target: whom to shoot at
+  power: How strong the shot is, from 0 to 1. RangedAttackGoal gives more for targets that are further away.
+
+# net.minecraft.world.entity.Entity: Anything in the world that is not a block: players, creatures, arrows, items on the ground, boats.
+tick: Runs every tick (20 times a second), on the server and on the player's computer. Call super().tick() when you write your own.
+level: The world it is in.
+random: For random numbers: self.random.next_float()
+tick_count: How many ticks it has existed since it was loaded.
+fall_distance: How far it has fallen so far, in blocks. Set it to 0 to prevent fall damage.
+no_physics: True lets it move through blocks.
+on_ground: Is it standing on something?
+hurt_server: Hurts it. Returns whether it did.
+  > target.hurt_server(world, world.damage_sources().magic(), 4)
+  level: the world
+  source: what hurts it, from level.damage_sources()
+  damage: in half hearts, before armor
+get_delta_movement: How it moves, in blocks per tick.
+set_delta_movement: Changes how it moves. For a push, also set needs_sync = True on players, so that they feel it.
+  delta_movement: blocks per tick in each direction
+  xd: east (+) or west (-), in blocks per tick
+  yd: up (+) or down (-), in blocks per tick. A jump is 0.42.
+  zd: south (+) or north (-), in blocks per tick
+add_delta_movement: Adds a push to how it moves.
+  xd: east (+) or west (-), in blocks per tick
+  yd: up (+) or down (-), in blocks per tick
+  zd: south (+) or north (-), in blocks per tick
+push: Pushes it.
+  xa: east (+) or west (-), in blocks per tick
+  ya: up (+) or down (-), in blocks per tick
+  za: south (+) or north (-), in blocks per tick
+  entity: the one that pushes; both move apart
+needs_sync: Set it to True after changing how a player moves, so that their computer is told.
+get_x: East (+) and west (-).
+get_y: Height of its feet.
+get_z: South (+) and north (-).
+get_eye_y: Height of its eyes.
+get_eye_position: Where its eyes are.
+get_look_angle: The direction it looks in, one block long. Multiply it to get a place in front: player.look_angle * 5
+get_view_vector: The direction it looks in, one block long.
+  a: between two ticks, from 0 to 1. Use 1.
+get_x_rot: How far it looks up or down, in degrees: -90 is up, 90 is down.
+set_x_rot: Makes it look up or down.
+  x_rot: in degrees: -90 is up, 90 is down
+get_y_rot: The direction it faces, in degrees: 0 is south, 90 west, 180 north and -90 east.
+set_y_rot: Turns it.
+  y_rot: in degrees: 0 is south, 90 west, 180 north and -90 east
+set_pos: Moves it at once, without looking whether there is room. For players, use teleport_to.
+  x: east (+) and west (-)
+  y: height of its feet
+  z: south (+) and north (-)
+snap_to: Puts it somewhere before it is added to the world, so that it doesn't glide there.
+  x: east (+) and west (-)
+  y: height of its feet
+  z: south (+) and north (-)
+  y_rot: the direction it faces, in degrees
+  x_rot: looking up (-) or down (+), in degrees
+teleport_to: Moves it at once, together with who rides it.
+  x: east (+) and west (-)
+  y: height of its feet
+  z: south (+) and north (-)
+move: Moves it, stopping at blocks.
+  mover_type: why it moves: MoverType.SELF for by itself
+  delta: how far, in blocks
+distance_to: How far away something is, in blocks.
+distance_to_sqr: The distance multiplied by itself, which is faster to work out. Compare it with 8 * 8 to ask for 8 blocks.
+discard: Takes it out of the world, without dying or dropping anything.
+kill: Kills it at once, with its drops.
+remove: Takes it out of the world.
+  reason: why, which decides what happens to its things. Entity.RemovalReason.DISCARDED is the simple one.
+is_alive: Is it in the world and not dead?
+is_removed: Is it no longer in the world?
+ignite_for_seconds: Sets it on fire.
+  number_of_seconds: how long. A longer fire that already burns stays.
+ignite_for_ticks: Sets it on fire.
+  number_of_ticks: how long; 20 are one second
+clear_fire: Puts out the fire.
+is_on_fire: Is it burning?
+fire_immune: Can fire and lava not hurt it?
+play_sound: Makes a sound here that everybody near can hear.
+  sound: such as SoundEvents.ANVIL_LAND
+  volume: 1.0 is normal. More can be heard from further away.
+  pitch: how high: 1.0 is normal, 0.5 is an octave lower, and 2.0 an octave higher
+is_silent: Was it told to make no sounds?
+set_silent: Makes it quiet, or not.
+is_invisible: Can't it be seen?
+set_invisible: Makes it invisible, or not. The invisibility effect also changes this.
+has_glowing_tag: Was it told to glow through walls?
+set_glowing_tag: Makes its outline shine through walls, or not.
+is_no_gravity: Does it float?
+set_no_gravity: Makes it float, or fall again.
+  no_gravity: True for floating
+is_invulnerable: Was it told that nothing can hurt it?
+set_invulnerable: Makes nothing hurt it, or lets things hurt it again.
+is_in_water: Is some of it in water?
+is_under_water: Are its eyes under water?
+is_in_lava: Is it in lava?
+is_in_water_or_rain: Is it getting wet?
+is_shift_key_down: Is it sneaking?
+is_sprinting: Is it running?
+set_sprinting: Makes it run, or stop running.
+is_swimming: Is it swimming with its whole body?
+is_spectator: Is it a player in spectator mode?
+is_vehicle: Is somebody riding it?
+is_passenger: Is it riding something?
+get_vehicle: What it is riding.
+get_passengers: Who is riding it.
+get_first_passenger: Who sits in front.
+get_controlling_passenger: Who steers it.
+start_riding: Sits down on another one. Returns whether it worked.
+  entity_to_ride: what to sit on
+  entity: what to sit on
+stop_riding: Gets off.
+eject_passengers: Throws off everybody who rides it.
+get_bounding_box: The box it takes up in the world, for finding what touches it.
+get_bb_width: How wide it is, in blocks.
+get_bb_height: How tall it is, in blocks.
+get_dimensions: How big it is.
+  pose: how it stands, such as Pose.CROUCHING
+refresh_dimensions: Works out its size again, after something that changes it.
+get_uuid: Its own id, which stays the same when the game restarts.
+get_id: A short number for it while the game runs. It is different the next time.
+get_type: What kind it is, such as EntityTypes.COW, which is EntityType.COW in Minecraft 26.1.
+get_name: Its name: its own if it has one, or the name of its kind.
+get_custom_name: The name it was given, for example with a name tag.
+set_custom_name: Gives it a name.
+  name: the name, or None to take it away
+set_custom_name_visible: Shows its name also when nobody looks at it.
+has_custom_name: Was it given a name?
+get_display_name: Its name as chat shows it, with the color of its team.
+interact: Runs when a player right-clicks it. For creatures, write mob_interact instead.
+  player: who clicked
+  hand: the hand that was used
+  location: where on it they clicked
+define_synched_data: Tells the game which values the players' computers have to know. With `synced[...]` fields you don't need this.
+  entity_data: add each one with .define(NAME, start value)
+get_entity_data: The values that players' computers know about it.
+on_synced_data_updated: Runs when one of the values that players' computers know has changed.
+  accessor: which one
+read_additional_save_data: Loads your own values with the world. With `saved[...]` fields you don't need this. Call super().
+  input: what was saved. Read with input.get_int_or("name", 0).
+add_additional_save_data: Saves your own values with the world. With `saved[...]` fields you don't need this. Call super().
+  output: write with output.put_int("name", 5)
+handle_entity_event: Runs on the player's computer after broadcast_entity_event on the server. For short effects such as particles.
+  id: the number that was sent
+is_pushable: Can others push it?
+is_pushable: Can others push it?
+is_pickable: Can players point at it? Return True for your own kinds of entity that can be hit or clicked.
+get_default_gravity: How fast it starts to fall, in blocks per tick. Creatures use 0.08.
+cause_fall_damage: Runs when it lands. Return False to take no damage.
+  fall_distance: how far it fell, in blocks
+  damage_modifier: 1.0 is normal damage; hay gives 0.2
+  damage_source: what to hurt it with
+thunder_hit: Runs when lightning hits it.
+  lightning_bolt: the lightning
+player_touch: Runs when a player touches it.
+  player: who touched it
+killed_entity: Runs when it kills somebody.
+get_team: Its team from /team.
+is_allied_to: Are they on the same team?
+closer_than: Is it nearer than this?
+  distance: in blocks
+entity_tags: The words that /tag gave it. They stay with the world.
+entity_tags: The words that /tag gave it. They stay with the world.
+add_tag: Gives it a word that stays with the world, like /tag does.
+remove_tag: Takes a /tag word away.
+get_random_x: A random place on it, for particles.
+  spread: how far around, where 1.0 is its own width
+get_random_y: A random height on it, for particles.
+get_random_z: A random place on it, for particles.
+  spread: how far around, where 1.0 is its own width
+block_position: The block its feet are in.
+get_on_pos: The block it stands on.
+position: Where its feet are.
+get_direction: The side of the world it faces: north, south, east or west.
+is_crouching: Does it look like it is sneaking?
+set_pose: Changes how it stands, such as Pose.SLEEPING.
+get_pose: How it stands.
+damage_sources: Reasons for being hurt, for hurt_server: self.damage_sources().fall()
+game_event: Makes something that sculk sensors hear.
+  event: such as GameEvent.EXPLODE
+registry_access: Everything that data packs can add, such as enchantments.
+get_air_supply: How long it can still hold its breath, in ticks.
+set_air_supply: Changes how long it can still hold its breath, in ticks. 300 is full.
+get_ticks_frozen: How long it has been in powder snow, in ticks. From 140 it hurts.
+set_ticks_frozen: Makes it cold. From 140 it hurts.
+
+# net.minecraft.world.entity.LivingEntity: Everything that has health: players, animals and monsters.
+get_health: Its health now, in half hearts.
+set_health: Changes its health. 0 kills it, and more than its maximum is not possible.
+  health: in half hearts
+get_max_health: Its health when full, in half hearts. Players have 20.
+heal: Gives health back, up to its maximum.
+  heal: in half hearts
+is_dead_or_dying: Does it have no health left?
+die: Runs when it dies. Call super() when you write your own.
+  source: what killed it
+actually_hurt: Takes the damage off its health, after armor. Runs only when it is really hurt.
+  source: what hurts it
+  dmg: in half hearts, before armor and effects
+ai_step: Runs every tick and moves it. Call super() when you write your own.
+add_effect: Gives it a potion effect. Returns whether it changed anything.
+  > player.add_effect(MobEffectInstance(MobEffects.SPEED, 200, 1))
+  new_effect: which one, how long and how strong
+  source: who gave it
+remove_effect: Takes a potion effect away.
+  effect: such as MobEffects.POISON
+remove_all_effects: Takes every potion effect away.
+has_effect: Does it have this potion effect?
+  effect: such as MobEffects.SPEED
+get_effect: A potion effect it has, with the time that is left. None if it doesn't have it.
+  effect: such as MobEffects.SPEED
+get_active_effects: Every potion effect it has.
+get_attribute: One of its values, such as speed or attack damage, to read or change it.
+  attribute: such as Attributes.MOVEMENT_SPEED
+get_attribute_value: One of its values with everything added: armor, effects and so on.
+  attribute: such as Attributes.ATTACK_DAMAGE
+get_attribute_base_value: One of its values before anything is added.
+  attribute: such as Attributes.MAX_HEALTH
+get_attributes: All its values, such as speed and attack damage.
+get_item_in_hand: What it holds in one hand. An empty hand gives an empty stack, not None.
+  hand: InteractionHand.MAIN_HAND or InteractionHand.OFF_HAND
+set_item_in_hand: Puts something in one hand, in place of what is there.
+  hand: InteractionHand.MAIN_HAND or InteractionHand.OFF_HAND
+  item_stack: what to hold; ItemStack.EMPTY for nothing
+get_main_hand_item: What it holds. An empty hand gives an empty stack, not None.
+get_offhand_item: What it holds in the other hand. An empty hand gives an empty stack, not None.
+is_holding: Does it hold this in one of its hands?
+  item: the item to look for
+  item_predicate: gets each hand's stack; return True for the right one
+get_item_by_slot: What it holds or wears in a place.
+  slot: such as EquipmentSlot.HEAD
+set_item_slot: Puts something in a hand or on its body.
+  slot: such as EquipmentSlot.CHEST
+  item_stack: what to put there; ItemStack.EMPTY for nothing
+start_using_item: Starts using what it holds, like drawing a bow or eating.
+  hand: which hand
+is_using_item: Is it using something for a while, like eating, blocking or drawing a bow?
+get_use_item: What it is using right now, or an empty stack.
+get_use_item_remaining_ticks: How long until it has finished using it, in ticks.
+get_ticks_using_item: How long it has been using it, in ticks.
+stop_using_item: Stops using it, without finishing.
+release_using_item: Lets go, for example of a bow, which shoots.
+swing: Swings its arm.
+  hand: which arm
+knockback: Pushes it back, less if it has knockback resistance.
+  power: how strong. A normal hit is 0.4.
+  xd: where the push comes from, east or west. It moves the other way.
+  zd: where the push comes from, south or north. It moves the other way.
+  source: what hurts it
+  damage: how much that hurt
+jump_from_ground: Jumps now.
+get_jump_power: How strong it jumps, in blocks per tick. Normally 0.42.
+has_line_of_sight: Can it see this one, with no blocks in between?
+get_last_hurt_by_mob: Who hurt it last. It forgets after five seconds.
+set_last_hurt_by_mob: Makes it think that this one hurt it.
+get_last_hurt_mob: Whom it hit last.
+get_kill_credit: Who gets the credit when it dies now.
+is_baby: Is it a baby?
+is_sleeping: Is it in a bed?
+is_blocking: Is it holding a shield up?
+is_fall_flying: Is it gliding with an elytra?
+start_sleeping: Lies down in a bed.
+  bed_position: where the bed is
+stop_sleeping: Gets up.
+get_hurt_sound: The sound when it is hurt. Return your own, or None for silence.
+  source: what hurt it
+get_death_sound: The sound when it dies. Return your own, or None for silence.
+get_sound_volume: How loud its sounds are. 1.0 is normal.
+get_voice_pitch: How high its sounds are. Normally around 1.0, and higher for babies.
+make_sound: Makes one of its sounds, with its own volume and pitch.
+  sound: such as SoundEvents.BAT_HURT
+random_teleport: Teleports to a place if it can stand there. Returns whether it worked. For chorus fruit.
+  xx: east (+) and west (-)
+  yy: height; it goes down until it finds ground
+  zz: south (+) and north (-)
+  show_particles: True shows particles where it was
+can_attack: Return False to never attack this one.
+  target: whom it could attack
+can_be_affected: Return False for potion effects that don't work on it.
+  new_effect: the effect that it would get
+is_inverted_heal_and_harm: Does healing hurt it, and harming heal it, like zombies?
+is_sensitive_to_water: Does water hurt it? Return True for creatures like endermen.
+get_base_experience_reward: How much experience it gives when it dies.
+should_drop_experience: Does it give experience? Babies don't.
+drop_custom_death_loot: Drops more things when it dies, besides its loot table.
+  source: what killed it
+  killed_by_player: did a player hurt it shortly before?
+drop: Throws an item on the ground.
+  item_stack: what to drop
+  thrown_from_hand: True throws it forwards
+travel: Moves it for one tick. Write your own for another way of moving, such as flying.
+  input: where it wants to go: sideways, up and forwards
+get_speed: How fast it walks now.
+set_speed: How fast it walks. Its normal speed is Attributes.MOVEMENT_SPEED.
+on_climbable: Is it on a ladder or something like it?
+get_absorption_amount: Its extra yellow hearts, in half hearts.
+set_absorption_amount: Changes its extra yellow hearts, in half hearts.
+get_armor_value: How much armor it has, from 0 to 20 for normal armor.
+hurt_time: How long it still shows red after being hurt, in ticks.
+death_time: How long ago it died, in ticks. It disappears at 20.
+get_arrow_count: How many arrows stick in it.
+set_arrow_count: How many arrows stick in it. Only for show.
+get_ridden_input: Where a creature goes when a player rides it.
+  controller: who rides it
+  self_input: where it wants to go itself
+get_ridden_speed: How fast it goes when a player rides it.
+  controller: who rides it
+is_affected_by_potions: Do splash potions work on it?
+get_scale: How big it is, where 1.0 is normal.
+drop_all_death_loot: Drops everything it leaves behind when it dies.
+
+# net.minecraft.world.level.Level: A world: the overworld, the nether or the end. On the server it is a ServerLevel.
+dimension: Which world this is: compare it with Level.OVERWORLD, Level.NETHER or Level.END.
+is_client_side: Is this the player's own copy of the world? Change things only when it is False.
+is_raining: Is it raining or snowing in this world?
+is_thundering: Is there a thunderstorm?
+is_raining_at: Is rain falling on this place? False under a roof and in deserts.
+  pos: which place
+is_bright_outside: Is it day, with enough light?
+is_dark_outside: Is it night, or dark because of a thunderstorm?
+is_in_world_bounds: Is this place inside the world, not above or below it?
+is_loaded: Is this part of the world loaded? Looking at a place that isn't can make the game slow.
+  pos: which place
+get_scoreboard: The teams and scores of the world.
+get_entity: The entity with this id, or None if it isn't loaded.
+  id: from entity.id; only good while the game runs
+  uuid: from entity.uuid; stays the same
+damage_sources: Reasons for being hurt, for hurt_server: level.damage_sources().fall()
+broadcast_entity_event: Tells the players' computers that something happened to an entity. It arrives in its handle_entity_event.
+  entity: the entity
+  event: a number that both sides understand
+send_block_updated: Tells the players' computers that a block changed, for example its block entity.
+  pos: which one
+  old: the state before
+  current: the state now
+  update_flags: 3 is right nearly always
+play_sound: Makes a sound in the world. world.sound(sound, pos) is easier.
+  except: a player who doesn't hear it, because their own computer already played it; None for everybody
+  source_entity: the entity that makes it
+  pos: where it comes from
+  x: east (+) and west (-)
+  y: height
+  z: south (+) and north (-)
+  sound: such as SoundEvents.ANVIL_LAND
+  sound_event: such as SoundEvents.ANVIL_LAND
+  source: which volume setting it belongs to, such as SoundSource.PLAYERS
+  volume: 1.0 is normal. More can be heard from further away.
+  pitch: how high: 1.0 is normal, 0.5 is an octave lower and 2.0 an octave higher
+play_local_sound: Plays a sound only on this player's computer.
+  volume: 1.0 is normal
+  pitch: how high: 1.0 is normal, 0.5 is an octave lower and 2.0 an octave higher
+  distance_delay: True means far away sounds arrive later, like thunder
+explode: Makes an explosion. world.explosion(pos, power) is easier.
+  source: who or what explodes. It isn't hurt.
+  x: east (+) and west (-)
+  y: height
+  z: south (+) and north (-)
+  r: how strong. A creeper has 3 and TNT 4.
+  fire: True leaves fire behind
+  block_interaction: what happens to blocks: Level.ExplosionInteraction.NONE leaves them alone
+  interaction_type: what happens to blocks: Level.ExplosionInteraction.NONE leaves them alone
+  damage_source: what to hurt with, or None for the usual
+  damage_calculator: decides who and what is hurt, or None for the usual
+update_neighbors_at: Tells the blocks around that something changed here. For redstone.
+  pos: the place that changed
+  source_block: the block that is there
+get_chunk_at: The part of the world (16 x 16 blocks) with this place in it.
+get_chunk: A part of the world (16 x 16 blocks). It is loaded or made if needed.
+  chunk_x: the block's x divided by 16
+  chunk_z: the block's z divided by 16
+add_always_visible_particle: Shows a particle also when the player has them turned down. Only on the player's computer.
+may_interact: May this entity change blocks here? False in protected places.
+random: For random numbers: level.random.next_int(6)
+get_respawn_data: Where the spawn point of the world is.
+# net.minecraft.server.level.ServerLevel: A world on the server. Here you can change things, and every player sees it.
+players: Everybody in this world.
+get_players: The players in this world that pass a test.
+  selector: gets each player; return True to keep them
+  max_results: stop after this many
+get_random_player: One of the players in this world, or None.
+send_particles: Shows particles to everybody nearby. world.particles(...) is easier.
+  particle: such as ParticleTypes.FLAME
+  x: east (+) and west (-)
+  y: height
+  z: south (+) and north (-)
+  count: How many. 0 makes one that flies in the direction of the distances.
+  x_dist: how far they spread east and west, in blocks
+  y_dist: how far they spread up and down, in blocks
+  z_dist: how far they spread south and north, in blocks
+  speed: how fast they fly away
+get_all_entities: Every loaded entity of this world.
+get_entities: The loaded entities of one kind.
+  type: such as EntityTypes.COW, which is EntityType.COW in Minecraft 26.1
+  selector: gets each one; return True to keep it
+  max_results: stop after this many
+  bb: only inside this box
+  except: one that is left out
+is_village: Is this place in a village?
+is_raided: Is there a raid here?
+get_server: The running game.
+get_seed: The number the world was made from.
+set_chunk_forced: Keeps a part of the world loaded when no player is near, like /forceload.
+  chunk_x: the block's x divided by 16
+  chunk_z: the block's z divided by 16
+  forced: False lets it go again
+find_nearest_map_structure: Looks for a structure, such as a village. This can take a while.
+  structure_tag: which kind, such as StructureTags.VILLAGE
+  origin: from where to look
+  max_search_radius: how far, in chunks (16 blocks)
+  create_reference: True skips the ones that nobody has found yet but a map already shows
+get_game_rules: The game rules, such as keep_inventory.
+get_block_ticks: The ticks that blocks asked for. Use schedule_tick to ask for one.
+try_add_fresh_entity_with_passengers: Puts an entity in the world together with everybody who rides it.
+# net.minecraft.world.level.LevelReader: A world that you can look at.
+is_empty_block: Is there no block?
+get_height: How high the ground is there.
+  type: what counts as ground, such as Heightmap.Types.WORLD_SURFACE or MOTION_BLOCKING
+  x: east (+) and west (-)
+  z: south (+) and north (-)
+get_heightmap_pos: The first free place above the ground.
+  type: what counts as ground, such as Heightmap.Types.MOTION_BLOCKING_NO_LEAVES
+  pos: only its x and z are used
+get_sea_level: The height of the sea. 63 in the overworld.
+is_water_at: Is there water?
+get_biome: The biome of a place: level.get_biome(pos).is_(Biomes.DESERT)
+  pos: which place
+get_max_local_raw_brightness: How light it is, from 0 to 15, with the time of day.
+get_brightness: How light it is, from 0 to 15.
+  layer: LightLayer.BLOCK for torches and so on, or LightLayer.SKY
+can_see_sky: Is there nothing above?
+contains_any_liquid: Is there water or lava in this box?
+has_chunk_at: Is this part of the world there already?
+# net.minecraft.world.level.BlockGetter
+get_block_state: The block at a place with its details, such as its direction or whether it is lit.
+  pos: which place
+get_fluid_state: The water or lava at a place.
+  pos: which place
+get_block_entity: What a block remembers, such as the content of a chest. None for blocks that remember nothing.
+  pos: which place
+  type: only this kind; then you get an Optional
+clip: Follows a line until it hits a block. For looking at things; entity.looking_at(distance) is easier.
+  c: from where to where, and what stops it: ClipContext(start, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, entity)
+# net.minecraft.world.level.LevelWriter: A world that you can change.
+set_block(pos, block_state, update_flags): Places a block and lets you choose who is told.
+  pos: where
+  block_state: what to place
+  update_flags: 3 tells the blocks around and the players, which is the usual. 2 only tells the players, and 18 also doesn't change the shape of the blocks around.
+set_block_and_update: Places a block, tells the blocks around, and shows it to the players.
+  pos: where
+  block_state: what to place
+add_fresh_entity: Puts a new entity in the world. Returns whether it worked.
+  entity: one you just made, with its place set
+destroy_block: Breaks a block, with its particles. Returns whether there was one.
+  pos: which one
+  drop_resources: True drops its items
+  breaker: who did it
+remove_block: Takes a block away without drops or particles.
+  pos: which one
+  moved_by_piston: False, except when a piston moves it
+# net.minecraft.world.level.LevelAccessor
+get_game_time: How many ticks this world has run. It never goes back, so it is good for measuring time.
+get_difficulty: Peaceful, easy, normal or hard.
+get_random: For random numbers.
+schedule_tick: Asks for a block's tick to run once, later.
+  pos: which block
+  type: the block that is there now
+  tick_delay: how many ticks to wait; 20 are one second
+level_event: Shows one of the game's ready-made effects with sound, such as a block breaking.
+  type: which one, such as LevelEvent.PARTICLES_DESTROY_BLOCK
+  data: more about it; what it means depends on the effect
+game_event: Makes something that sculk sensors hear.
+add_particle: Shows one particle. Only on the player's computer; world.particles(...) works on both sides.
+  particle: such as ParticleTypes.FLAME
+  x: east (+) and west (-)
+  y: height
+  z: south (+) and north (-)
+  xd: how fast it flies east or west
+  yd: how fast it flies up or down
+  zd: how fast it flies south or north
+# net.minecraft.world.level.EntityGetter
+get_entities_of_class: The entities of one kind inside a box. player.nearby(10, Zombie) is easier.
+  base_class: which kind, such as Zombie
+  bb: the box, such as entity.bounding_box.inflate(10)
+  selector: gets each one; return True to keep it
+get_entities: The entities inside a box.
+  except: one that is left out, or None
+  bb: the box, such as entity.bounding_box.inflate(10)
+  selector: gets each one; return True to keep it
+players: Everybody in this world.
+get_nearest_player: The closest player, or None.
+  source: from where
+  max_dist: how far to look, in blocks; -1 has no limit
+  range: how far to look, in blocks; -1 has no limit
+  filter_out_creative: True leaves out players in creative mode
+  predicate: gets each player; return True to keep them
+has_nearby_alive_player: Is a player this near?
+  range: in blocks
+get_player_by_uuid: The player with this uuid, or None if they aren't in this world.
+
+# net.minecraft.core.BlockPos: The place of a block, in whole numbers. It never changes: above() and the others return a new one.
+init: A place in the world.
+  x: east (+) and west (-)
+  y: height
+  z: south (+) and north (-)
+above: The place above.
+  steps: how many blocks
+below: The place below.
+  steps: how many blocks
+north: The place to the north (z gets smaller).
+south: The place to the south (z gets bigger).
+east: The place to the east (x gets bigger).
+west: The place to the west (x gets smaller).
+relative: The place next to it in a direction.
+  direction: such as Direction.NORTH
+  steps: how many blocks
+offset: Another place, seen from here. pos + (1, 0, 0) does the same.
+  x: how many blocks east (+) or west (-)
+  y: how many blocks up (+) or down (-)
+  z: how many blocks south (+) or north (-)
+containing: The block that an exact position is in.
+between_closed: Every place between two corners. pos.box_to(corner) is easier. The object you get is reused, so call .immutable() to keep one.
+mutable: A place that can change, which is faster in long loops.
+immutable: A copy that never changes. Needed to keep a place from a loop of the game.
+as_long: The place as one number, for saving it. BlockPos.of turns it back.
+of: The place that as_long turned into a number.
+# net.minecraft.core.Vec3i
+closer_than: Is it nearer than this?
+  distance: in blocks
+dist_sqr: The distance multiplied by itself. Compare it with 8 * 8 to ask for 8 blocks.
+dist_manhattan: The distance when you can only walk along x, y and z.
+get_x: East (+) and west (-).
+get_y: Height.
+get_z: South (+) and north (-).
+# net.minecraft.world.phys.Vec3: An exact position, or a direction with a length. It never changes: add() and the others return a new one, and so do +, - and *.
+init: An exact position, or a direction.
+  x: east (+) and west (-)
+  y: up (+) and down (-)
+  z: south (+) and north (-)
+add: Both together. a + b does the same.
+subtract: The way from the other one to this one. a - b does the same.
+scale: Makes it longer or shorter. a * 2 does the same.
+  scale: 2 is twice as long, and -1 points the other way
+normalize: The same direction, one block long.
+length: How long it is.
+length_sqr: Its length multiplied by itself, which is faster to work out.
+distance_to: How far away the other one is, in blocks.
+distance_to_sqr: The distance multiplied by itself. Compare it with 8 * 8 to ask for 8 blocks.
+horizontal_distance: How long it is without looking at the height.
+at_center_of: The middle of a block.
+at_bottom_center_of: The middle of the floor of a block.
+dot: How much two directions point the same way: 1 is the same, 0 is sideways and -1 is opposite, when both are one block long.
+cross: A direction that is sideways to both.
+lerp: A place on the way to another one.
+  a: how far, from 0 (here) to 1 (there)
+multiply: Multiplies each part with its own number.
+y_rot: Turns it to the side.
+  radians: how far. 180 degrees are 3.14.
+x_rot: Turns it up or down.
+  radians: how far. 180 degrees are 3.14.
+direction_from_rotation: The direction for two angles, one block long.
+  rot_x: up (-) or down (+), in degrees
+  rot_y: 0 is south, 90 west, 180 north and -90 east
+# net.minecraft.world.phys.AABB: A box in the world, for finding what is inside it.
+init: A box between two corners, or around one block.
+inflate: A bigger box, by this much on every side.
+  amount_to_add_in_all_directions: in blocks
+deflate: A smaller box, by this much on every side.
+  amount: in blocks
+move: The same box somewhere else.
+expand_towards: The box and the way it moves along, for finding what it will hit.
+intersects: Do the two touch?
+contains: Is this position inside?
+get_center: The middle of the box.
+of_size: A box around a position.
+  center: its middle
+  size_x: how wide it is, in blocks
+  size_y: how tall it is, in blocks
+  size_z: how deep it is, in blocks
+# net.minecraft.core.Direction: One of the six sides: DOWN, UP, NORTH, SOUTH, WEST and EAST.
+get_opposite: The other side: SOUTH for NORTH.
+get_clock_wise: The next side to the right: EAST for NORTH.
+get_counter_clock_wise: The next side to the left: WEST for NORTH.
+get_axis: The line it is on: Direction.Axis.X, Y or Z.
+to_y_rot: The side as an angle for y_rot, in degrees.
+from_y_rot: The side that an angle points to.
+get_unit_vec3: The side as a direction, one block long.
+get_unit_vec3i: The side as whole numbers: NORTH is 0, 0, -1.
+get_random: One of the six at random.
+
+# net.minecraft.world.item.ItemStack: Some of an item, as it is in a slot: the item, how many, and its details such as enchantments. An empty slot has an empty stack, not None.
+init: Some of an item.
+  > ItemStack(Items.DIAMOND, 3)
+  item: which item
+  count: how many
+EMPTY: No item. Slots without anything have this, not None.
+is_empty: Is there nothing?
+get_item: The item, without its details. Compare it with ==: stack.item == Items.STICK
+is: Is it this item, or in this group? stack.is_(Items.STICK), stack.is_(ItemTags.PLANKS)
+get_count: How many there are.
+set_count: Changes how many there are.
+  count: 0 makes it empty
+grow: Adds some to it.
+  amount: how many
+shrink: Takes some away. At 0 it is empty.
+  amount: how many
+consume: Takes some away, except from a player in creative mode.
+  amount: how many
+  owner: who uses it, or None
+split: Takes some off and returns them as a new stack.
+  amount: how many
+copy: The same again. Changing one doesn't change the other.
+copy_with_count: The same with another count.
+get_max_stack_size: How many fit in one slot.
+get_damage_value: How much durability is used up.
+set_damage_value: Changes how much durability is used up.
+  value: 0 is like new
+get_max_damage: Its durability when new. 0 for items that don't wear out.
+is_damageable_item: Can it wear out?
+is_damaged: Is some of its durability used up?
+hurt_and_break: Uses up durability, and breaks it when nothing is left. stack.wear(player) is easier.
+  amount: how much
+  owner: who holds it
+  slot: where it is held, for the breaking effect
+get_hover_name: Its name as players see it: its own if it has one.
+get_display_name: Its name with [ ] around it, as chat shows it. Pointing at it shows the item.
+get: One of its details, or None.
+  type: such as DataComponents.CUSTOM_NAME
+get_or_default: One of its details.
+  type: such as DataComponents.LORE
+  default_value: what you get if it has none
+set: Changes one of its details.
+  > stack.set(DataComponents.CUSTOM_NAME, Text("&6Lucky"))
+  type: such as DataComponents.CUSTOM_NAME
+  value: the new value; None takes it away
+has: Does it have this detail?
+remove: Takes one of its details away.
+enchant: Adds an enchantment.
+  enchantment: from the world: world.registry_access().get_or_throw(Enchantments.SHARPNESS)
+  level: how strong
+is_enchanted: Does it have an enchantment?
+has_foil: Does it shine?
+is_same_item: Is it the same item? How many and the details don't matter.
+is_same_item_same_components: Can the two go together in one slot?
+matches: Is everything the same, also how many?
+use_on: Uses it on a block, as a right-click does.
+get_use_duration: How long it can be used without stopping, in ticks. Food has 32.
+get_enchantments: Its enchantments and how strong they are.
+# net.minecraft.world.item.Item: A kind of item. There is only one of each; how many somebody has is in an ItemStack.
+init: A new kind of item. With @mod.item() you don't need this.
+use: Runs when a player right-clicks with it, not on a block. Return InteractionResult.SUCCESS if something happened.
+  level: the world
+  player: who uses it
+  hand: the hand it is in
+use_on: Runs when a player right-clicks a block with it. Return InteractionResult.SUCCESS if something happened, or PASS to let use run.
+  context: the player, the stack and the place: context.player, context.clicked_pos, context.item_in_hand
+interact_living_entity: Runs when a player right-clicks a creature with it.
+  target: the creature
+  type: the hand it is in
+inventory_tick: Runs every tick while somebody carries it.
+  owner: who carries it
+  slot: the hand or armor place it is in, or None
+hurt_enemy: Runs when somebody hits with it.
+  mob: who was hit
+  attacker: who hit
+post_hurt_enemy: Runs after somebody hit with it, for using up durability.
+  mob: who was hit
+  attacker: who hit
+mine_block: Runs when somebody breaks a block with it.
+  state: the block that was broken
+  owner: who broke it
+finish_using_item: Runs when it was used to the end, like food that was eaten. Return what is left in the hand.
+  entity: who used it
+on_use_tick: Runs every tick while it is being used.
+  living_entity: who uses it
+  ticks_remaining: how long until it is finished
+release_using: Runs when somebody lets go before the end, like a bow.
+  remaining_time: how many ticks were left
+get_use_duration: How long it can be used without stopping, in ticks. A bow has 72000, which is as good as forever.
+  user: who uses it
+get_use_animation: How the arm moves while it is used, such as ItemUseAnimation.BOW.
+append_hover_text: Adds lines under its name.
+  > builder.accept(Text("&7Very old"))
+  builder: call builder.accept(text) for each line
+  tooltip_flag: tells whether the player asked for more with F3+H
+get_name: What players see as its name.
+is_foil: Return True to make it shine.
+is_bar_visible: Return True to show the durability bar.
+get_bar_width: How full the durability bar is, from 0 to 13.
+get_bar_color: The color of the durability bar, such as 0x00FF00.
+get_destroy_speed: How fast it breaks a block. 1.0 is like a hand.
+is_correct_tool_for_drops: Does this block drop its items when broken with it?
+get_default_instance: One of it, as a stack.
+get_attack_damage_bonus: More damage for some hits, like the mace after a fall.
+  victim: who is hit
+  damage: the damage so far
+on_crafted_by: Runs when a player crafted it.
+# net.minecraft.world.item.Item.Properties: The options of an item class. @mod.item(...) fills them in for you.
+stacks_to: How many fit in one slot.
+durability: How often it can be used before it breaks.
+fire_resistant: It doesn't burn in lava.
+rarity: The color of its name.
+use_cooldown: How long until it can be used again.
+  seconds: in seconds
+component: Gives every new one a detail.
+craft_remainder: What stays in the crafting grid, like the bucket of milk.
+enchantable: How good its enchantments are.
+# net.minecraft.world.item.ItemCooldowns: Which items a player has to wait for.
+add_cooldown: Stops an item from being used for a while. player.set_cooldown(item, seconds) is easier.
+  time: how long, in ticks
+is_on_cooldown: Does the player still have to wait?
+get_cooldown_percent: How much of the time is left, from 1 to 0.
+# net.minecraft.world.item.context.UseOnContext: Who used an item on which block, and where.
+get_clicked_pos: The block that was clicked.
+get_clicked_face: The side of the block that was clicked.
+get_click_location: The exact place that was clicked.
+get_item_in_hand: The stack that was used.
+get_player: Who used it. None when it was a machine.
+get_level: The world.
+get_hand: The hand that was used.
+get_horizontal_direction: The side of the world the player faces.
+
+# net.minecraft.world.level.block.Block: A kind of block. There is only one of each; what stands in the world is a BlockState.
+init: A new kind of block. With @mod.block() you don't need this.
+default_block_state: The block as it is placed when nothing else is chosen.
+create_block_state_definition: Says which details your block has, such as a direction. Call builder.add(FACING).
+  builder: add each property with .add(...)
+register_default_state: Chooses the values your block's details have at first. Call it in __init__.
+get_state_for_placement: Which state is placed when a player puts it down. Return None to not allow it.
+  context: who places it and where: context.horizontal_direction, context.clicked_pos
+set_placed_by: Runs after somebody placed it.
+  by: who placed it
+step_on: Runs every tick while something stands on it.
+  on_state: the block itself
+  entity: who stands on it
+fall_on: Runs when something falls on it. Call super() to hurt it as usual.
+  fall_distance: how far it fell, in blocks
+animate_tick: Runs now and then on the players' computers. For particles and sounds.
+player_will_destroy: Runs just before a player breaks it.
+player_destroy: Runs after a player broke it, and drops its items.
+  destroyed_with: the tool
+pop_resource: Drops a stack out of a block. world.drop(...) is easier.
+pop_experience: Drops experience out of a block.
+  amount: how much
+box: A shape for get_shape. The numbers go from 0 to 16, so a slab is Block.box(0, 0, 0, 16, 8, 16).
+  min_x: west side, from 0 to 16
+  min_y: bottom, from 0 to 16
+  min_z: north side, from 0 to 16
+  max_x: east side, from 0 to 16
+  max_y: top, from 0 to 16
+  max_z: south side, from 0 to 16
+column: A shape that stands in the middle.
+  size_xz: how wide it is, from 0 to 16
+  min_y: bottom, from 0 to 16
+  max_y: top, from 0 to 16
+get_drops: What it drops, as a list of stacks. It doesn't drop them.
+  tool: what it is broken with
+  breaker: who breaks it, or None
+drop_resources: Drops its items as if it was broken.
+by_item: The block that an item places, or air.
+get_name: What players see as its name.
+was_exploded: Runs after an explosion destroyed it.
+get_state_definition: All states this block can have.
+# net.minecraft.world.level.block.state.BlockBehaviour: What a block does. You write these methods in your own Block class.
+use_without_item: Runs when a player right-clicks it with an empty hand, or when use_item_on had nothing to do. Return InteractionResult.SUCCESS if something happened.
+  state: the block as it is now
+  level: the world
+  pos: where it is
+  player: who clicked
+  hit_result: the side and the exact place that was clicked
+use_item_on: Runs when a player right-clicks it with an item. Return InteractionResult.TRY_WITH_EMPTY_HAND to go on with use_without_item.
+  item_stack: what the player holds
+  state: the block as it is now
+  level: the world
+  pos: where it is
+  player: who clicked
+  hand: the hand that was used
+  hit_result: the side and the exact place that was clicked
+attack: Runs when a player starts to hit it.
+tick: Runs once after level.schedule_tick(pos, block, ticks).
+random_tick: Runs now and then, about once a minute, if the block has random_ticks. For growing.
+is_randomly_ticking: Return True for the states that random_tick should run for.
+on_place: Runs when it is placed, also by commands, and when its state changes.
+  old_state: what was there before
+  moved_by_piston: did a piston push it here?
+neighbor_changed: Runs when a block next to it changes, or the redstone does.
+  block: the block that changed
+  moved_by_piston: did a piston do it?
+update_shape: Return what it becomes when a block next to it changes. Air makes it break. For fences, or torches that lose their wall.
+  ticks: for asking for a tick
+  direction_to_neighbour: the side that changed
+  neighbour_pos: the place that changed
+  neighbour_state: the block that is there now
+can_survive: Return False where it can't stand, like a flower on stone.
+entity_inside: Runs every tick while something is in the block. For blocks that things can walk into.
+  entity: who is in it
+get_shape: Its outline, and what players can click. See Block.box.
+  context: who looks at it
+get_collision_shape: What stops things from walking through. Normally the same as get_shape.
+rotate: What it becomes when a structure is turned.
+mirror: What it becomes when a structure is mirrored.
+get_fluid_state: The water in it, for blocks that can be under water.
+affect_neighbors_after_removal: Runs after it was taken away. For telling redstone.
+is_signal_source: Return True if it gives redstone power.
+get_signal: The redstone power it gives to a side, from 0 to 15.
+  direction: the side, seen from the block that asks
+get_direct_signal: The strong redstone power it gives, which goes through a block.
+has_analog_output_signal: Return True if a comparator can read it.
+get_analog_output_signal: What a comparator reads, from 0 to 15.
+on_projectile_hit: Runs when an arrow or something like it hits it.
+  projectile: what hit it
+  block_hit: the side and the exact place
+get_render_shape: Return RenderShape.INVISIBLE to not draw its model.
+can_be_replaced: Can another block be placed in its place, like tall grass?
+get_clone_item_stack: What the middle mouse button gives.
+is_pathfindable: Can creatures walk through it?
+get_menu_provider: The container screen that it opens.
+spawn_after_break: Runs when it was broken, for experience.
+propagates_skylight_down: Does the light of the sky go through?
+on_explosion_hit: Runs when an explosion reaches it.
+  on_hit: call it for each stack to drop
+# net.minecraft.world.level.block.state.BlockBehaviour.Properties: The options of a block class. @mod.block(...) fills them in for you.
+of: Options with the usual values.
+of_full_copy: The options of another block.
+strength: How long it takes to break, and how strong it is against explosions.
+  destroy_time: Stone is 1.5, obsidian 50, and -1 can't be broken
+  explosion_resistance: stone has 6
+no_collision: Things can walk through it.
+no_occlusion: You can see through some of it, so the blocks behind are drawn.
+light_level: How much it shines.
+  light_emission: gets the state; return a number from 0 to 15
+random_ticks: Makes random_tick run now and then.
+requires_correct_tool_for_drops: It drops nothing without the right tool.
+instabreak: It breaks at once.
+friction: How slippery it is. Normal is 0.6 and ice 0.98.
+  friction: from 0 to 1
+speed_factor: How fast things walk on it. Soul sand has 0.4.
+jump_factor: How high things jump from it. Honey has 0.5.
+no_loot_table: It drops nothing.
+replaceable: Another block can be placed in its place, like tall grass.
+push_reaction: What a piston does with it.
+sound: How it sounds.
+map_color: Its color on maps.
+ignited_by_lava: Lava can set it on fire.
+# net.minecraft.world.level.block.state.BlockBehaviour.BlockStateBase: A block as it stands in the world, with its details such as its direction. It never changes: set_value returns another one.
+get_block: The kind of block. Compare it with ==: state.block == Blocks.STONE
+is: Is it this block, or in this group? state.is_(Blocks.STONE), state.is_(BlockTags.LOGS)
+is_air: Is it no block?
+get_light_emission: How much it shines, from 0 to 15.
+get_destroy_speed: How long it takes to break. -1 can't be broken.
+is_face_sturdy: Can a torch or something like it stand on this side?
+is_solid_render: Does it hide everything behind it?
+has_block_entity: Does it remember something, like a chest?
+can_be_replaced: Can another block be placed in its place, like tall grass?
+get_collision_shape: What stops things from walking through.
+# net.minecraft.world.level.block.state.StateHolder
+get_value: One of its details: state.get_value(BlockStateProperties.LIT)
+  property: such as BlockStateProperties.FACING
+set_value: The same block with one detail changed. Put the result in the world: world.set_block(pos, state.set_value(LIT, True))
+  property: such as BlockStateProperties.FACING
+  value: the new value
+has_property: Does this block have such a detail?
+cycle: The same block with the next value of a detail.
+get_properties: Every detail this block has.
+# net.minecraft.world.level.block.entity.BlockEntity: What one block in the world remembers. Extend it, and give it to a block with entity=.
+init: What one block in the world remembers.
+  type: made by mod.block(entity=...)
+  world_position: where the block is
+  block_state: the block as it is now
+get_block_pos: Where the block is.
+get_block_state: The block as it is now.
+get_level: The world. None while it is being loaded.
+set_changed: Say that something changed, so that it is saved. `saved[...]` fields do this for you.
+load_additional: Loads your own values. With `saved[...]` fields you don't need this. Call super().
+  input: what was saved. Read with input.get_int_or("name", 0).
+save_additional: Saves your own values. With `saved[...]` fields you don't need this. Call super().
+  output: write with output.put_int("name", 5)
+get_update_packet: What is sent to players when it changes. Return ClientboundBlockEntityDataPacket.create(self).
+get_update_tag: What players get when they come near. Return self.save_custom_only(registries) to send everything.
+pre_remove_side_effects: Runs just before the block is taken away, for dropping what is in it.
+is_removed: Is the block gone?
+# net.minecraft.world.Container: Something with slots for items, such as a chest or an inventory.
+get_container_size: How many slots it has.
+get_item: What is in a slot. An empty slot gives an empty stack, not None.
+  slot: from 0
+set_item: Puts a stack in a slot, in place of what is there.
+  slot: from 0
+  item_stack: ItemStack.EMPTY makes it empty
+remove_item: Takes some out of a slot and returns them.
+  slot: from 0
+  count: how many
+remove_item_no_update: Takes everything out of a slot and returns it, without telling anybody.
+is_empty: Is there nothing in it?
+set_changed: Say that something changed, so that it is saved.
+still_valid: May this player go on using it? Return False when they are too far away.
+can_place_item: Return False for items that don't belong in a slot.
+clear_content: Takes everything out.
+count_item: How many of an item are in it.
+has_any_of: Is one of these items in it?
+# net.minecraft.world.SimpleContainer: Slots for items that aren't part of the world. They aren't saved by themselves.
+init: Some empty slots.
+  size: how many
+  itemstacks: what is in it at first
+add_item: Puts a stack where there is room. Returns what didn't fit.
+can_add_item: Is there room for some of it?
+remove_all_items: Takes everything out and returns it.
+
+# net.minecraft.world.entity.player.Player: A player. On the server it is a ServerPlayer.
+get_inventory: What the player carries: 36 slots, armor and the other hand.
+get_abilities: Whether the player can fly, build and so on. Call on_update_abilities() after changing it.
+on_update_abilities: Tells the player's computer about changed abilities.
+is_creative: Is the player in creative mode?
+get_food_data: The food bar. player.food is easier.
+get_cooldowns: Which items the player has to wait for.
+open_menu: Opens a container screen.
+  provider: makes it, such as SimpleMenuProvider(lambda id, inventory, player: MyMenu(id, inventory), Text("Trash"))
+close_container: Closes the container screen that is open.
+give_experience_points: Gives experience, or takes it away.
+  i: how many points
+give_experience_levels: Gives levels, or takes them away.
+  amount: how many
+experience_level: The number above the experience bar.
+experience_progress: How full the experience bar is, from 0 to 1.
+get_attack_strength_scale: How far the weapon has recovered after the last hit, from 0 to 1.
+  a: between two ticks, from 0 to 1. Use 0.5.
+cause_food_exhaustion: Makes the player hungry. A jump is 0.05, and 4 take away one point of saturation or food.
+send_system_message: Shows a message in chat. player.tell(message) is easier.
+send_overlay_message: Shows a message above the hotbar. player.actionbar(message) is easier.
+award_stat: Counts something in the player's statistics.
+get_game_profile: The player's name, uuid and skin.
+may_build: May the player change blocks? False in adventure mode.
+is_secondary_use_active: Is the player sneaking, to use an item instead of the block?
+is_local_player: Is it the player of this computer?
+start_sleep_in_bed: Goes to sleep, if that is possible here.
+block_interaction_range: How far the player can reach blocks, in blocks.
+can_harm_player: May this player hurt the other one? False for the same team, or when PvP is off.
+container_menu: The container that is open, or the player's own inventory.
+get_last_death_location: Where the player died last.
+drop: Throws a stack on the ground.
+# net.minecraft.server.level.ServerPlayer: A player on the server. Here you can change things, and the player sees it.
+level: The world the player is in.
+connection: Sends data to the player's computer.
+set_game_mode: Changes the game mode.
+  mode: such as GameType.CREATIVE
+teleport_to: Moves the player at once, also to another world.
+get_advancements: What the player has done so far.
+send_system_message: Shows a message in chat. player.tell(message) is easier.
+  overlay: True shows it above the hotbar instead
+set_experience_levels: Changes the number above the experience bar.
+set_experience_points: Changes how full the experience bar is, in points.
+get_respawn_config: Where the player comes back after dying, or None for the spawn point of the world.
+get_stats: The player's statistics.
+get_camera: The entity whose eyes the player looks through.
+set_camera: Lets the player look through the eyes of another entity.
+  new_camera: whose eyes, or None for their own
+has_disconnected: Has the player left?
+create_command_source_stack: For running commands as this player.
+# net.minecraft.world.entity.player.Inventory: What a player carries. Slots 0 to 8 are the hotbar, 9 to 35 the rest.
+add: Puts a stack where there is room, and takes that much off it. Returns whether anything fit. player.give(...) is easier.
+get_selected_item: What is in the hand.
+get_selected_slot: Which hotbar slot is in the hand, from 0 to 8.
+set_selected_slot: Chooses which hotbar slot is in the hand.
+  selected: from 0 to 8
+get_free_slot: The first empty slot, or -1.
+find_slot_matching_item: The slot with this item, or -1.
+contains: Is it in the inventory?
+drop_all: Drops everything.
+clear_or_count_matching_items: Takes items away and returns how many.
+  predicate: gets each stack; return True for the right ones
+  counting_only: True only counts them
+  amount_to_remove: how many at most; -1 takes all
+  craft_slots: the crafting grid, to look there too
+# net.minecraft.world.entity.player.Abilities: What a player can do. Call player.on_update_abilities() after changing something.
+mayfly: Can the player fly by jumping twice?
+flying: Is the player flying?
+invulnerable: Can nothing hurt the player?
+instabuild: Does everything break at once, and nothing get used up, as in creative mode?
+may_build: May the player change blocks?
+set_flying_speed: How fast the player flies. Normally 0.05.
+set_walking_speed: How far the view widens while walking. For the real speed, use player.set_attribute("movement_speed", ...). Normally 0.1.
+# net.minecraft.world.food.FoodData: A player's food bar.
+get_food_level: The food bar, from 0 to 20.
+set_food_level: Changes the food bar.
+  food: from 0 to 20
+get_saturation_level: How long it takes until the food bar goes down.
+set_saturation: Changes how long it takes until the food bar goes down.
+eat: Fills the food bar. player.feed(...) is easier.
+  food: how many half drumsticks
+  saturation_modifier: how long it keeps the player from getting hungry. Bread has 0.6.
+needs_food: Is there room in the food bar?
+add_exhaustion: Makes the player hungry. 4 take away one point of saturation or food.
+# net.minecraft.world.entity.ai.attributes.AttributeInstance: One value of a creature, such as its speed, with everything that changes it.
+get_value: The value with everything added.
+get_base_value: The value before anything is added.
+set_base_value: Changes the value before anything is added. entity.set_attribute(name, value) is easier.
+add_transient_modifier: Changes the value until the game restarts.
+  modifier: AttributeModifier(id, amount, operation)
+add_permanent_modifier: Changes the value and saves that with the world.
+  modifier: AttributeModifier(id, amount, operation)
+add_or_update_transient_modifier: Like add_transient_modifier, but replaces one with the same id.
+remove_modifier: Takes a change away.
+  id: the id it was added with
+has_modifier: Is a change with this id there?
+# net.minecraft.world.entity.ai.attributes.AttributeModifier: A change to a value, such as 20% more speed.
+init: A change to a value.
+  id: a name for it, so that you can take it away again
+  amount: how much
+  operation: ADD_VALUE adds it, ADD_MULTIPLIED_BASE with 0.2 is 20% more of the base, and ADD_MULTIPLIED_TOTAL with 0.2 is 20% more of everything
+# net.minecraft.world.effect.MobEffectInstance: A potion effect on somebody: which one, how long and how strong.
+init: A potion effect to give somebody. entity.add_effect("speed", 10, 2) is easier.
+  effect: such as MobEffects.SPEED
+  duration: in ticks (20 are one second); -1 never ends
+  amplifier: how strong, from 0: 1 is Speed II
+  ambient: True is for beacons: the particles are harder to see
+  visible: False shows no particles
+  show_icon: False doesn't show it in the corner of the screen
+get_effect: Which effect it is.
+get_duration: How long it still lasts, in ticks. -1 never ends.
+get_amplifier: How strong it is, from 0: 1 is Speed II.
+is_infinite_duration: Does it never end?
+# net.minecraft.world.effect.MobEffect: A kind of potion effect. @mod.effect() makes a new one.
+apply_effect_tick: Runs while somebody has it. Return False to end it.
+  mob: who has it
+  amplification: how strong it is, from 0
+should_apply_effect_tick_this_tick: Return True in the ticks when apply_effect_tick should run.
+  tick_count: how many ticks are left
+is_beneficial: Is it a good one?
+on_effect_started: Runs once when somebody gets it.
+# net.minecraft.world.damagesource.DamageSource: Why somebody is hurt, and by whom.
+get_entity: Who did it: the skeleton, not the arrow. None if nobody did.
+get_direct_entity: What touched them: the arrow, not the skeleton. None if nothing did.
+is: Is it this kind of damage? source.is_(DamageTypes.FALL), source.is_(DamageTypeTags.IS_FIRE)
+get_weapon_item: What it was done with, or None.
+get_source_position: Where it came from, or None.
+is_creative_player: Did a player in creative mode do it?
+# net.minecraft.world.damagesource.DamageSources: Ready-made reasons for being hurt. From level.damage_sources() or entity.damage_sources().
+player_attack: Hit by a player.
+mob_attack: Hit by a creature.
+magic: By a potion. Armor doesn't help.
+generic: For no special reason.
+explosion: By an explosion.
+  entity: what exploded
+  cause: who made it explode
+fall: By falling.
+thrown: By something that was thrown.
+  entity: what was thrown
+  owner: who threw it
+arrow: By an arrow.
+indirect_magic: By magic from somebody else.
+  entity: what carried it
+  owner: whose magic it is
+source: By any kind of damage, also your own from a data pack.
+  key: such as DamageTypes.FALL
+  direct_entity: what touched them
+  causing_entity: who did it
+generic_kill: Kills also what can't be hurt.
+# net.minecraft.world.entity.EntityType: A kind of entity, such as "minecraft:cow".
+create: Makes a new one. It isn't in the world until you call level.add_fresh_entity(it).
+  level: the world it will be in
+  reason: why, such as EntitySpawnReason.TRIGGERED
+spawn: Makes a new one and puts it in the world. world.spawn(type, pos) is easier.
+  spawn_pos: the block to put it in
+  spawn_reason: why, such as EntitySpawnReason.TRIGGERED
+get_description: What players see as its name.
+get_category: Whether it counts as a monster, an animal and so on.
+get_width: How wide it is, in blocks.
+get_height: How tall it is, in blocks.
+# net.minecraft.world.entity.projectile.Projectile: Something that flies: arrows, snowballs, fireballs.
+shoot: Lets it fly in a direction.
+  xd: east (+) or west (-)
+  yd: up (+) or down (-)
+  zd: south (+) or north (-)
+  pow: how fast, in blocks per tick. A full bow has 3 and a snowball 1.5.
+  uncertainty: how much it misses. 0 is exact and 1 is like a player.
+shoot_from_rotation: Lets it fly where somebody looks.
+  source: who shoots
+  x_rot: up (-) or down (+), in degrees; use source.x_rot
+  y_rot: which way, in degrees; use source.y_rot
+  y_offset: a little higher (-) or lower (+), in degrees; normally 0
+  pow: how fast, in blocks per tick. A full bow has 3 and a snowball 1.5.
+  uncertainty: how much it misses. 0 is exact and 1 is like a player.
+on_hit: Runs when it hits anything. super() calls on_hit_entity or on_hit_block.
+  hit_result: what and where
+on_hit_entity: Runs when it hits an entity: hit_result.entity
+on_hit_block: Runs when it hits a block: hit_result.block_pos
+get_owner: Who shot it.
+set_owner: Says who shot it.
+can_hit_entity: Return False for those it flies through.
+# net.minecraft.world.entity.projectile.arrow.AbstractArrow: Arrows and tridents.
+set_base_damage: How much it hurts, multiplied with its speed. Normally 2, which is about 6 half hearts from a full bow.
+is_crit_arrow: Does it have the particles and extra damage of a full bow?
+set_crit_arrow: Gives it the particles and extra damage of a full bow.
+pickup: Who can pick it up, such as AbstractArrow.Pickup.ALLOWED.
+get_default_pickup_item: What you get by picking it up.
+# net.minecraft.world.entity.item.ItemEntity: A stack on the ground.
+init: A stack for the ground. world.drop(...) is easier.
+  x: east (+) and west (-)
+  y: height
+  z: south (+) and north (-)
+  item_stack: what it is
+get_item: The stack.
+set_item: Changes the stack.
+set_pick_up_delay: How long nobody can pick it up.
+  ticks: 20 are one second
+set_never_pick_up: Nobody can pick it up.
+set_unlimited_lifetime: It doesn't disappear after five minutes.
+get_age: How long it has been there, in ticks. It disappears at 6000.
+set_thrower: Says who threw it.
+# net.minecraft.world.entity.OwnableEntity
+get_owner: The player it belongs to, if they are in the world.
+# net.minecraft.world.level.storage.ValueInput: Reads what was saved.
+get_int_or: A whole number.
+  name: the name it was saved with
+  default_value: what you get if there is none
+get_string_or: Text.
+  name: the name it was saved with
+  default_value: what you get if there is none
+get_boolean_or: True or False.
+  name: the name it was saved with
+  default_value: what you get if there is none
+get_float_or: A number.
+get_double_or: A number.
+read: Anything that has a codec, in an Optional.
+  codec: how to read it, such as BlockPos.CODEC
+# net.minecraft.world.level.storage.ValueOutput: Saves values.
+put_int: Saves a whole number.
+put_string: Saves text.
+put_boolean: Saves True or False.
+put_float: Saves a number.
+put_double: Saves a number.
+store: Saves anything that has a codec.
+  codec: how to save it, such as BlockPos.CODEC
+# net.minecraft.world.InteractionResult: The answer of a right-click.
+SUCCESS: Something happened. The arm swings.
+CONSUME: Something happened, but the arm doesn't swing.
+FAIL: Nothing happened, and nothing else is tried.
+PASS: Not for me; try the next thing.
+TRY_WITH_EMPTY_HAND: The item did nothing; go on with use_without_item.
+# net.minecraft.world.phys.HitResult: What a line or an arrow hit.
+get_type: MISS, BLOCK or ENTITY.
+get_location: The exact place.
+# net.minecraft.world.phys.BlockHitResult: Which block was hit, on which side.
+get_block_pos: The block.
+get_direction: The side that was hit.
+is_inside: Did it start inside the block?
+
+# net.minecraft.client.gui.screens.Screen: A screen that covers the game, such as a menu. Extend it to make your own, and show it with open_screen(MyScreen()).
+init: Runs when the screen opens and when the window changes its size. Add your buttons here.
+width: In GUI pixels.
+height: In GUI pixels.
+title: The text you gave to super().__init__.
+font: For measuring text.
+minecraft: The game on this computer.
+on_close: Runs when the player presses Escape. super() closes it.
+tick: Runs 20 times a second while it is open.
+is_pause_screen: Return False to let a game played alone go on behind it.
+should_close_on_esc: Return False to not close it with Escape.
+removed: Runs when it is closed in any way.
+add_renderable_widget: Adds a button or something like it, and draws it. self.button(...) is easier.
+rebuild_widgets: Takes everything away and calls init again.
+extract_background: Draws what is behind the screen: the blurred world.
+key_pressed: Runs when a key is pressed. Return True if it was for you.
+  event: which key: event.key
+mouse_clicked: Runs when a mouse button is pressed. Return True if it was for you.
+  event: where and which button: event.x, event.y, event.button
+  double_click: was it clicked twice quickly?
+# net.minecraft.client.gui.GuiGraphicsExtractor: What you draw with on the screen. The place 0, 0 is at the top left.
+fill: Draws a filled rectangle between two corners. gui.rect(...) is easier.
+  x0: left edge
+  y0: top edge
+  x1: right edge
+  y1: bottom edge
+  col: a color with how solid it is in front: 0xFFFF0000 is red, 0x80FF0000 half see-through red
+text: Draws text. gui.text(text, x, y) is easier.
+  color: a color with how solid it is in front: 0xFFFFFFFF is white
+  drop_shadow: False draws no shadow behind it
+centered_text: Draws text with its middle at x. gui.centered(text, x, y) is easier.
+item: Draws an item, 16 by 16.
+  x: left edge
+  y: top edge
+item_decorations: Draws how many there are and the durability bar over an item.
+blit: Draws a part of a picture. gui.image(...) is easier.
+  texture: such as mod.id("textures/gui/book.png")
+  x: left edge on the screen
+  y: top edge on the screen
+  u: left edge in the picture
+  v: top edge in the picture
+  texture_width: how wide the whole picture is
+  texture_height: how tall the whole picture is
+blit_sprite: Draws a picture from textures/gui/sprites, such as a button.
+  location: such as Identifier.parse("widget/button")
+pose: Moves, turns or stretches what you draw next. Call push_matrix() before and pop_matrix() after.
+enable_scissor: Only draws inside this box from now on, until disable_scissor.
+  x0: left edge
+  y0: top edge
+  x1: right edge
+  y1: bottom edge
+gui_width: Width of the screen. gui.width is the same.
+gui_height: Height of the screen. gui.height is the same.
+horizontal_line: Draws a line from left to right.
+text_with_word_wrap: Draws text on several lines.
+  width: where a new line starts, in GUI pixels
+# net.minecraft.client.gui.Font: Measures text.
+width: How wide a text is, in GUI pixels.
+split: Text cut into lines.
+  max_width: in GUI pixels
+line_height: How tall a line is: 9.
+# net.minecraft.client.Minecraft: The game on a player's own computer. Only for client code; get it with minecraft().
+get_instance: The running game. minecraft() is the same.
+player: The player of this computer. None in the main menu.
+level: The player's own copy of the world. None in the main menu.
+options: The settings.
+gui: The hotbar, chat and so on.
+hit_result: What the player points at.
+get_connection: The way to the server. None in the main menu.
+get_window: The window of the game.
+is_local_server: Is it a game played alone?
+get_singleplayer_server: The server inside this computer, when playing alone. Don't change its world from here.
+execute: Runs something in the game's own thread.
+get_fps: How many pictures are drawn in a second.
+# net.minecraft.client.gui.components.AbstractWidget: A button, a box to type in and the like.
+active: False makes it gray, so that it can't be clicked.
+visible: False hides it.
+set_message: Changes the text on it.
+set_tooltip: Shows text when the mouse is on it.
+  tooltip: Tooltip.create(text)
+is_hovered: Is the mouse on it?
+# net.minecraft.client.gui.components.EditBox: A box to type in.
+get_value: What is written in it.
+set_value: Changes what is written in it.
+set_responder: Calls a function with the text whenever it changes.
+set_max_length: How many letters fit. Normally 32.
+set_hint: Gray text while it is empty.
+# net.minecraft.server.MinecraftServer: The running game: its worlds, players and commands. Playing alone has one too.
+get_player_list: Everybody who is online, and what can be sent to all. server.players is easier.
+get_level: One of the worlds.
+  dimension: such as Level.NETHER
+overworld: The overworld.
+get_all_levels: Every world.
+get_commands: For running commands. server.run(command) is easier.
+is_dedicated_server: Is it a server of its own, not a game played alone?
+get_player_count: How many players are online.
+get_tick_count: How many ticks it has run since it started.
+halt: Stops the server.
+execute: Runs something in the server's own thread.
+# net.minecraft.server.players.PlayerList: Everybody who is online.
+get_players: Everybody who is online.
+get_player_by_name: The player with this name, or None.
+get_player: The player with this uuid, or None.
+broadcast_system_message: Shows a message to everybody. server.broadcast(message) is easier.
+  overlay: True shows it above the hotbar
+is_op: Is this player an operator?
+# net.minecraft.world.inventory.AbstractContainerMenu: What is behind a container screen: its slots, on both sides.
+init: A container with slots.
+  menu_type: your MenuType
+  container_id: the number you were given; pass it on
+add_slot: Adds a slot. Call it in __init__.
+quick_move_stack: Runs on a click with shift. Move the stack with move_item_stack_to, and return a copy of what it was, or ItemStack.EMPTY when nothing moved.
+  slot_index: which slot, from 0 in the order they were added
+move_item_stack_to: Puts a stack in some of the slots, for quick_move_stack. Returns whether anything moved.
+  start_slot: the first one
+  end_slot: the one after the last
+  backwards: True starts at the end
+still_valid: May this player go on using it? Return False when they are too far away.
+removed: Runs when the player closes it.
+get_slot: One of the slots.
+add_standard_inventory_slots: Adds the 36 slots of the player.
+  container: the player's inventory
+  left: left edge of the first one
+  top: top edge of the first one
+click_menu_button: Runs when a button of the screen was pressed. Return True if it did something.
+  button_id: which one
+broadcast_changes: Sends what changed to the player's computer.
+get_carried: What hangs on the mouse.
+slots: All the slots.
+# net.minecraft.world.inventory.Slot: One place for a stack in a container.
+init: One place for a stack.
+  container: where the stack really is
+  slot: which place in it, from 0
+  x: left edge in the picture
+  y: top edge in the picture
+  section: whether it is part of the container or of the player, from 26.4 on
+may_place: Return False for items that don't belong here.
+may_pickup: Return False when it can't be taken.
+get_item: What is in it.
+set: Puts a stack in it.
+has_item: Is something in it?
+on_take: Runs when somebody took it out.
+# net.minecraft.network.chat.Component: Text with colors and more. Text("&cHello") makes one, and normal text works wherever one is needed.
+literal: Text as it is written.
+translatable: Text in the player's own language, from your lang files.
+  key: such as "item.yourmod.ruby"
+  args: what goes in the places of %s
+get_string: The text without colors.
+copy: A copy that you can add to.
+empty: No text.
+# net.minecraft.network.chat.MutableComponent: Text that you can add to.
+append: Adds more text behind it.
+with_color: Gives it a color.
+  color: such as 0xFF0000 for red
+with_style: Gives it a look, such as ChatFormatting.BOLD.
+# net.minecraft.resources.Identifier: A name such as "minecraft:stick": who made it, and what it is.
+parse: Reads an id such as "minecraft:stick". An error if it isn't one.
+try_parse: Reads an id. None if it isn't one.
+from_namespace_and_path: An id from its two parts. mod.id(path) is easier.
+  namespace: the part before the colon
+  path: the part after the colon
+with_default_namespace: An id of the game itself: "stick" is "minecraft:stick".
+get_namespace: The part before the colon.
+get_path: The part after the colon.
+# net.minecraft.util.RandomSource: Random numbers.
+next_int(bound): A whole number from 0, without the last: next_int(6) gives 0 to 5.
+  bound: how many there are
+next_int(origin, bound): A whole number between two, without the last.
+  origin: the smallest
+  bound: one more than the biggest
+next_int_between_inclusive: A whole number between two, with both.
+next_float: A number from 0 to 1. random.next_float() < 0.1 is true in one of ten.
+next_double: A number from 0 to 1.
+next_boolean: True or False.
+next_gaussian: A number around 0; most are between -1 and 1, and big ones are rare.
+triangle: A number around a middle; near ones are more often.
+  mean: the middle
+  spread: how far away at most
+# net.minecraft.world.level.ChunkPos: The place of a chunk, a part of the world of 16 x 16 blocks.
+containing: The chunk that a block is in.
+get_min_block_x: The x of its first block.
+get_min_block_z: The z of its first block.
+# com.mojang.blaze3d.vertex.PoseStack: Where and how big something is drawn in the world. Change it between push_pose and pop_pose.
+push_pose: Remembers how it is now.
+pop_pose: Goes back to what push_pose remembered. Needed once for each push_pose.
+translate: Moves what you draw next, in blocks.
+  xo: east (+) or west (-)
+  yo: up (+) or down (-)
+  zo: south (+) or north (-)
+scale: Makes what you draw next bigger or smaller. 1 changes nothing.
+rotate_around: Turns what you draw next around a point.
+  rotation: such as Axis.YP.rotation_degrees(90)
+  pivot_x: the point to turn around
+  pivot_y: the point to turn around
+  pivot_z: the point to turn around
+# net.minecraft.util.Mth: The game's own math.
+lerp: A number on the way between two.
+  alpha1: how far, from 0 (the first) to 1 (the second)
+  p0: the first
+  p1: the second
+clamp: The number, but not smaller or bigger than allowed.
+floor: The whole number below.
+ceil: The whole number above.
+sin: Sine, fast but a little inexact.
+  i: in radians. 180 degrees are 3.14.
+cos: Cosine, fast but a little inexact.
+  i: in radians. 180 degrees are 3.14.
+wrap_degrees: The same angle between -180 and 180.
+# net.minecraft.nbt.CompoundTag: Saved values with names, as in /data.
+put_int: Stores a whole number.
+put_string: Stores text.
+put_boolean: Stores True or False.
+put: Stores another tag.
+contains: Is there a value with this name?
+get_int_or: A whole number.
+  default_value: what you get if there is none
+get_string_or: Text.
+  default_value: what you get if there is none
+get_boolean_or: True or False.
+get_compound_or_empty: The tag with this name, or an empty one.
+# net.minecraft.world.entity.EntitySpawnReason: Why an entity appears.
+NATURAL: by itself, somewhere dark or green
+SPAWNER: from a spawner
+BREEDING: as a baby
+TRIGGERED: because of something in the game; good for mods
+COMMAND: with /summon
+SPAWN_ITEM_USE: from a spawn egg
+# net.minecraft.world.entity.EquipmentSlot: Where something is held or worn: MAINHAND, OFFHAND, FEET, LEGS, CHEST, HEAD, BODY and SADDLE.
+# net.minecraft.world.InteractionHand: Which hand: MAIN_HAND or OFF_HAND.
+# net.minecraft.world.level.GameType: The game mode: SURVIVAL, CREATIVE, ADVENTURE or SPECTATOR.
+# net.minecraft.sounds.SoundSource: Which volume setting a sound belongs to.
+
+# *
+partial_ticks float: how far this picture is between two ticks, from 0 to 1, for smooth movement
+partial_tick float: how far this picture is between two ticks, from 0 to 1, for smooth movement
+partial_tick_time float: how far this picture is between two ticks, from 0 to 1, for smooth movement
+delta_tracker DeltaTracker: how far this picture is between two ticks, for smooth movement
+speed_modifier float: how fast, where 1.0 is its normal speed
+light_coords int: how light it is there. Pass on the one you got.
+overlay_coords int: for turning red or white. Use OverlayTexture.NO_OVERLAY.
+outline_color int: the color of a glowing outline, or 0 for none
+pose_stack PoseStack: where and how big it is drawn. Change it between push_pose() and pop_pose().
+submit_node_collector SubmitNodeCollector: what you give things to draw to
+graphics GuiGraphicsExtractor: what you draw with
+random RandomSource: for random numbers
+moved_by_piston bool: did a piston do it?
+update_flags int: who is told: 3 for the blocks around and the players, which is the usual; 2 only for the players
+update_limit int: how far a change can go from block to block. 512 is the usual.
+container_id int: the number of the open container. Pass on the one you got.
+volume float: how loud. 1.0 is normal, and more can be heard from further away.
+pitch float: how high: 1.0 is normal, 0.5 is an octave lower and 2.0 an octave higher
+hand InteractionHand: InteractionHand.MAIN_HAND or InteractionHand.OFF_HAND
+x_rot float: up (-) or down (+), in degrees
+y_rot float: which way, in degrees: 0 is south, 90 west, 180 north and -90 east
+source DamageSource: why somebody is hurt, and by whom
+damage_source DamageSource: why somebody is hurt, and by whom
+damage float: in half hearts
+slot EquipmentSlot: such as EquipmentSlot.HEAD or EquipmentSlot.MAINHAND
+item_stack ItemStack: the item, with how many and its details
+hit_result BlockHitResult: the block, its side and the exact place
+spawn_reason EntitySpawnReason: why it appears, such as EntitySpawnReason.NATURAL
+difficulty DifficultyInstance: how hard the game is at that place
+group_data SpawnGroupData: something shared by a group that appears together
+fall_distance float: how far it fell, in blocks
+chunk_x int: the block's x divided by 16
+chunk_z int: the block's z divided by 16
+rotation Rotation: how far to turn: Rotation.CLOCKWISE_90 and so on
+mirror Mirror: how to mirror it
+builder StateDefinition.Builder: add each property with .add(...)
+context BlockPlaceContext: who places it and where: context.horizontal_direction, context.clicked_pos
+context UseOnContext: who used what on which block: context.player, context.clicked_pos, context.item_in_hand
+context CollisionContext: who touches it or looks at it
+entity_data SynchedEntityData.Builder: add each value with .define(NAME, start value)
+input ValueInput: what was saved. Read with input.get_int_or("name", 0).
+output ValueOutput: write with output.put_int("name", 5)
+properties BlockBehaviour.Properties: the block's options. Pass them on to super().
+properties Item.Properties: the item's options. Pass them on to super().
+x_aux float: how fast it flies east or west
+y_aux float: how fast it flies up or down
+z_aux float: how fast it flies south or north
+xa float: how fast it moves east (+) or west (-)
+ya float: how fast it moves up (+) or down (-)
+za float: how fast it moves south (+) or north (-)
+xd float: how fast it moves east (+) or west (-)
+yd float: how fast it moves up (+) or down (-)
+zd float: how fast it moves south (+) or north (-)
+sprites SpriteSet: the pictures of the particle
+sprite SpriteSet: the pictures of the particle
+cam_x float: where the camera is
+cam_y float: where the camera is
+cam_z float: where the camera is
+enchantment_level int: how strong the enchantment is, from 1
+event KeyEvent: which key: event.key
+event MouseButtonEvent: where the mouse is and which button: event.x, event.y, event.button
+double_click bool: was it clicked twice quickly?
+tooltip_flag TooltipFlag: tells whether the player asked for more with F3+H
+flag TooltipFlag: tells whether the player asked for more with F3+H
+direction_to_neighbour Direction: the side where the other block is
+neighbour_pos BlockPos: where the other block is
+neighbour_state BlockState: the other block, as it is now
+neighbor_state BlockState: the other block, as it is now
+neighbor_pos BlockPos: where the other block is
+ticks ScheduledTickAccess: for asking for a tick
+sound SoundEvent: such as SoundEvents.ANVIL_LAND
+source SoundSource: which volume setting it belongs to, such as SoundSource.PLAYERS
+particle ParticleOptions: such as ParticleTypes.FLAME
+attribute Holder: such as Attributes.MAX_HEALTH
+effect Holder: such as MobEffects.SPEED
+prediction Prediction: whether the player's own computer already showed it
+display_context ItemDisplayContext: where it is shown: in a hand, on the ground, on the screen
+registry_access RegistryAccess: everything that data packs can add, such as enchantments
+registries HolderLookup.Provider: everything that data packs can add, such as enchantments
+o object: the other one
+schema Schema: how saved data looked in one version of the game
+output_schema Schema: how saved data looks after the change
+version_key int: the number of a data version, as DataVersion in a saved world
+changes_type bool: does it change what kind of data it is?
+body LivingEntity: the creature that does it
+body PathfinderMob: the creature that does it
+body Mob: the creature that does it
+body Villager: the villager that does it
+body E: the creature that does it
+timestamp long: the time of the world, in ticks
+seed long: random things are worked out from it, so the same number gives the same result
+root ModelPart: the model. Get its parts with root.get_child(name).
+chunk_bb BoundingBox: the part of the world that is being made now. Only place blocks inside it.
+gen_depth int: how many pieces it is away from the first one
+include_data bool: True keeps what the block remembers, such as the items in a chest
+on_ground bool: does it stand on something?
+last_screen Screen: the screen to go back to
+hovered bool: is the mouse on it?
+on_press Button.OnPress: what to do when it is clicked, a function (button)
+user LivingEntity: who uses it
+passenger Entity: who sits on it
+carried ItemStack: what hangs on the mouse
+owner LivingEntity: whom it belongs to
+attacker LivingEntity: who attacks
+attacker Entity: who attacks
+victim Entity: who is attacked
+dimension ResourceKey: which world, such as Level.NETHER
+texture Identifier: a picture, such as "minecraft:textures/item/stick.png"
+sender CommandSourceStack: who ran the command, and where
+parent Schema: the version before
+player ServerPlayer: the player, on the server
+from Vec3: where it starts
+to Vec3: where it ends
+builder SuggestionsBuilder: what is typed so far. Add ideas with .suggest(text).
+tooltip Tooltip: text that is shown when the mouse is on it: Tooltip.create(text)
+
+## For a parameter of this type about which nothing else is known.
+any BlockPos: the place of a block, such as BlockPos(10, 64, -5)
+any BlockState: a block with its details, such as Blocks.OAK_LOG.default_block_state()
+any Vec3: an exact position or a direction, such as Vec3(10.5, 64, -5.5)
+any Block: a kind of block, such as Blocks.STONE
+any Item: a kind of item, such as Items.STICK
+any ItemLike: a kind of item or block, such as Items.STICK
+any ItemStack: an item, with how many and its details
+any EntityType: a kind of entity, such as "zombie"
+any BlockEntityType: a kind of block entity, such as the one of chests
+any Direction: a side, such as Direction.UP
+any Direction.Axis: Direction.Axis.X, Direction.Axis.Y or Direction.Axis.Z
+any Component: text, with its colors
+any Identifier: a name such as "minecraft:stick"
+any Level: a world
+any ServerLevel: a world, on the server
+any ClientLevel: the world, on the player's own computer
+any LevelAccessor: a world
+any BlockGetter: a world, or a part of it, to look at
+any LevelReader: a world, to look at
+any WorldGenLevel: a world while its land is being made
+any ChunkPos: the place of a chunk, a part of the world of 16 x 16 blocks
+any AABB: a box in the world, such as entity.bounding_box
+any BoundingBox: a box of whole blocks
+any MinecraftServer: the running game with its worlds and players
+any Minecraft: the game on this player's own computer
+any Font: for drawing and measuring text
+any Inventory: what the player carries
+any CompoundTag: saved values with names
+any FluidState: the water or lava in a block
+any CommandSourceStack: who ran a command, and where
+any CommandContext: what was typed, and by whom: context.source
+any CommandDispatcher: the list of all commands
+any LootContext: who broke or killed something, with what, and where
+any EntityRendererProvider.Context: what a renderer needs. Pass it on to super().
+any BlockEntityRendererProvider.Context: what a renderer needs
+any CameraRenderState: where the camera is and where it looks
+any Frustum: the part of the world that the camera can see
+any HumanoidArm: HumanoidArm.LEFT or HumanoidArm.RIGHT
+any DyeColor: one of the 16 colors, such as DyeColor.RED
+any Pose: how somebody stands, such as Pose.CROUCHING
+any ResourceManager: the files of all resource packs or data packs
+any ChunkGenerator: what makes the land of a world
+any StringReader: text that is read bit by bit, such as a command
+any FriendlyByteBuf: data on its way between the server and a player
+any RandomSource: for random numbers
+any Explosion: an explosion: where, how strong and by whom
+any Slot: one place for a stack in a container
+any Container: something with slots for items, such as a chest
+any UUID: an id that no two things share, such as entity.uuid
+any VoxelShape: a shape made of boxes, such as Block.box(0, 0, 0, 16, 8, 16)
+any RenderType: how something is drawn, such as solid or see-through
+any MobEffectInstance: a potion effect: which one, how long and how strong
+any FoodProperties: how filling a food is
+any Structure: something that is built when the world is made, such as a village
+any Screen: a screen that covers the game, such as a menu
+any Difficulty: Difficulty.PEACEFUL, EASY, NORMAL or HARD
+any InteractionHand: InteractionHand.MAIN_HAND or InteractionHand.OFF_HAND
+any EquipmentSlot: such as EquipmentSlot.HEAD or EquipmentSlot.MAINHAND
+any GameTestHelper: the place where the test runs
+any ProfilerFiller: measures how long things take
+
+# java.lang.Object
+equals: Are the two the same? In Python, write a == b.
+  obj: the other one
+hash_code: A number for fast searching. The same things have the same one.
+to_string: The text of it. In Python, write str(it).

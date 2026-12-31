@@ -27,8 +27,130 @@ public class PyTool {
             case "index" -> index(Path.of(a[1]), Arrays.asList(a).subList(2, a.length));
             case "widen" -> widenJar(Path.of(a[1]), Path.of(a[2]), Files.readAllLines(Path.of(a[3])));
             case "build" -> System.exit(build(Path.of(a[1])));
+            case "facts" -> facts(Path.of(a[1]), a[2].split(File.pathSeparator));
             case "fits" -> fits(Path.of(a[1]), Path.of(a[2]), a[3].split(File.pathSeparator), a[4].split(File.pathSeparator));
             default -> throw new IllegalArgumentException(a[0]);
+        }
+    }
+
+    // ---------------------------------------------------------------- facts
+
+    /** What the game's own code says about each method and field. */
+    static final class Fact {
+        final Set<String> users = new LinkedHashSet<>(), own = new LinkedHashSet<>(); final Map<Integer, Map<String, Integer>> passed = new TreeMap<>(); final Set<Integer> none = new TreeSet<>(); String value; int calls;
+    }
+
+    static void facts(Path out, String[] jars) throws Exception {
+        var s = new Side(jars); var all = new TreeMap<String, Fact>(); var where = new HashMap<String, String>();
+        var names = new ArrayList<>(s.where.keySet()); Collections.sort(names);
+        for (var n : names) {
+            var c = s.get(n);
+            for (var f : c.fields()) {
+                var x = all.computeIfAbsent(n + "\t" + f.fieldName(), k -> new Fact());
+                f.findAttribute(Attributes.constantValue()).ifPresent(v -> x.value = literal(v.constant().constantValue(), f.fieldType().stringValue()));
+                if (nulls(f, 0).contains(-1)) x.none.add(-1);
+            }
+            for (var m : c.methods()) if (!m.flags().has(AccessFlag.SYNTHETIC)) all.computeIfAbsent(n + "\t" + m.methodName() + m.methodType(), k -> new Fact()).none.addAll(nulls(m, 0));
+        }
+        for (var n : names) {
+            var c = s.get(n);
+            for (var m : c.methods()) {
+                if (m.flags().has(AccessFlag.SYNTHETIC) && !m.methodName().stringValue().startsWith("lambda$")) continue;
+                var me = who(n, m.methodName().stringValue());
+                if (!m.flags().has(AccessFlag.STATIC) && !m.flags().has(AccessFlag.PRIVATE) && m.methodName().stringValue().charAt(0) != '<')
+                    s.walk(n, up -> { var x = up.equals(n) ? null : all.get(up + "\t" + m.methodName() + m.methodType()); if (x != null && !n.matches(".*\\$\\d+.*")) x.own.add(n); }, new HashSet<>());
+                var code = m.code().orElse(null); if (code == null) continue;
+                var is = new ArrayList<CodeElement>(); code.forEach(e -> { if (e instanceof Instruction || e instanceof java.lang.classfile.instruction.LabelTarget) is.add(e); });
+                for (int i = 0; i < is.size(); i++) {
+                    if (is.get(i) instanceof java.lang.classfile.instruction.FieldInstruction f) {
+                        var x = all.get(home(s, where, f.owner().asInternalName(), f.name().stringValue(), f.type().stringValue())); if (x != null) x.users.add(me);
+                    } else if (is.get(i) instanceof java.lang.classfile.instruction.InvokeInstruction v) {
+                        var x = all.get(home(s, where, v.owner().asInternalName(), v.name().stringValue(), v.type().stringValue())); if (x == null) continue;
+                        x.calls++;
+                        if (!v.name().equalsString("<init>") || !me.startsWith(v.owner().asInternalName() + "\u0001")) x.users.add(me);
+                        int at = i - 1; int k = v.typeSymbol().parameterCount();
+                        while (--k >= 0 && at >= 0) { var r = new String[1]; at = back(is, at, r, v.typeSymbol().parameterType(k).descriptorString()); if (at < -1) break; if (r[0] != null) x.passed.computeIfAbsent(k, q -> new HashMap<>()).merge(r[0], 1, Integer::sum); }
+                    }
+                }
+            }
+        }
+        try (var w = new BufferedWriter(new OutputStreamWriter(Files.newOutputStream(out), StandardCharsets.UTF_8))) {
+            for (var e : all.entrySet()) {
+                var x = e.getValue(); if (x.users.isEmpty() && x.own.isEmpty() && x.none.isEmpty() && x.value == null) continue;
+                var p = new StringJoiner("\u0002");
+                x.passed.forEach((k, v) -> {         // how often anything is written there, the usual values, and the smallest and largest number
+                    var usual = new ArrayList<>(v.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(3).toList());
+                    var nums = v.entrySet().stream().filter(z -> z.getKey().matches("-?[\\d.]+(E-?\\d+)?")).sorted(Comparator.comparingDouble(z -> Double.parseDouble(z.getKey()))).toList();
+                    if (!nums.isEmpty()) for (var z : List.of(nums.get(0), nums.get(nums.size() - 1))) if (!usual.contains(z)) usual.add(z);
+                    int total = v.values().stream().mapToInt(z -> z).sum();
+                    if (total > 1) p.add(k + "=" + total + "/" + x.calls + "\u0003" + usual.stream().map(z -> z.getKey() + "\u0004" + z.getValue()).collect(java.util.stream.Collectors.joining("\u0003")));
+                });
+                w.write(e.getKey() + "\t" + pick(x.users, e.getKey().split("\t")[0]) + "\t" + pick(x.own, "") + "\t" + String.join(",", x.none.stream().map(String::valueOf).toList()) + "\t" + (x.value == null ? "" : clean(x.value)) + "\t" + clean(p.toString()) + "\n");
+            }
+        }
+    }
+    /** How many, and the few that say most: other classes, the well known ones with short names, each class once. */
+    static String pick(Set<String> x, String cls) {
+        var seen = new HashSet<String>();
+        var some = x.stream().filter(n -> !n.contains("$") || x.size() < 3).sorted(Comparator.comparing((String n) -> n.startsWith(cls + "\u0001")).thenComparing(n -> n.replaceAll("\u0001.*", "").replaceAll(".*/", "").length()).thenComparing(n -> n)).filter(n -> seen.add(n.replaceAll("\u0001.*", ""))).limit(4).toList();
+        return x.size() + (some.isEmpty() ? "" : " " + String.join(" ", some));
+    }
+    static String who(String cls, String m) { return cls + "\u0001" + (m.startsWith("lambda$") && m.lastIndexOf('$') > 7 ? m.substring(7, m.lastIndexOf('$')) : m); }
+    /** The key of the class that really has this member. */
+    static String home(Side s, Map<String, String> seen, String owner, String name, String desc) {
+        if (s.where.get(owner) == null) return "";
+        boolean method = desc.startsWith("(");
+        return seen.computeIfAbsent(owner + " " + name + desc, k -> {
+            var r = new String[]{ "" };
+            s.walk(owner, n -> { var c = s.get(n); if (c == null || !r[0].isEmpty()) return;
+                if (method) { for (var m : c.methods()) if (m.methodName().equalsString(name) && m.methodType().equalsString(desc)) r[0] = n + "\t" + name + desc; }
+                else for (var f : c.fields()) if (f.fieldName().equalsString(name)) r[0] = n + "\t" + name; }, new HashSet<>());
+            return r[0];
+        });
+    }
+    static String literal(Object v, String type) {
+        if (type.equals("Z")) return v.equals(0) ? "False" : "True";
+        if (type.equals("C") && v instanceof Integer i) return "'" + (char) (int) i + "'";
+        if (v instanceof String s) return s.length() > 60 ? null : '"' + s + '"';
+        if (v instanceof Float || v instanceof Double) { var s = v.toString(); return s; }
+        return v instanceof Number ? v.toString() : null;
+    }
+    /** Which parameters (-1: the result) can be null. */
+    static Set<Integer> nulls(AttributedElement e, int skip) {
+        var out = new TreeSet<Integer>();
+        e.findAttribute(Attributes.runtimeVisibleTypeAnnotations()).ifPresent(x -> { for (var t : x.annotations()) {
+            if (!t.annotation().className().stringValue().endsWith("/Nullable;") || !t.targetPath().isEmpty() && !t.targetPath().stream().allMatch(q -> q.typePathKind() == TypeAnnotation.TypePathComponent.Kind.INNER_TYPE)) continue;
+            switch (t.targetInfo()) { case TypeAnnotation.FormalParameterTarget p -> out.add(p.formalParameterIndex()); case TypeAnnotation.EmptyTarget p -> out.add(-1); default -> { } }
+        } });
+        return out;
+    }
+    /** Walks backwards over the code of one value on the stack; tells what it is if that is written there. Returns where the code before it ends, or -9. */
+    static int back(List<CodeElement> is, int i, String[] r, String type) {
+        if (i < 0) return -9;
+        var none = new String[1];
+        switch (is.get(i)) {
+            case java.lang.classfile.instruction.ConstantInstruction c -> { var v = c.constantValue(); r[0] = v instanceof ConstantDesc && (v instanceof Number || v instanceof String) ? literal(v, type) : v == ConstantDescs.NULL ? "None" : null; return i - 1; }
+            case java.lang.classfile.instruction.LoadInstruction l -> { return i - 1; }
+            case java.lang.classfile.instruction.NewObjectInstruction n -> { return i - 1; }
+            case java.lang.classfile.instruction.FieldInstruction f -> {
+                if (f.opcode() == Opcode.GETSTATIC) { if (f.name().stringValue().matches("[A-Z][A-Z0-9_]+")) r[0] = f.owner().asInternalName().replaceAll(".*[/$]", "") + "." + f.name(); return i - 1; }
+                return f.opcode() == Opcode.GETFIELD ? back(is, i - 1, none, "") : -9;
+            }
+            case java.lang.classfile.instruction.ConvertInstruction c -> { return back(is, i - 1, none, ""); }
+            case java.lang.classfile.instruction.TypeCheckInstruction c -> { return back(is, i - 1, none, ""); }
+            case java.lang.classfile.instruction.ArrayLoadInstruction c -> { int j = back(is, i - 1, none, ""); return j < 0 ? -9 : back(is, j, none, ""); }
+            case java.lang.classfile.instruction.OperatorInstruction o -> {
+                int j = back(is, i - 1, none, ""); var n = o.opcode().name();
+                return n.endsWith("NEG") || n.equals("ARRAYLENGTH") ? j : j < 0 ? -9 : back(is, j, none, "");
+            }
+            case java.lang.classfile.instruction.InvokeDynamicInstruction v -> { int j = i - 1; for (int k = v.typeSymbol().parameterCount(); k > 0; k--) { if (j < 0) return -9; j = back(is, j, none, ""); } return j; }
+            case java.lang.classfile.instruction.InvokeInstruction v -> {
+                boolean init = v.name().equalsString("<init>"); if (v.typeSymbol().returnType().descriptorString().equals("V") && !init) return -9;
+                int j = i - 1; for (int k = v.typeSymbol().parameterCount(); k > 0; k--) { if (j < 0) return -9; j = back(is, j, none, ""); }
+                if (init) return j >= 1 && is.get(j) instanceof java.lang.classfile.instruction.StackInstruction d && d.opcode() == Opcode.DUP && is.get(j - 1) instanceof java.lang.classfile.instruction.NewObjectInstruction ? j - 2 : -9;
+                return v.opcode() == Opcode.INVOKESTATIC ? j : j < 0 ? -9 : back(is, j, none, "");
+            }
+            default -> { return -9; }
         }
     }
 

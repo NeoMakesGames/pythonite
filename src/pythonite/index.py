@@ -6,6 +6,7 @@ opening a project does not need to parse twenty thousand classes.
 from __future__ import annotations
 
 import sqlite3
+import zlib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -260,11 +261,11 @@ class Index:
             pass
 
     @staticmethod
-    def build(tsv: Path, out: Path, ids: dict):
+    def build(tsv: Path, out: Path, ids: dict, facts: Path | None = None):
         tmp = out.with_suffix(".tmp")
         tmp.unlink(missing_ok=True)
         db = sqlite3.connect(str(tmp))
-        db.execute("create table c(name text primary key, body text) without rowid")
+        db.execute("create table c(name text primary key, body blob) without rowid")
         rows, cur = {}, None
         with open(tsv, encoding="utf-8", newline="\n") as f:
             for line in f:
@@ -273,12 +274,26 @@ class Index:
                     cur = rows.setdefault(name, [])
                     cur.clear()
                 cur.append(line)
-        db.executemany("insert into c values(?,?)", ((k, "".join(v)) for k, v in rows.items()))
+        db.executemany("insert into c values(?,?)", ((k, zlib.compress("".join(v).encode(), 6)) for k, v in rows.items()))
         db.execute("create table ids(kind text, names text)")
         db.executemany("insert into ids values(?,?)", ((k, " ".join(sorted(v))) for k, v in ids.items()))
+        db.execute("create table facts(k text primary key, users text, own text, none text, value text, passed text) without rowid")
+        if facts:
+            with open(facts, encoding="utf-8", newline="\n") as f:
+                db.executemany("insert or ignore into facts values(?,?,?,?,?,?)", ((a + "\t" + b, *more) for a, b, *more in (l.rstrip("\n").split("\t") for l in f)))
         db.commit()
         db.close()
         tmp.replace(out)
+
+    def fact(self, cls: str, member: str):
+        """What the game's code shows about a member; see explain.py."""
+        for db in self.dbs:
+            try:
+                r = db.execute("select users, own, none, value, passed from facts where k=?", (f"{cls}\t{member}",)).fetchone()
+            except sqlite3.OperationalError:
+                continue
+            if r:
+                return r
 
     def attach(self, path: Path):
         """Adds the classes of another jar."""
@@ -316,7 +331,7 @@ class Index:
         if name in self.cache:
             return self.cache[name]
         r = next(self.select("select body from c where name=?", (name,)), None)
-        info = self._parse(r[0]) if r else None
+        info = self._parse(zlib.decompress(r[0]).decode()) if r else None
         self.cache[name] = info
         return info
 

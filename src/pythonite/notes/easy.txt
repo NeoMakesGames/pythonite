@@ -1,0 +1,455 @@
+## Pythonite's own functions: what their parameters mean, and what is missing in their short descriptions.
+## Values: seconds are real seconds, health is in half hearts, distances are in blocks.
+
+# pythonite.Mod
+item: A new item. Also a decorator: @mod.item() above a function that runs on right-click, or above a class that extends Item.
+  > RUBY = mod.item("ruby", rarity="rare")
+  id: Its id, such as "ruby". Above a function or class it is the name of that. Don't change it after people have worlds with your mod.
+  name: what players see; made from the id if you leave it out
+  texture: a picture in textures/ without .png, normally the id; or one of the game, such as "minecraft:item/stick"
+  model: the id of a model of yours in resources/, instead of the flat picture
+  color: color of the stand-in picture while you have no texture, such as 0xFF0000
+  max_count: how many fit in one slot, from 1 to 99
+  food: makes it something to eat: how many half drumsticks it fills, or Food(...)
+  durability: how often it can be used before it breaks
+  rarity: the color of its name
+  fireproof: True means it doesn't burn in lava
+  enchantability: how good its enchantments are. Iron has 14 and gold 22.
+  glint: True means it shines like an enchanted item
+  cooldown: seconds before the player can use it again
+  tooltip: gray text under its name; a list for several lines
+  tags: groups of the game that it belongs to, such as ["beacon_payment_items"]
+  tab: the creative tab: the id of one of yours, or "minecraft:combat"
+food: Something to eat.
+  id: its id, such as "pie"
+  food: how many half drumsticks it fills, or Food(...)
+  name: what players see; made from the id if you leave it out
+  texture: a picture in textures/ without .png, normally the id
+  max_count: how many fit in one slot, from 1 to 99
+  tooltip: gray text under its name; a list for several lines
+sword: A sword.
+  id: its id, such as "ruby_sword"
+  material: what it is made of: one from mod.tool_material, or "wood", "stone", "copper", "iron", "gold", "diamond", "netherite"
+  damage: added to the damage of its material, in half hearts
+  speed: how fast it hits: -2.4 is 1.6 hits a second. Nearer to 0 is faster.
+pickaxe: A pickaxe.
+  id: its id, such as "ruby_pickaxe"
+  material: what it is made of: one from mod.tool_material, or a name such as "iron"
+  damage: added to the damage of its material, in half hearts
+  speed: how fast it hits: -2.8 is 1.2 hits a second. How fast it digs comes from the material.
+axe: An axe.
+  id: its id, such as "ruby_axe"
+  material: what it is made of: one from mod.tool_material, or a name such as "iron"
+  damage: added to the damage of its material, in half hearts
+  speed: how fast it hits: -3.0 is one hit a second. How fast it chops comes from the material.
+shovel: A shovel, which also makes paths.
+  id: its id, such as "ruby_shovel"
+  material: what it is made of: one from mod.tool_material, or a name such as "iron"
+  damage: added to the damage of its material, in half hearts
+  speed: how fast it hits: -3.0 is one hit a second. How fast it digs comes from the material.
+hoe: A hoe.
+  id: its id, such as "ruby_hoe"
+  material: what it is made of: one from mod.tool_material, or a name such as "iron"
+  damage: added to the damage of its material, in half hearts
+  speed: how fast it hits: -1.0 is three hits a second
+tool_material: What tools are made of. Pass it as material=.
+  id: its id, such as "ruby"
+  durability: how often a tool can be used. Iron has 250 and diamond 1561.
+  speed: how fast it digs. Iron has 6 and diamond 8.
+  damage: how much its tools hurt more, in half hearts. Iron has 2 and diamond 3.
+  enchantability: how good the enchantments are. Iron has 14 and gold 22.
+  mines_like: it can dig what tools of this material can dig
+  repair: the item that repairs it in an anvil
+armor: Four pieces: HELMET, CHEST, LEGS, BOOTS = mod.armor("ruby", defense=[3, 8, 6, 3])
+  id: the start of the ids: "ruby" makes ruby_helmet, ruby_chestplate and so on
+  defense: armor points of the helmet, chestplate, leggings and boots. Diamond has [3, 8, 6, 3].
+  durability: how long it lasts. Iron has 15 and diamond 33.
+  toughness: protects better against strong hits. Diamond has 2.
+  knockback_resistance: from 0 to 1 for each piece. Netherite has 0.1.
+  enchantability: how good the enchantments are. Iron has 9 and diamond 10.
+  repair: the item that repairs it in an anvil
+  color: color of the stand-in pictures while you have no textures
+block: A new block, with its item. Also a decorator: @mod.block() above a function that runs on right-click, or above a class that extends Block.
+  id: its id, such as "ruby_block". Above a function or class it is the name of that.
+  name: what players see; made from the id if you leave it out
+  texture: a picture in textures/ without .png, normally the id; or one for each side: {"side": ..., "top": ..., "bottom": ...}
+  model: the id of a model of yours in resources/, instead of a cube
+  color: color of the stand-in picture while you have no texture
+  hardness: How long it takes to break. Stone is 1.5, obsidian 50, and -1 can't be broken.
+  resistance: how strong it is against explosions; normally the same as hardness. Stone has 6.
+  tool: the tool that breaks it fast
+  level: the weakest tool that gets the drop
+  needs_tool: True means it drops nothing without the right tool
+  light: how much it shines, from 0 to 15. A torch has 14.
+  sound: how it sounds when you walk on it or break it
+  transparent: True for pictures with parts to see through
+  solid: False lets things walk through it
+  drops: what it drops instead of itself; None for nothing
+  drop_count: how many it drops
+  entity: your BlockEntity class, when each block has to remember something
+  tags: groups of the game that it belongs to, such as ["logs"]
+  tab: the creative tab: the id of one of yours, or "minecraft:building_blocks"
+ore: Makes a block appear underground in new chunks.
+  block: the block to put there
+  size: about how many blocks are together
+  per_chunk: how many groups there are in each chunk (16 x 16 blocks)
+  y: the lowest and the highest place
+  where: "overworld", "nether" or "end"
+shaped: A crafting recipe with a shape.
+  > mod.shaped(SWORD, ["r", "r", "s"], {"r": RUBY, "s": "stick"})
+  result: what you get
+  pattern: one text for each row, with one letter for each item and a space for an empty place
+  key: what each letter means
+  count: how many you get
+  id: a name for the recipe, if there are several for the same item
+shapeless: A crafting recipe where the order doesn't matter.
+  result: what you get
+  ingredients: what goes in; write an item twice if two are needed
+  count: how many you get
+  id: a name for the recipe, if there are several for the same item
+smelt: A furnace recipe.
+  ingredient: what goes in
+  result: what comes out
+  seconds: how long it takes. Normal is 10.
+  xp: how much experience each one gives
+  blasting: True means it also works in a blast furnace, twice as fast
+  id: a name for the recipe, if there are several for the same item
+loot: Adds an item to what the game already drops or hides in chests.
+  table: which one, such as "chests/simple_dungeon", "entities/zombie" or "blocks/grass_block"
+  item: what to add
+  chance: how often it is there, from 0 to 1
+  count: how many
+tag: A named group. Test it with stack.is_(TAG) or state.is_(TAG).
+  id: its id, such as "gems"
+  values: what is in it
+  kind: "item", "block" or "entity_type"
+tab: A creative tab. Put things in it with tab="its id".
+  id: its id
+  name: what players see
+  icon: the item on the tab
+sound: A sound from sounds/<name>.ogg. Play it with world.sound(SOUND, pos).
+  id: its id, and the name of the file
+  files: several files, to play one at random
+  subtitle: text for players who can't hear it
+data: A value stored on every player, entity, world, chunk or block entity: MANA[player] = 5
+  id: a name for it; it is saved under this name
+  default: the value where none was stored
+  type: what kind of value it is, when there is no default
+  saved: False forgets it when the world is closed
+  synced: True means the player's own computer knows it too, for drawing it on the screen
+  keep_on_death: False forgets it when the player dies
+id: mod.id("ruby") is the id "yourmod:ruby".
+  path: the part after the colon
+command: A chat command. The function's parameters become its arguments, and returned text is the answer.
+  name: what to type after the slash, normally the function's name. It can have several words: "home set".
+  permission: who may use it
+every: Runs a function again and again.
+  seconds: how long to wait in between
+  ticks: the same in ticks (20 are one second); use one of the two
+  client: True runs it on each player's own computer instead of the server
+effect: A potion effect; the function (entity, level) runs while it lasts.
+  id: its id, normally the function's name
+  name: what players see
+  kind: decides the color of its name and where it is shown
+  color: color of its particles and of the stand-in picture
+  every: how many seconds are between two runs of the function
+entity: A creature. Goes above a class that extends Monster, Zombie, Animal, Pig...
+  id: its id, normally the name of the class
+  name: what players see
+  texture: a picture in textures/, painted like the one of its parent
+  health: in half hearts. Players and zombies have 20.
+  speed: how fast it walks. Zombies have 0.23 and wolves 0.3.
+  damage: how much its hits hurt, in half hearts
+  armor: armor points, like armor on a player
+  follow_range: how far it sees its target, in blocks
+  knockback_resistance: from 0 to 1, where 1 can't be pushed
+  size: how wide and how tall it is, in blocks
+  category: decides how many there can be, such as "monster" or "creature"
+  fireproof: True means fire and lava don't hurt it
+  spawn_egg: False means there is no egg for it
+  color: color of the egg
+  spawns_in: makes it appear by itself in that dimension
+  spawn_weight: how often, compared with others. Zombies have 95 and endermen 10.
+  group: the fewest and the most that appear together
+  tab: the creative tab of the egg
+key: Runs a function (player) on the player's own computer when a key is pressed.
+  key: the key at first, such as "G", "F5" or "SPACE". Players can change it.
+  name: what it is called in the settings
+  hold: True runs it in every tick while the key is held
+server_call: Called on the player's computer, runs on the server: def f(player, ...)
+client_call: Called on the server, runs on that player's computer: def f(player, ...)
+hud: Draws on the screen in every frame: def f(gui, player)
+config: Settings that players can change in config/yourmod.json. Goes above a class with values.
+test: A test that runs inside the game with `pythonite test`: def f(test)
+  seconds: how long it may take before it has failed
+# pythonite.mixin
+init: Runs a function inside one of the game's own methods.
+  > @mixin(Creeper, "tick", at="tail")
+  target: the class of the game to change
+  method: the name of its method
+  at: "head" runs before it, "tail" at its end, and "return" at every place where it returns
+# pythonite.Food
+init: How filling a food is.
+  nutrition: how many half drumsticks it fills
+  saturation: how long it keeps the player from getting hungry. Bread has 0.6 and golden carrots 1.2.
+  always_edible: True means it can be eaten with a full food bar
+
+# net.minecraft.world.entity.player.Player: A player. On the server it is a ServerPlayer.
+tell: Shows a message in the player's chat.
+  message: text, where &c and the other codes make colors
+actionbar: Shows a message above the hotbar for a short time.
+  message: text, where &c and the other codes make colors
+title: Shows big text in the middle of the screen.
+  title: the big text
+  subtitle: smaller text below it
+  seconds: how long it stays
+give: Gives items. What doesn't fit is dropped at the player's feet.
+  item: an item or its id
+  count: how many
+  stack: a stack, when it has details such as a name
+count_item: How many of an item the player carries.
+  item: an item or its id
+has: Does the player carry at least this many of an item?
+  item: an item or its id
+  count: how many
+take: Takes items away. Returns False, and takes nothing, if the player doesn't have enough.
+  item: an item or its id
+  count: how many
+feed: Fills the food bar.
+  food: how many half drumsticks; a full bar is 20
+  saturation: how long it keeps the player from getting hungry. Bread has 0.6.
+give_xp: Gives experience points.
+  points: how many. The first level needs 7.
+set_cooldown: Stops an item from being used for a while.
+  item: an item or its id
+  seconds: how long
+# net.minecraft.world.entity.Entity: Anything in the world that is not a block: players, creatures, arrows, items on the ground, boats.
+launch: Pushes it. launch(0, 1, 0) throws it up.
+  x: east (+) or west (-), in blocks per tick
+  y: up (+) or down (-), in blocks per tick. A jump is 0.42.
+  z: south (+) or north (-), in blocks per tick
+teleport: Moves it at once, also to another world.
+  pos: where to: a position, a block, another entity or (x, y, z)
+  world: such as server.get_level(Level.NETHER)
+  x: east (+) and west (-)
+  y: height
+  z: south (+) and north (-)
+set_on_fire: Sets it on fire.
+  seconds: how long
+damage: Hurts it.
+  amount: in half hearts, before armor
+  by: who did it, for the message and so that it can fight back
+nearby: Every other entity within a distance.
+  > for z in player.nearby(10, Zombie):
+  radius: how far, in blocks
+  type: only this kind, such as Zombie or Player
+looking_at: The block it looks at, or None if there is none that near.
+  distance: how far it can look, in blocks
+looking_at_entity: The entity it looks at, or None. Blocks in between hide it.
+  distance: how far it can look, in blocks
+# net.minecraft.world.entity.LivingEntity: Everything that has health: players, animals and monsters.
+add_effect(effect, seconds, level, particles): Adds a potion effect.
+  effect: such as "speed" or MobEffects.SPEED
+  seconds: how long
+  level: how strong, as in the game: 2 is Speed II
+  particles: False shows no bubbles
+set_attribute: Changes one of its values.
+  attribute: such as "max_health", "movement_speed" or "scale"
+  value: the new value, before armor and effects are added
+shoot: Fires a projectile where it looks.
+  type: such as "arrow", "snowball" or "fireball"
+  speed: in blocks per tick. An arrow from a full bow has 3.
+# net.minecraft.world.level.BlockGetter
+get_block: The block at a position. Compare it with ==: world.get_block(pos) == Blocks.STONE
+  pos: which place
+get_state: The block at a position with its details, such as its direction or whether it is lit.
+  pos: which place
+is_air: Is there no block?
+  pos: which place
+# net.minecraft.world.level.LevelWriter
+set_block(pos, state): Places a block, in place of what is there.
+  pos: where
+  state: a block, its id, or a state such as BLOCK.default_block_state().set_value(...)
+# net.minecraft.world.level.Level: A world: the overworld, the nether or the end. On the server it is a ServerLevel.
+break_block: Breaks a block, with its particles and sound.
+  pos: which one
+  drop: False drops nothing
+fill: Fills the box between two corners. Returns how many blocks changed.
+  corner: one corner
+  other_corner: the opposite corner
+  state: a block or its id
+spawn: Puts a new entity in the world and returns it.
+  type: its id, such as "zombie", or your own kind
+  pos: where
+strike_lightning: Strikes lightning.
+  pos: where
+  harmless: True only shows it, without fire and damage
+explosion: Makes an explosion.
+  pos: its middle
+  power: how strong. A creeper has 3 and TNT 4.
+  fire: True leaves fire behind
+  break_blocks: False only hurts and pushes
+sound: Plays a sound that players nearby hear.
+  sound: such as "entity.bat.ambient", SoundEvents.BAT_AMBIENT or one of yours
+  pos: where it comes from
+  volume: 1.0 is normal. More can be heard from further away.
+  pitch: how high: 1.0 is normal, 0.5 is an octave lower and 2.0 an octave higher
+particles: Shows particles to everybody nearby.
+  particle: such as "flame" or ParticleTypes.HEART
+  pos: where
+  count: how many
+  spread: how far around, in blocks
+  speed: how fast they fly away
+drop: Drops items on the ground.
+  item: an item or its id
+  pos: where
+  count: how many
+  stack: a stack, when it has details such as a name
+entities_near: Every entity within a distance of a position.
+  pos: the middle
+  radius: how far, in blocks
+nearest_player: The closest player, or None.
+  pos: from where
+  distance: how far to look, in blocks
+surface: The first free block above the ground.
+  x: east (+) and west (-)
+  z: south (+) and north (-)
+broadcast: Shows a message to everyone.
+  message: text, where &c and the other codes make colors
+# net.minecraft.server.MinecraftServer: The running game: its worlds, players and commands. Playing alone has one too.
+run: Runs a command as the server.
+  command: without the slash, such as "time set day"
+broadcast: Shows a message to everyone.
+  message: text, where &c and the other codes make colors
+# net.minecraft.core.BlockPos: The place of a block, in whole numbers. It never changes: above() and the others return a new one.
+up: The position above.
+  n: how many blocks
+down: The position below.
+  n: how many blocks
+box_to: All positions between two corners, corners included.
+  > for p in pos.box_to(pos + (4, 0, 4)):
+  corner: the opposite corner
+sphere: All positions within a distance.
+  radius: how far, in blocks
+# net.minecraft.world.item.ItemStack: Some of an item, as it is in a slot: the item, how many, and its details such as enchantments. An empty slot has an empty stack, not None.
+wear: Uses up durability, and breaks it when nothing is left.
+  holder: who holds it
+  amount: how much
+read: Reads a value stored on this one stack with write.
+  key: the name of the value
+  fallback: what you get if there is none
+write: Stores a value on this one stack. It stays with the stack in chests and on the ground.
+  key: a name for the value
+  value: a number, text, True or False
+# net.minecraft.client.gui.GuiGraphicsExtractor: What you draw with on the screen. The place 0, 0 is at the top left.
+text(text, x, y, color, shadow): Draws text.
+  text: what to write
+  x: left edge
+  y: top edge
+  color: such as 0xFF0000 for red
+  shadow: False draws no shadow behind it
+centered: Draws text with its middle at x.
+  text: what to write
+  x: the middle
+  y: top edge
+  color: such as 0xFF0000 for red
+text_width: How wide a text will be, in GUI pixels.
+  text: what you want to write
+rect: Draws a filled rectangle.
+  x: left edge
+  y: top edge
+  width: in GUI pixels
+  height: in GUI pixels
+  color: such as 0xFF0000 for red, or 0x80000000 for half see-through black
+image: Draws a picture.
+  texture: such as mod.id("textures/gui/book.png")
+  x: left edge
+  y: top edge
+  width: in GUI pixels
+  height: in GUI pixels
+bar: Draws a bar that is partly filled.
+  x: left edge
+  y: top edge
+  width: in GUI pixels
+  height: in GUI pixels
+  amount: how full it is, from 0 to 1
+  color: such as 0xFF0000 for red
+# net.minecraft.client.gui.screens.Screen: A screen that covers the game, such as a menu. Extend it to make your own, and show it with open_screen(MyScreen()).
+draw: Draws your screen. Write it in your own screen; it runs in every frame, after the buttons are drawn.
+  > def draw(self, gui: Gui):
+  >     gui.centered(self.title, self.width // 2, 20)
+  gui: what you draw with
+button: Adds a button.
+  text: what is written on it
+  x: left edge, in GUI pixels
+  y: top edge, in GUI pixels
+  width: in GUI pixels
+  height: in GUI pixels; the game's buttons have 20
+  on_click: the function to call, without ()
+text_box: Adds a box to type in. Its text is box.value.
+  x: left edge, in GUI pixels
+  y: top edge, in GUI pixels
+  width: in GUI pixels
+  height: in GUI pixels; the game's boxes have 20
+  text: what is in it at first
+# net.minecraft.commands.CommandSourceStack: Who ran a command, and where.
+reply: Answers the person who ran a command.
+  message: text, where &c and the other codes make colors
+error: Answers with a red error message.
+# net.minecraft.gametest.framework.GameTestHelper: The small place in the world where a test runs.
+at: Turns a position inside the test area into a world position.
+  x: from 0
+  y: from 0, which is the floor
+  z: from 0
+use_item: Right-clicks with an item, the way a player would.
+  player: from test_player(test)
+  item: an item or its id
+# pythonite.mixin
+wrap_method: Replaces one of the game's own methods; original(...) runs the old one.
+  > @mixin.wrap_method(Creeper, "explode_creeper")
+  > def quiet(self, original):
+  >     self.discard()
+  target: the class of the game to change
+  method: the name of its method
+wrap_call: Replaces one call inside a method; original(...) makes it.
+  target: the class of the game to change
+  method: the name of the method that the call is in
+  call: which call, such as LivingEntity.jump_from_ground
+modify_return: Changes what a method returns: def f(self, result)
+  target: the class of the game to change
+  method: the name of its method
+modify_value: Changes the result of one call inside a method: def f(self, value)
+  target: the class of the game to change
+  method: the name of the method that the call is in
+  call: which call, such as LivingEntity.jump_from_ground
+# pythonite
+sleep: Waits without stopping the game: await sleep(2)
+  seconds: how long
+ticks: Waits without stopping the game: await ticks(10)
+  n: how many ticks; 20 are one second
+background: Runs slow work next to the game, and waits for its result: await background(lambda: load())
+  work: a function without parameters. Don't touch the world in it.
+after: Runs a function once, later.
+  > after(3, lambda: player.tell("Boom"))
+  seconds: how long to wait
+  r: a function without parameters
+server: The running server, or None in the main menu and on a player's computer that joined another one.
+clamp: The number, but not smaller or bigger than allowed.
+  v: the number
+  lo: the smallest that is allowed
+  hi: the biggest that is allowed
+open_screen: Shows a screen of yours on this player's computer. Only for client code.
+  s: such as MyScreen()
+close_screen: Closes the screen that is open. Only for client code.
+minecraft: The game on this player's own computer. Only for client code.
+entity_renderer: Says how your creature is drawn.
+  type: your creature
+  renderer: the class that draws it
+block_entity_renderer: Says how your block entity is drawn.
+  type: your block entity
+  renderer: the class that draws it
+menu_screen: Says which screen belongs to a container.
+  type: your MenuType
+  screen: the class of the screen
+test_player: A player for a test, standing in the test area.
+  t: the test that you were given

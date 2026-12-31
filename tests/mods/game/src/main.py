@@ -460,3 +460,81 @@ def call_mixins(test):
 
 
 mod.shaped(HELMET, ["ddd", "d d"], {"d": "dirt"}, id="helm_from_dirt")
+
+
+# a creature with a model from Blockbench (models/wagger.bbmodel), projectiles, and a block entity that is drawn
+@mod.entity(health=40)
+class Wagger(Monster):
+    def draw(self, pen: Pen):
+        pen.move(y=2).glow(0.3)
+
+
+hit_blocks = 0
+
+
+@mod.entity(gravity=0.01, item="snowball")
+class Pellet(Projectile):
+    def on_hit_entity(self, hit):
+        hit.entity.damage(6, by=self.owner)
+
+    def on_hit_block(self, hit):
+        global hit_blocks
+        hit_blocks += 1
+
+
+class ShelfEntity(BlockEntity):
+    item: saved[ItemStack] = ItemStack.EMPTY
+    spot: saved[BlockPos | None] = BlockPos(1, 2, 3)
+
+    def draw(self, pen: Pen):
+        pen.move(y=1.3).turn(y=pen.age * 3).item(self.item)
+
+
+SHELF = mod.block("shelf", entity=ShelfEntity)
+
+
+@mod.test
+def a_creature_with_a_model(test):
+    w = test.world.spawn(Wagger, test.at(2, 2, 2))
+    assert 1.5 < w.health / 20 and w.bb_height > 0.5 and w.bb_width > 0.2
+    w.play("wag")
+    try:
+        w.play("dance")
+    except Exception as e:
+        assert "wag" in str(e), str(e)
+    else:
+        raise AssertionError("playing an animation that isn't there should fail")
+
+
+@mod.test
+async def projectiles_hit(test):
+    cow = test.world.spawn("cow", test.at(1, 2, 4))
+    before = cow.health
+    shot = test.world.spawn(Pellet, cow.pos + (0, 0.5, -2))
+    shot.set_delta_movement(0, 0, 0.8)
+    await sleep(0.5)
+    assert cow.health == before - 6, f"{before} -> {cow.health}"
+    assert shot.is_removed()
+    was = hit_blocks
+    test.world.set_block(test.at(4, 2, 4), PILE)
+    stopped = test.world.spawn(Pellet, test.at(4, 2, 1))
+    stopped.set_delta_movement(0, 0, 0.8)
+    await sleep(0.5)
+    assert hit_blocks == was + 1 and stopped.is_removed()
+
+
+@mod.test
+def a_drawn_block_entity_tells_the_players(test):
+    w = test.world
+    p = test.at(3, 2, 1)
+    w.set_block(p, SHELF)
+    shelf = w.get_block_entity(p)
+    assert isinstance(shelf, ShelfEntity)
+    shelf.item = ItemStack(Items.DIAMOND)
+    shelf.spot = None
+    tag = shelf.get_update_tag(w.registry_access())
+    assert "diamond" in str(tag), str(tag)
+    again = BlockEntity.load_static(p, shelf.get_block_state(), shelf.save_with_full_metadata(w.registry_access()), w.registry_access())
+    assert isinstance(again, ShelfEntity)
+    assert again.item.item == Items.DIAMOND, str(again.item)
+    assert again.spot is None, f"None was saved, but {again.spot} came back"

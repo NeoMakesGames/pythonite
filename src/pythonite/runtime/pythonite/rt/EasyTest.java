@@ -25,6 +25,30 @@ public final class EasyTest {
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, s);
         player.gameMode.useItem(player, t.getLevel(), s, net.minecraft.world.InteractionHand.MAIN_HAND);
     }
+    /** Presses a button of the container the player has open, found by its text. */
+    public static void press(GameTestHelper t, ServerPlayer player, String label) {
+        var open = container(player);
+        var seen = new java.util.ArrayList<String>();
+        for (var s : open.look()) {
+            if (s.kind() != Menu.Shown.BUTTON) continue;
+            if (s.text().getString().equals(label)) {
+                if (!s.enabled()) throw new IllegalStateException("the button \"" + label + "\" is switched off");
+                open.clickMenuButton(player, s.id());
+                return;
+            }
+            seen.add(s.text().getString());
+        }
+        throw new IllegalStateException("there is no button \"" + label + "\"; there are " + seen);
+    }
+    /** Shift-clicks a slot of the open container. Its own slots come first, in the order they were made,
+     *  then 27 of the player's inventory and 9 of the hotbar. */
+    public static void shift_click(GameTestHelper t, ServerPlayer player, int slot) {
+        container(player).clicked(slot, 0, net.minecraft.world.inventory.ContainerInput.QUICK_MOVE, player);
+    }
+    private static EasyContainer container(ServerPlayer player) {
+        if (player.containerMenu instanceof EasyContainer c) return c;
+        throw new IllegalStateException("the player has no container open");
+    }
     /** Runs one @mod.test: a failed assert or any error fails the test with its message. */
     public static void run_test(GameTestHelper t, boolean finish, Fn.F0<Task<?>> body) {
         Task<?> task;

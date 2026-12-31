@@ -2,7 +2,7 @@
 
 Minecraft is two programs. The **server** has the real world, with its blocks, creatures and inventories. The **client** is on each player's computer; it draws the picture and reads the keyboard. Alone in your own world you run both, but they are still separate.
 
-Everything so far ran on the server. The things in this chapter run on the client.
+Everything so far ran on the server. The things in this chapter run on the client, and [containers](#containers) on both.
 
 | Runs on the server | Runs on the client |
 |---|---|
@@ -119,5 +119,60 @@ def show_book(player: Player):
 def spell_book(player: Player):
     show_book(player)
 ```
+
+## Containers
+
+A machine with slots needs both sides: the server holds the items, and the player's computer draws the window. `@mod.container` lets you write it once:
+
+```python
+class CrusherEntity(BlockEntity):
+    items: saved[Storage] = Storage(2)
+    progress: saved[int] = 0
+    running: saved[bool] = False
+
+    def tick(self):
+        stack = self.items.get_item(0)
+        if not self.running or stack.is_empty():
+            return
+        self.progress += 1
+        if self.progress >= 40:
+            self.progress = 0
+            stack.shrink(1)
+            out = self.items.get_item(1)
+            if out.is_empty():
+                self.items.set_item(1, ItemStack(Items.GRAVEL))
+            else:
+                out.grow(1)
+            self.items.set_changed()
+
+
+@mod.container(title="Crusher")
+def crusher_menu(menu, box: CrusherEntity):
+    menu.slot(box.items, 0, 44, 30, only=Items.COBBLESTONE)
+    menu.slot(box.items, 1, 116, 30, output=True)
+    menu.bar(box.progress / 40, 68, 35, width=42)
+    menu.text(f"Done: {box.progress}/40", 8, 54)
+    if menu.button("Stop" if box.running else "Start", 118, 52):
+        box.running = not box.running
+
+
+CRUSHER = mod.block(entity=CrusherEntity, tool="pickaxe", sound="metal")
+
+
+@CRUSHER.on_use
+def open_crusher(player, pos):
+    crusher_menu.open(player, pos)
+```
+
+![The Crusher window: two slots, a bar, a text and a Start button above the player's inventory](../images/container.png)
+
+- `menu.slot` shows one place of a `Storage`, and `menu.slots` a whole grid. `only=` accepts one kind of item, and `output=True` lets players only take.
+- `menu.text` and `menu.bar` show what is so right now: the function runs again for every picture.
+- `menu.button` is `True` when the player has just pressed it. That happens on the server, so change things only inside this `if`.
+- Shift-click moves items into the slots that take them and back, by itself.
+
+The function places the slots once, when the window opens, so always make the same slots. A container doesn't need a block: `def bag(menu)` can show `BAG[menu.player]`, where `BAG = mod.data("bag", Storage(5))`, and you open it with `bag.open(player)`.
+
+In a [test](13-testing.md), `test.press(player, "Start")` presses a button and `test.shift_click(player, slot)` shift-clicks.
 
 Next: [Minecraft's own classes](10-minecraft-classes.md)

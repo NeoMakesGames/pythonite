@@ -1,11 +1,17 @@
 name: Release
 
-# Pushing a tag such as v0.6.0 publishes a GitHub release with that version's wheel.
-# "Run workflow" publishes the releases of the earlier versions that are still missing.
+# Publishes GitHub releases with the version's wheel.
+# "Run workflow" on main with a version such as 0.6.0: puts that number in the code, commits it and releases it.
+# "Run workflow" with the box empty: publishes the releases of the earlier versions that are still missing.
+# Pushing a tag such as v0.6.0 releases it too, if the code at that tag already has that number.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "New version to release, such as 0.6.0 (empty: publish the missing old ones)"
+        type: string
 
 concurrency:
   group: release
@@ -29,6 +35,7 @@ jobs:
       - name: Build and publish
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
 
@@ -49,6 +56,9 @@ jobs:
               echo "::error::v$1: the code at $2 has another version: $(ls "$out")"
               exit 1
             fi
+            if [ "$2" = HEAD ]; then
+              git push origin HEAD:main     # only now that the wheel builds, the new number goes to main
+            fi
             if [ "$exists" = yes ]; then
               gh release upload "v$1" "$wheel"
             else
@@ -57,8 +67,30 @@ jobs:
             git worktree remove --force "$src"
           }
 
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          # Writes a new number where the code and the guide have it, and commits that.
+          set_version() {
+            [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "\"$1\" is not a version like 0.6.0"
+            [ "$GITHUB_REF" = refs/heads/main ] || fail "choose the main branch to release a new version"
+            ! git rev-parse -q --verify "refs/tags/v$1" > /dev/null || fail "v$1 exists already; choose another number"
+            init=src/pythonite/__init__.py
+            old=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$init")
+            [ "$old" != "$1" ] || return 0
+            [ "$(printf '%s\n%s\n' "$old" "$1" | sort -V | tail -1)" = "$1" ] || fail "$1 is older than the current $old"
+            sed -i "s/^__version__ = .*/__version__ = \"$1\"/" "$init"
+            sed -i "s/pythonite-${old//./\\.}-py3/pythonite-$1-py3/g" docs/guide/01-first-mod.md
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qam "$1"
+          }
+
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             publish "${GITHUB_REF_NAME#v}" "$GITHUB_SHA"
+          elif [ -n "$VERSION" ]; then
+            set_version "$VERSION"
+            publish "$VERSION" HEAD
           else
             # The versions from before this repository was on GitHub, oldest first.
             publish 0.1.0 3328968

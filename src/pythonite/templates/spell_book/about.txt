@@ -1,2 +1,3 @@
 Spell Book
 things on the screen: a mana bar, keys and a screen with buttons
+group: Screens and containers

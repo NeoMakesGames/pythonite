@@ -173,6 +173,18 @@ def test_new_mods(tmp_path, monkeypatch):
     assert cli.main(["new", "Three", "--mc", "1.21"]) == 1 and not (tmp_path / "three").exists()
 
 
+def test_templates_are_listed_in_groups(tmp_path, monkeypatch, capsys):
+    for d, text in {"a": "Loose\nno group", "b": "Screen\nb\ngroup: Screens and containers", "c": "Own\nc\ngroup: Zoo",
+                    "d": "Wand\nd\ngroup: Items and blocks"}.items():
+        (tmp_path / "templates" / d).mkdir(parents=True)
+        (tmp_path / "templates" / d / "about.txt").write_text(text + "\n", encoding="utf-8")
+    monkeypatch.setattr(cli, "HERE", tmp_path)
+    assert cli.main(["template"]) == 0
+    out = capsys.readouterr().out
+    assert [n for n in cli.templates()] == ["Wand", "Screen", "Own", "Loose"]
+    assert "Items and blocks\n  Wand    d\n\nScreens and containers\n  Screen  b\n\nZoo\n  Own     c\n\nOther\n  Loose   no group\n" in out
+
+
 def test_patches():
     """A mod for "26.4" is checked against every 26.4."""
     v = Project(Path("."), minecraft=["26.1", "26.4.1"]).versions

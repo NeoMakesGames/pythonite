@@ -64,13 +64,21 @@ def wanted(a) -> list[str]:
     return ticked[::-1]
 
 
+# the order pythonite template lists them in; a group that isn't here comes after these
+GROUPS = ["Items and blocks", "Creatures and bosses", "Screens and containers"]
+
+
 def templates() -> dict:
-    """The name of each template -> (folder, what it shows)."""
-    out = {}
+    """The name of each template -> (folder, what it shows, its group), group by group.
+
+    about.txt is the name, what it shows, and then maybe "group: ...", each on a line of its own."""
+    found = []
     for f in sorted((HERE / "templates").glob("*/about.txt")):
-        name, about = f.read_text(encoding="utf-8").strip().split("\n", 1)
-        out[name] = f.parent, about.strip()
-    return out
+        name, about, *more = f.read_text(encoding="utf-8").strip().split("\n")
+        group = next((line.split(":", 1)[1].strip() for line in more if line.startswith("group:")), "") or "Other"
+        found.append((name, (f.parent, about.strip(), group)))
+    order = lambda t: (t[1][2] == "Other", GROUPS.index(t[1][2]) if t[1][2] in GROUPS else len(GROUPS), t[1][2], t[0])
+    return dict(sorted(found, key=order))
 
 
 def template(a):
@@ -78,9 +86,13 @@ def template(a):
     have = templates()
     plain = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
     if not a.template:
-        say("Ready-made mods to start from:\n")
-        for n, (_, about) in have.items():
-            say(f"  {n:<16} {about}")
+        say("Ready-made mods to start from:")
+        wide, last = max(map(len, have)), None
+        for n, (_, about, group) in have.items():
+            if group != last:
+                say(f"\n{group}")
+                last = group
+            say(f"  {n:<{wide}}  {about}")
         say(f"\nMake one with:  pythonite template \"{next(iter(have))}\"\nOr with a name of your own:  pythonite template \"{next(iter(have))}\" \"My Mod\"")
         return
     hit = next((n for n in have if plain(n) == plain(a.template)), None)

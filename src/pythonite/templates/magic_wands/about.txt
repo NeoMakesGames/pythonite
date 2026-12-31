@@ -1,2 +1,3 @@
 Magic Wands
 items that do something: lightning, fire, a flying wand and one that costs mana
+group: Items and blocks

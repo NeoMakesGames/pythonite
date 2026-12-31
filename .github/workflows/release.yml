@@ -33,7 +33,10 @@ jobs:
           set -euo pipefail
 
           publish() {     # publish VERSION COMMIT
-            if gh release view "v$1" > /dev/null 2>&1; then
+            name="pythonite-$1-py3-none-any.whl"
+            # A release made on GitHub's "Draft a new release" page exists already, but has no wheel yet.
+            have=$(gh release view "v$1" --json assets --jq '.assets[].name' 2> /dev/null) && exists=yes || exists=no
+            if grep -qxF "$name" <<< "$have"; then
               echo "v$1 is already published"
               return
             fi
@@ -41,12 +44,16 @@ jobs:
             git worktree add --quiet --detach "$src" "$2"
             out=$(mktemp -d)
             python -m build --wheel --outdir "$out" "$src"
-            wheel="$out/pythonite-$1-py3-none-any.whl"
+            wheel="$out/$name"
             if [ ! -f "$wheel" ]; then
               echo "::error::v$1: the code at $2 has another version: $(ls "$out")"
               exit 1
             fi
-            gh release create "v$1" "$wheel" --target "$(git -C "$src" rev-parse HEAD)" --title "Pythonite $1" --notes "Install with: pip install pythonite-$1-py3-none-any.whl"
+            if [ "$exists" = yes ]; then
+              gh release upload "v$1" "$wheel"
+            else
+              gh release create "v$1" "$wheel" --target "$(git -C "$src" rev-parse HEAD)" --title "Pythonite $1" --notes "Install with: pip install $name"
+            fi
             git worktree remove --force "$src"
           }
 

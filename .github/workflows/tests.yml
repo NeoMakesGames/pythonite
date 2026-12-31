@@ -76,7 +76,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      - run: python -m pip install -e . pytest jedi
+      - run: python -m pip install -e . pytest pytest-xdist jedi
       # A cache is private to this repository's workflows; the game's files are never uploaded as artifacts.
       - id: cache
         uses: actions/cache/restore@v6
@@ -97,12 +97,22 @@ jobs:
             ${{ env.PYTHONITE_HOME }}/assets
             ${{ env.PYTHONITE_HOME }}/extracted
           key: ${{ steps.cache.outputs.cache-primary-key }}
+      # Before tests run side by side, so that they don't all prepare the same files at once.
+      - name: Prepare Minecraft
+        run: python -c "import sys; sys.path.insert(0, 'tests'); from conftest import toolchain; toolchain('${{ matrix.mc }}').index"
       # reference.md and the type files are made from the newest version, so only that one can check them.
-      - name: Test
+      - name: Test in the game and the docs (side by side)
+        run: >
+          python -m pytest -v --durations=15 -n auto
+          tests/test_game.py tests/test_docs.py
+          ${{ matrix.mc != '26.4.1' && '--deselect tests/test_docs.py::test_reference_is_up_to_date' || '' }}
+      # These write the shared type files, which two tests can't do at once.
+      - name: Test the editor support (one at a time)
+        if: success() || failure()
         run: >
           python -m pytest -v --durations=15
-          tests/test_game.py tests/test_docs.py tests/test_editor.py
-          ${{ matrix.mc != '26.4.1' && '--deselect tests/test_docs.py::test_reference_is_up_to_date --deselect tests/test_editor.py::test_type_files_in_the_package_are_up_to_date' || '' }}
+          tests/test_editor.py
+          ${{ matrix.mc != '26.4.1' && '--deselect tests/test_editor.py::test_type_files_in_the_package_are_up_to_date' || '' }}
 
   all-versions:
     name: All Minecraft versions together

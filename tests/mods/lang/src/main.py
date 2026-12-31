@@ -174,6 +174,7 @@ def collections(test):
     f, g = 1, 2
     f, g = g, f
     assert (f, g) == (2, 1)
+    names.clear()       # another test adds to it too
     names.append("x")
     assert names == ["x"]
 

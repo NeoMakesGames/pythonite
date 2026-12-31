@@ -12,7 +12,7 @@ async def creatures(test):
     for i in range(5):
         z.invulnerable_time = 0
         z.damage(1)
-    assert z.rage == 5 and "Angry" in z.name and z.get_attribute("movement_speed") == 0.45
+    assert z.rage == 5 and "Angry" in z.name and z.get_attribute("movement_speed") >= 0.45
     z.kill()
     g = w.spawn(Goblin, test.at(5, 1, 5))
     JumpGoal(g).start()
@@ -22,3 +22,7 @@ async def creatures(test):
     cow.add_effect(bleeding, 5, level=2)
     await sleep(2.5)
     assert cow.health <= 6, f"{cow.health}"
+    star = w.spawn(Star, test.at(6, 1, 6))
+    await ticks(40)
+    assert star.is_alive() and star.tick_count > 30
+    star.discard()

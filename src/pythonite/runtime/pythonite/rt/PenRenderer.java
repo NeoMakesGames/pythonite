@@ -4,6 +4,8 @@ import com.mojang.blaze3d.vertex.*;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.blockentity.*;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.entity.*;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.item.*;
@@ -11,26 +13,95 @@ import net.minecraft.client.renderer.rendertype.*;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import org.joml.*;
 
 /** Draws the entities that have def draw(self, pen). */
-public class PenRenderer extends EntityRenderer<EasyEntity, PenRenderer.State> {
+public class PenRenderer extends EntityRenderer<Entity, PenRenderer.State> {
     static final int BRIGHT = 0xF000F0;
     static final Identifier WHITE = Mods.id("textures/pythonite/white.png");
     static double shake, flash; static int flashColor;
 
-    public static class State extends EntityRenderState { EasyEntity entity; double age; boolean fresh; Vector3f base; }
+    public static class State extends EntityRenderState { Entity entity; float part; }
+    /** What the pen has to know about the thing it draws. */
+    record Place(net.minecraft.world.level.Level level, double x, double y, double z, int light, boolean fresh, Vector3f base, ItemModelResolver items) {}
 
-    final ItemModelResolver items;
-    public PenRenderer(EntityRendererProvider.Context c) { super(c); items = c.getItemModelResolver(); }
+    final ItemModelResolver items; final String model; final java.util.Map<Entity, Integer> drawn = new java.util.WeakHashMap<>();
+    public PenRenderer(EntityRendererProvider.Context c) { this(c, null, 0); }
+    public PenRenderer(EntityRendererProvider.Context c, String model, double shadow) { super(c); Model.clear(); items = c.getItemModelResolver(); this.model = model; shadowRadius = (float) shadow; }
     @Override public State createRenderState() { return new State(); }
-    @Override protected boolean affectedByCulling(EasyEntity e) { return false; }      // what it draws can be far away from it
-    @Override public void extractRenderState(EasyEntity e, State s, float part) { super.extractRenderState(e, s, part); s.entity = e; s.age = e.tickCount + part; }
+    @Override protected boolean affectedByCulling(Entity e) { return false; }      // what it draws can be far away from it
+    @Override public void extractRenderState(Entity e, State s, float part) { super.extractRenderState(e, s, part); s.entity = e; s.part = part; }
     @Override public void submit(State s, PoseStack pose, SubmitNodeCollector out, CameraRenderState camera) {
         super.submit(s, pose, out, camera);
-        s.fresh = s.entity.drawn != s.entity.tickCount && !Minecraft.getInstance().isPaused(); s.entity.drawn = s.entity.tickCount; s.base = pose.last().pose().getTranslation(new Vector3f());
-        var p = new Client(this, s, new Matrix4f(pose.last().pose()), out, camera); p.age = s.age; s.entity.draw(p);
+        var e = s.entity; var m = new Matrix4f(pose.last().pose()); double age = e.tickCount + s.part;
+        if (model != null && !s.isInvisible) body(e, s, new Matrix4f(m), out, age);
+        if (!(e instanceof Pen.Drawn d)) return;
+        var last = drawn.put(e, e.tickCount);
+        var p = new Client(new Place(e.level(), s.x, s.y, s.z, s.lightCoords, (last == null || last != e.tickCount) && !Minecraft.getInstance().isPaused(), m.getTranslation(new Vector3f()), items), m, out, camera);
+        p.age = age; d.draw(p);
+    }
+    /** The Blockbench model: idle, walk, attack, hurt and death play by themselves, others with play(). */
+    void body(Entity e, State s, Matrix4f m, SubmitNodeCollector out, double age) {
+        var model = Model.get(this.model); var parts = new java.util.ArrayList<Model.Part>(); float headX = 0, headY = 0; int overlay = OverlayTexture.NO_OVERLAY;
+        var now = Anim.NOW.computeIfAbsent(e, k -> new Anim.Now()); Model.Move idle = model.moves.get("idle"), walk = model.moves.get("walk");
+        if (e instanceof net.minecraft.world.entity.LivingEntity l) {
+            float body = Mth.rotLerp(s.part, l.yBodyRotO, l.yBodyRot), size = l.getScale() * l.getAgeScale(), pitch = l.getXRot(s.part);
+            headY = -Mth.wrapDegrees(Mth.rotLerp(s.part, l.yHeadRotO, l.yHeadRot) - body); headX = -pitch;
+            overlay = OverlayTexture.pack(OverlayTexture.u(0), OverlayTexture.v(l.hurtTime > 0 || l.deathTime > 0));
+            m.rotateY(Client.rad(180 - body)).scale(size);
+            var death = model.moves.get("death");
+            if (l.deathTime > 0) { headX = headY = 0; if (death == null) m.rotateZ(Client.rad(90 * java.lang.Math.min(1, java.lang.Math.sqrt((l.deathTime + s.part - 1) / 20 * 1.6)))); }
+            double go = java.lang.Math.min(1, l.walkAnimation.speed(s.part) * 2.5);
+            if (idle != null) parts.add(new Model.Part(idle, age, 1 - go, false));
+            if (walk != null) parts.add(new Model.Part(walk, l.walkAnimation.position(s.part) * 2.5, go, false));       // the steps fit the speed
+//#if < 26.3
+            float swing = l.getAttackAnim(s.part);
+//#else
+            float swing = l.getSwingAnimation(s.part);
+//#end
+            if (swing > 0 && (now.swing == 0 || swing < now.swing - 0.3f)) now.attack = age;
+            if (l.hurtTime > now.hurtTime) now.hurt = age;
+            now.swing = swing; now.hurtTime = l.hurtTime;
+            once(parts, model.moves.get("attack"), age - now.attack); once(parts, model.moves.get("hurt"), age - now.hurt);
+            if (now.name != null) once(parts, model.moves.get(now.name), age - now.since);
+            if (l.deathTime > 0) once(parts, death, l.deathTime + s.part - 1);
+        } else {
+            m.rotateY(Client.rad(180 - e.getYRot(s.part)));
+            if (idle != null) parts.add(new Model.Part(idle, age, 1, false));
+            if (now.name != null) once(parts, model.moves.get(now.name), age - now.since);
+        }
+        model.draw(model.pose(m, parts, headX, headY), out, s.lightCoords, overlay, -1);
+    }
+    /** Plays instead of the others, and comes and goes softly. */
+    private static void once(java.util.List<Model.Part> parts, Model.Move m, double t) {
+        if (m == null || t < 0 || m.over(t)) return;
+        double in = java.lang.Math.min(1, t / 2), end = m.loop().equals("once") ? java.lang.Math.min(1, (m.length() - t) / 3) : 1;
+        parts.add(new Model.Part(m, t, java.lang.Math.min(in, end), true));
+    }
+
+    /** Draws block entities that have def draw(self, pen). */
+    public static class Blocks<T extends BlockEntity> implements BlockEntityRenderer<T, Blocks.State> {
+        public static class State extends BlockEntityRenderState { BlockEntity entity; float part; }
+        final ItemModelResolver items; final java.util.Map<BlockEntity, Long> drawn = new java.util.WeakHashMap<>();
+        public Blocks(BlockEntityRendererProvider.Context c) { items = c.itemModelResolver(); }
+        @Override public State createRenderState() { return new State(); }
+        @Override public boolean shouldRenderOffScreen() { return true; }
+        @Override public int getViewDistance() { return 96; }
+        @Override public void extractRenderState(T e, State s, float part, net.minecraft.world.phys.Vec3 camera, net.minecraft.client.renderer.feature.ModelFeatureRenderer.CrumblingOverlay o) {
+            BlockEntityRenderer.super.extractRenderState(e, s, part, camera, o); s.entity = e; s.part = part;
+        }
+        @Override public void submit(State s, PoseStack pose, SubmitNodeCollector out, CameraRenderState camera) {
+            var l = s.entity.getLevel(); if (l == null) return;
+            var at = s.entity.getBlockPos(); var m = new Matrix4f(pose.last().pose()).translate(0.5f, 0, 0.5f); long time = l.getGameTime(); var last = drawn.put(s.entity, time);
+            // the block itself is dark inside, so the light comes from above it
+            int light = l.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, at.above()) << 4 | l.getBrightness(net.minecraft.world.level.LightLayer.SKY, at.above()) << 20;
+            var p = new Client(new Place(l, at.getX() + 0.5, at.getY(), at.getZ() + 0.5, light, (last == null || last != time) && !Minecraft.getInstance().isPaused(), m.getTranslation(new Vector3f()), items), m, out, camera);
+            p.age = time + s.part; ((Pen.Drawn) s.entity).draw(p);
+        }
     }
 
     /** Called once for each mod. */
@@ -44,13 +115,14 @@ public class PenRenderer extends EntityRenderer<EasyEntity, PenRenderer.State> {
     }
 
     static final class Client extends Pen {
-        final PenRenderer r; final State s; final Matrix4f m; final SubmitNodeCollector out; final CameraRenderState camera;
-        Client(PenRenderer r, State s, Matrix4f m, SubmitNodeCollector out, CameraRenderState camera) { this.r = r; this.s = s; this.m = m; this.out = out; this.camera = camera; }
-        private Pen with(Consumer<Matrix4f> f) { var n = new Matrix4f(m); f.accept(n); var p = new Client(r, s, n, out, camera); p.age = age; return p; }
+        final Place s; final Matrix4f m; final SubmitNodeCollector out; final CameraRenderState camera;
+        Client(Place s, Matrix4f m, SubmitNodeCollector out, CameraRenderState camera) { this.s = s; this.m = m; this.out = out; this.camera = camera; }
+        private Pen with(Consumer<Matrix4f> f) { var n = new Matrix4f(m); f.accept(n); var p = new Client(s, n, out, camera); p.age = age; return p; }
         @Override public Pen move(double x, double y, double z) { return with(n -> n.translate((float) x, (float) y, (float) z)); }
         @Override public Pen turn(double x, double y, double z) { return with(n -> n.rotateY(rad(y)).rotateX(rad(x)).rotateZ(rad(z))); }
+        @Override public Pen facing() { var at = m.getTranslation(new Vector3f()); float z = m.getScale(new Vector3f()).x; var p = new Client(s, new Matrix4f().translation(at).rotate(camera.orientation).scale(z), out, camera); p.age = age; return p; }
         @Override public Pen scale(double size) { return with(n -> n.scale((float) size)); }
-        private static float rad(double degrees) { return (float) java.lang.Math.toRadians(degrees); }
+        static float rad(double degrees) { return (float) java.lang.Math.toRadians(degrees); }
 
         @Override public void flat(String picture, double size, double spin, int color, double light) {
             if (size <= 0) return;
@@ -87,17 +159,23 @@ public class PenRenderer extends EntityRenderer<EasyEntity, PenRenderer.State> {
         }
         @Override public void item(ItemStack item, double size, boolean bright) {
             if (size <= 0) return;
-            var state = new ItemStackRenderState(); r.items.updateForTopItem(state, item, ItemDisplayContext.FIXED, s.entity.level(), null, 0);
+            var state = new ItemStackRenderState(); s.items.updateForTopItem(state, item, ItemDisplayContext.FIXED, s.level, null, 0);
             var p = new PoseStack(); p.mulPose(m); p.scale((float) size, (float) size, (float) size);
-            state.submit(p, out, bright ? BRIGHT : s.lightCoords, OverlayTexture.NO_OVERLAY, 0);
+            state.submit(p, out, bright ? BRIGHT : s.light, OverlayTexture.NO_OVERLAY, 0);
+        }
+        @Override public void model(String name, String animation, double time, double size, boolean bright, int color) {
+            if (size <= 0) return;
+            var model = Model.get(name); var move = model.moves.get(animation.isEmpty() ? "idle" : animation);
+            if (move == null && !animation.isEmpty()) throw new IllegalArgumentException("models/" + name + ".bbmodel has no animation \"" + animation + "\". It has: " + String.join(", ", model.moves.keySet()));
+            model.draw(model.pose(new Matrix4f(m).scale((float) size), move == null ? java.util.List.of() : java.util.List.of(new Model.Part(move, time < 0 ? age : time, 1, false)), 0, 0), out, bright ? BRIGHT : s.light, OverlayTexture.NO_OVERLAY, 0xFF000000 | color);
         }
         @Override public void particles(net.minecraft.core.particles.ParticleOptions particle, int count, double spread, double speed) {
             if (!s.fresh) return;
-            var d = m.getTranslation(new Vector3f()).sub(s.base); var l = s.entity.level(); var dice = l.getRandom();
-            for (int i = 0; i < count; i++) l.addAlwaysVisibleParticle(particle, true, s.entity.getX() + d.x + dice.nextGaussian() * spread, s.entity.getY() + d.y + dice.nextGaussian() * spread, s.entity.getZ() + d.z + dice.nextGaussian() * spread,
+            var d = m.getTranslation(new Vector3f()).sub(s.base); var l = s.level; var dice = l.getRandom();
+            for (int i = 0; i < count; i++) l.addAlwaysVisibleParticle(particle, true, s.x + d.x + dice.nextGaussian() * spread, s.y + d.y + dice.nextGaussian() * spread, s.z + d.z + dice.nextGaussian() * spread,
                 dice.nextGaussian() * speed, dice.nextGaussian() * speed, dice.nextGaussian() * speed);
         }
-        private double near() { var p = Minecraft.getInstance().player; return p == null ? 0 : java.lang.Math.max(0, 1 - p.distanceTo(s.entity) / 80); }
+        private double near() { var p = Minecraft.getInstance().player; return p == null ? 0 : java.lang.Math.max(0, 1 - java.lang.Math.sqrt(p.distanceToSqr(s.x, s.y, s.z)) / 80); }
         @Override public void shake(double power) { shake = java.lang.Math.max(shake, power * near()); }
         @Override public void flash(int color, double light) { double f = light * java.lang.Math.min(1, near() * 1.3); if (f > flash) { flash = f; flashColor = color; } }
 

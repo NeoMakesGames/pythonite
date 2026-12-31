@@ -4,3 +4,7 @@ __pycache__/
 build/
 dist/
 site/
+
+# Working notes and scripts of one computer; they stay out of the public repository.
+/HANDOVER.md
+/dev/

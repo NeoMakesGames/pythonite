@@ -453,6 +453,9 @@ class Body(Ctx):
 
         def put(r):
             self.emit(f"{o.p()}.{r[0].name} = {self.coerce(e, r[1], s, f'`{name}`')};", s)
+            u = self.user(r[0].owner)
+            if u and u.fields.get(name, (0, 0, 0, False))[3] and self.ix.is_sub(T("class", u.jname), N.MC + "world/level/block/entity/BlockEntity"):
+                self.emit(f"{o.p()}.setChanged();", s)          # so that it is saved, and players see it
         for r in fields:
             if r[0].flags & (PUBLIC | (PROTECTED if own else 0)) and not (r[0].flags & FINAL and (ext or setters)):
                 if r[0].flags & FINAL:

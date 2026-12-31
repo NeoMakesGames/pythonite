@@ -7,6 +7,7 @@ import struct
 import zlib
 from pathlib import Path
 
+from .bbmodel import convert, hitbox
 from .errors import PythoniteError
 
 
@@ -86,6 +87,7 @@ class Assets:
         self.tags: dict[str, list] = {}
         self.sounds: dict[str, dict] = {}
         self.stand_ins: list[str] = []
+        self.bb: dict[str, dict | None] = {}
 
     def json(self, path, data):
         self.files[path] = (json.dumps(data, indent=2) + "\n").encode()
@@ -135,6 +137,23 @@ class Assets:
                     self.files[out + ".mcmeta"] = p.with_suffix(".png.mcmeta").read_bytes()
         return f"{self.modid}:{kind}/{name}"
 
+    def blockbench(self, name) -> dict | None:
+        """models/dragon.bbmodel, made ready for the game: {"animations": names, "size": of the hitbox}. None if there is no such file."""
+        if name not in self.bb:
+            p = self.root / f"models/{name}.bbmodel"
+            self.bb[name] = None
+            if p.exists():
+                def picture(i, data, title):
+                    own = self.root / "textures" / title if title.endswith(".png") else None
+                    if data is None and not (own and own.exists()):
+                        raise PythoniteError(f"{p.name}: the texture {title} is not in the file. In Blockbench, turn on Settings > Export > Embed Textures, or put it in textures/")
+                    self.files[f"assets/{self.modid}/textures/entity/{name}_{i}.png"] = data or own.read_bytes()
+                    return f"{self.modid}:textures/entity/{name}_{i}.png"
+                d = convert(p, picture)
+                self.files[f"assets/{self.modid}/pythonite/{name}.json"] = json.dumps(d, separators=(",", ":")).encode()
+                self.bb[name] = {"animations": list(d["animations"]), "size": hitbox(d)}
+        return self.bb[name]
+
     def own_model(self, model, name):
         """models/ruby.json, for example from Blockbench, is the model of "ruby"."""
         if model is None and (self.root / f"models/{name}.json").exists():
@@ -148,6 +167,8 @@ class Assets:
         self.asset(f"items/{name}", {"model": {"type": "minecraft:model", "model": model}})
 
     def finish(self) -> dict[str, bytes]:
+        for p in sorted((self.root / "models").glob("*.bbmodel")):
+            self.blockbench(p.stem)        # pen.model(...) can use all of them
         if self.lang:
             self.asset("lang/en_us", dict(sorted(self.lang.items())))
         for path, values in self.tags.items():
@@ -157,7 +178,7 @@ class Assets:
         for folder, where in (("textures", f"assets/{self.modid}/textures"), ("models", f"assets/{self.modid}/models/item"), ("sounds", f"assets/{self.modid}/sounds"), ("resources", "")):
             base = self.root / folder
             for p in sorted(base.rglob("*")) if base.exists() else ():
-                if p.is_file() and not p.name.startswith(".") and (folder != "textures" or p.parent != base):      # textures/x.png was put where it belongs
+                if p.is_file() and not p.name.startswith(".") and p.suffix != ".bbmodel" and (folder != "textures" or p.parent != base):      # textures/x.png was put where it belongs
                     self.merge(f"{where}/{p.relative_to(base).as_posix()}".lstrip("/"), p)
         return self.files
 

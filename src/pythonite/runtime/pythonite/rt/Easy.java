@@ -163,6 +163,9 @@ public final class Easy {
         return shot;
     }
 
+    /** Plays an animation of its Blockbench model once: self.play("roar"). */
+    public static void play(Entity e, String animation) { Anim.play(e, animation); }
+
     // ---- worlds -------------------------------------------------------
     /** The block at a position. */
     public static Block get_block(BlockGetter w, BlockPos pos) { return w.getBlockState(pos).getBlock(); }

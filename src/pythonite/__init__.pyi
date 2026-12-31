@@ -32,6 +32,7 @@ Test: _t.TypeAlias = net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.commands
 CommandSource: _t.TypeAlias = net.minecraft.commands.CommandSourceStack
 from net.minecraft.world.damagesource import DamageSource as DamageSource
+from net.minecraft.world.entity.projectile import Projectile as Projectile
 import net.minecraft.sounds
 Sound: _t.TypeAlias = net.minecraft.sounds.SoundEvent
 from net.minecraft.world.item import Items as Items
@@ -461,7 +462,7 @@ class Mod:
             color: color of its particles and of the stand-in picture
             every: how many seconds are between two runs of the function
         """
-    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ...) -> _Deco:
+    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ...) -> _Deco:
         """A creature, above a class that extends Monster, Zombie, Animal, Pig... Or something else in the world, above a class that extends Entity and has def draw(self, pen).
 
         Args:
@@ -635,6 +636,7 @@ class Pen:
         pen.turn(y=pen.age * 3).move(x=2).item(Items.DIAMOND)
         ```
         """
+    def facing(self) -> Pen: ...
     def scale(self, size: float) -> Pen:
         """A pen that draws everything bigger or smaller.
 
@@ -697,6 +699,7 @@ class Pen:
             size: 1 is as big as a block
             bright: True means it shines in the dark
         """
+    def model(self, name: str, animation: str = "", time: float = -1.0, size: float = 1.0, bright: bool = False, color: int = 0xFFFFFF) -> None: ...
     def particles(self, particle: _t.Union[net.minecraft.core.particles.ParticleOptions, _ids.ParticleId], count: int = 1, spread: float = 0.5, speed: float = 0.0) -> None:
         """Shows particles where the pen is, in each tick. They stay behind when it moves on, which makes a trail.
 

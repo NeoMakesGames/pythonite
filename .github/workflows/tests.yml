@@ -150,7 +150,7 @@ jobs:
       - name: Test
         run: >
           python -m pytest -v --durations=15
-          tests/test_errors.py tests/test_merge.py tests/test_notes.py tests/test_minecraft.py
+          tests/test_errors.py tests/test_merge.py tests/test_models.py tests/test_notes.py tests/test_minecraft.py
 
   wheel:
     name: Wheel (${{ matrix.os }})

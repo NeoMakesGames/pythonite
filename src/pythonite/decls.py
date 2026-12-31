@@ -1431,6 +1431,12 @@ class Decls:
             self.a.lang[f"item.{self.modid}.{egg}"] = f"{name} Spawn Egg"
             self.a.item_model(egg, self.a.texture("item", egg, lambda: icon(egg, color, "egg")))
             st.lines.append((0, f"pythonite.rt.Mods.item({q(egg)}, {q(tab)}, p -> p.{'spawnEgg' if self.before('26.4') else 'spawns'}({code}), net.minecraft.world.item.SpawnEggItem::new);", s.lineno))
+        bar = a.const("boss_bar", "str")
+        if bar is not None:
+            colors = ("pink", "blue", "red", "green", "yellow", "purple", "white")
+            if bar not in colors:
+                raise CompileError(f"a boss bar can't be \"{bar}\"", a.kw["boss_bar"], "use " + ", ".join(colors))
+            st.lines.append((0, f"pythonite.rt.Boss.register({code}, net.minecraft.world.BossEvent.BossBarColor.{bar.upper()});", s.lineno))
         where = a.const("spawns_in", "str")
         weight, group = a.const("spawn_weight", "int", 20), [self.const(x, y, "int", "group") for y in a.const("group", "list", ())] or [1, 3]
         if where:

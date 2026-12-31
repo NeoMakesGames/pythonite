@@ -174,13 +174,17 @@ class Body(Ctx):
         saved = dict(self.narrow)
         for s in body:
             self.safe(s)
-            if isinstance(s, ast.If) and not s.orelse and not completes(s.body):
-                self.narrow.update(self.checks(s.test, False))
-            elif isinstance(s, ast.Assert):
-                self.narrow.update(self.checks(s.test, True))
+            self.learn(s)
             if not completes([s]):
                 break
         self.narrow = saved
+
+    def learn(self, s):
+        """What is known about types after a statement: after an assert, or an if that leaves."""
+        if isinstance(s, ast.If) and not s.orelse and not completes(s.body):
+            self.narrow.update(self.checks(s.test, False))
+        elif isinstance(s, ast.Assert):
+            self.narrow.update(self.checks(s.test, True))
 
     def safe(self, s):
         """Compiles one statement; an error is kept, so one build shows all of them."""
@@ -873,6 +877,7 @@ class Body(Ctx):
         for i, s in enumerate(body):
             if not has_await(s):
                 self.safe(s)
+                self.learn(s)
                 if not completes([s]):
                     return
                 continue

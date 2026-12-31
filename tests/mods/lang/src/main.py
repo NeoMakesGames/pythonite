@@ -312,6 +312,9 @@ async def asyncs(test):
     assert out == [0, 4]
     r = await background(lambda: 6 * 7)
     assert r == 42
+    thing: object = "text"
+    assert isinstance(thing, str)
+    assert thing.upper() == "TEXT"      # an assert tells the type in an async function too
     done = False
     if a > 3:
         await sleep(0.1)

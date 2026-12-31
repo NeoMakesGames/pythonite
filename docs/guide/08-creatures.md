@@ -145,6 +145,21 @@ Every other animation plays when you say so, with `self.play("roar")`. Everyone 
 
 ![A golem made in Blockbench, playing its roar](../images/golem.png)
 
+## A boss
+
+`boss_bar=` gives a creature a health bar at the top of the screen. Players who are near see it, and the creature never despawns:
+
+```python
+from net.minecraft.world.entity.monster.zombie import Zombie
+
+
+@mod.entity(health=300, damage=12, boss_bar="red")
+class ZombieKing(Zombie):
+    pass
+```
+
+`pythonite template "Crystal Boss"` puts it all together: a golem with a model, an altar that wakes it, a slam and flying crystals.
+
 ## Things that fly
 
 A class that extends `Projectile` flies, falls a little, and is gone when it hits something:

@@ -137,9 +137,9 @@ class Mod:
         """Runs a function again and again."""
     def effect(self, id: str = ..., *, name: str = ..., kind: _t.Literal["beneficial", "harmful", "neutral"] = "neutral", color: int = ..., every: float = 1) -> _Deco:
         """A potion effect; the function (entity, level) runs while it lasts."""
-    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ...) -> _Deco:
+    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ..., boss_bar: _t.Literal["pink", "blue", "red", "green", "yellow", "purple", "white"] = ...) -> _Deco:
         """A creature, or a thing in the world. Goes on a class that extends Monster, Zombie, Animal, Pig..., or Entity or Projectile.
-        models/<id>.bbmodel from Blockbench is its look; model= names another one. gravity= and item= are for projectiles."""
+        models/<id>.bbmodel from Blockbench is its look; model= names another one. gravity= and item= are for projectiles. boss_bar="red" gives a creature a health bar at the top of the screen."""
     def key(self, key: str, *, name: str = ..., hold: bool = False) -> _Deco:
         """Runs a function (player) on the player's own computer when a key is pressed."""
     @_t.overload

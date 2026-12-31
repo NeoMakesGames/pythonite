@@ -70,10 +70,10 @@ class Meteor(Entity):
         age = pen.age
         magic = smooth(age / 8) * (1 - smooth((age - HIT) / 6))     # how bright the magic is
 
-        # Three circles on the ground that turn against each other, and two crowns of runes
+        # An octagram between two circles that turn against it, and two crowns of runes
         pen.move(y=0.06).flat("magic/runes_circle", 6.5 * pop(age / 14), age * 1.5, GOLD, magic)
-        pen.move(y=0.10).flat("magic/star", 5 * pop((age - 6) / 14), -age * 2.5, RED, magic)
-        pen.move(y=0.14).flat("magic/heart", 2.6 * pop((age - 12) / 14), age * 5, WHITE, magic)
+        pen.move(y=0.10).flat("magic/star", 5.6 * pop((age - 6) / 14), -age * 2.5, RED, magic)
+        pen.move(y=0.14).flat("magic/heart", 1.9 * pop((age - 12) / 14), age * 5, WHITE, magic)
         rise = smooth((age - 14) / 20)
         pen.move(y=0.3 + rise).band("magic/runes", 5.6, 0.9, -age * 2, GOLD, magic * rise)
         pen.move(y=0.3 + rise * 3).band("magic/runes", 4.2, 0.7, age * 3, VIOLET, magic * rise)
@@ -85,8 +85,8 @@ class Meteor(Entity):
         up = pen.turn(x=TILT, y=-self.y_rot)
         rays = smooth((age - 10) / 8) * (1 - smooth((age - FALL) / 5))
         reach = HEIGHT * smooth((age - 10) / 14)
-        for i in range(6):
-            up.turn(y=i * 60 + age * 4).move(z=3.2).beam(reach, 0.08, VIOLET, rays)
+        for i in range(8):
+            up.turn(y=i * 45 + age * 4).move(z=3.2).beam(reach, 0.08, VIOLET, rays)
         up.beam(reach, 0.4, GOLD, rays * 0.6)
 
         # The portal
@@ -94,10 +94,10 @@ class Meteor(Entity):
         size = 11 * pop((age - PORTAL) / 16) * opened
         sky = up.move(y=HEIGHT)
         sky.glow(size * 1.8, VIOLET, opened * 0.6)
-        sky.flat("magic/vortex", size, age * 7, VIOLET, opened)
-        sky.move(y=-0.2).flat("magic/vortex", size * 0.7, age * 12, RED, opened)
+        sky.flat("magic/vortex", size, age * 7, VIOLET, opened * 0.7)
+        sky.move(y=-0.2).flat("magic/vortex", size * 0.45, age * 12, RED, opened)
         sky.move(y=-0.5).flat("magic/runes_circle", size * 1.25, -age * 3, GOLD, opened)
-        sky.move(y=-2).flat("magic/star", size * 0.95, age * 2, VIOLET, opened)
+        sky.move(y=-2).flat("magic/star", size, age * 2, WHITE, opened)
         sky.move(y=-1.5).band("magic/runes", size * 1.1, 1.6, age * 3, GOLD, opened)
 
         # The meteor

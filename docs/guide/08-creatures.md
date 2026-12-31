@@ -143,7 +143,7 @@ def star_wand(player: Player, world: World):
 
 `pythonite template "Meteor Wand"` shows how far you can go with this: magic circles, a portal in the sky and a meteor, in one file.
 
-![A portal in the night sky, with a burning rock coming out of it](../images/meteor.png)
+![An octagram in a portal in the night sky, above a glowing magic circle](../images/meteor.png)
 
 ## Effects
 

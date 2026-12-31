@@ -17,7 +17,7 @@ final class Model {
     record Bone(String name, int parent, float[] at, float[] turn, List<Face> faces) {}
     /** Values for each tick: rotation, position and scale of some bones. */
     record Move(int length, String loop, Map<Integer, float[][]> bones) {
-        double time(double t) { return loop.equals("loop") ? t % length : Math.max(0, Math.min(t, length)); }
+        double time(double t) { return loop.equals("loop") ? t - Math.floor(t / length) * length : Math.max(0, Math.min(t, length)); }
         boolean over(double t) { return loop.equals("once") && t >= length; }
     }
     /** One animation at one moment. */

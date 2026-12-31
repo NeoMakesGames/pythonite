@@ -12,6 +12,7 @@ public class EasyProjectile extends ThrowableProjectile implements Pen.Drawn {
     /** Write this in your own projectile to draw it: def draw(self, pen). */
     @Override public void draw(Pen pen) {}
     @Override protected void defineSynchedData(SynchedEntityData.Builder b) {}
-    @Override protected void onHit(HitResult hit) { super.onHit(hit); if (!level().isClientSide()) discard(); }
+    // on_hit_entity and on_hit_block run on the server only, where damage and new blocks are allowed
+    @Override protected void onHit(HitResult hit) { if (level().isClientSide()) return; super.onHit(hit); discard(); }
     @Override public boolean shouldRenderAtSqrDistance(double d) { return d < 128 * 128; }
 }

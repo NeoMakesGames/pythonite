@@ -31,7 +31,7 @@ public class PenRenderer extends EntityRenderer<Entity, PenRenderer.State> {
 
     final ItemModelResolver items; final String model; final java.util.Map<Entity, Integer> drawn = new java.util.WeakHashMap<>();
     public PenRenderer(EntityRendererProvider.Context c) { this(c, null, 0); }
-    public PenRenderer(EntityRendererProvider.Context c, String model, double shadow) { super(c); items = c.getItemModelResolver(); this.model = model; shadowRadius = (float) shadow; }
+    public PenRenderer(EntityRendererProvider.Context c, String model, double shadow) { super(c); Model.clear(); items = c.getItemModelResolver(); this.model = model; shadowRadius = (float) shadow; }
     @Override public State createRenderState() { return new State(); }
     @Override protected boolean affectedByCulling(Entity e) { return false; }      // what it draws can be far away from it
     @Override public void extractRenderState(Entity e, State s, float part) { super.extractRenderState(e, s, part); s.entity = e; s.part = part; }

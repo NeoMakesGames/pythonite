@@ -6,7 +6,7 @@ You should know [Minecraft's own classes](guide/10-minecraft-classes.md) first. 
 
 ## A container with its own screen
 
-A trash can: what you put in it is gone when you close it. A container has two parts. The *menu* exists on both sides and knows the slots, and the *screen* draws it on the client.
+For most windows, [`@mod.container`](guide/09-screen.md#containers) is all you need. This is the long way, with the game's own classes, for when you want full control. A trash can: what you put in it is gone when you close it. A container has two parts. The *menu* exists on both sides and knows the slots, and the *screen* draws it on the client.
 
 ![The trash can's screen](images/trash.png)
 

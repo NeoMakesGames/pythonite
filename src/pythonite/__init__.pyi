@@ -141,6 +141,14 @@ class Data(_t.Generic[T]):
     def __setitem__(self, target: object, value: T) -> None: ...
     def reset(self, target: object) -> None: ...
 
+class _Container:
+    """What @mod.container makes. Open it for a player: crusher_menu.open(player, pos)"""
+    def open(self, player: Player, at: BlockPos | BlockEntity = ...) -> None:
+        """Opens it. For a container with a block entity, at is the block entity or where it is."""
+
+class _ContainerDeco:
+    def __call__(self, f: _t.Callable[..., object]) -> _Container: ...
+
 class _On:
     """@mod.on.player_join and the other events; @mod.on(SomeFabricEvent.EVENT) for any other one."""
     def __call__(self, event: object) -> _Deco: ...
@@ -494,6 +502,25 @@ class Mod:
             name: what it is called in the settings
             hold: True runs it in every tick while the key is held
         """
+    @_t.overload
+    def container(self, f: _t.Callable[..., object], /) -> _Container:
+        """A window with slots, text, bars and buttons. The function runs on both sides; buttons do their work on the server, and shift-click works by itself.
+
+        ```python
+        @mod.container(title="Crusher")
+        ```
+        """
+    @_t.overload
+    def container(self, *, title: str = ...) -> _ContainerDeco:
+        """A window with slots, text, bars and buttons. The function runs on both sides; buttons do their work on the server, and shift-click works by itself.
+
+        Args:
+            title: what the top of the window says; made from the function's name if you leave it out
+
+        ```python
+        @mod.container(title="Crusher")
+        ```
+        """
     def hud(self, f: _F) -> _F:
         """Draws on the screen in every frame: def f(gui, player)"""
     def server_call(self, f: _t.Callable[_t.Concatenate[_t.Any, _P], _t.Any]) -> _t.Callable[_P, None]:
@@ -606,6 +633,66 @@ class Storage(net.minecraft.world.SimpleContainer):
         Args:
             l: a world
             p: the place of a block, such as BlockPos(10, 64, -5)
+        """
+class Menu:
+    player: net.minecraft.world.entity.player.Player
+    """Who has it open."""
+    target: net.minecraft.world.level.block.entity.BlockEntity
+    """The block entity it was opened for, or None."""
+    def slot(self, items: net.minecraft.world.Container, index: int, x: int, y: int, output: bool = False, only: _t.Union[net.minecraft.world.level.ItemLike, _ids.ItemId] = None) -> None:
+        """A slot that shows one place of a Storage.
+
+        Args:
+            items: something with slots for items, such as a chest
+            index: which place, counted from 0
+            x: pixels from the window's left edge
+            y: pixels from the window's top edge
+            output: True means players can only take from it
+            only: the one kind of item it accepts
+
+        ```python
+        menu.slot(box.items, 0, 44, 30, only=Items.COAL)
+        ```
+        """
+    def slots(self, items: net.minecraft.world.Container, x: int, y: int, first: int = 0, count: int = -1, columns: int = 9, output: bool = False, only: _t.Union[net.minecraft.world.level.ItemLike, _ids.ItemId] = None) -> None:
+        """A grid of slots, row by row.
+
+        Args:
+            items: something with slots for items, such as a chest
+            first: the place in the Storage that comes first
+            count: how many; -1 takes all from first on
+            columns: how many are next to each other
+            output: True means players can only take from them
+            only: a kind of item or block, such as Items.STICK
+
+        ```python
+        menu.slots(box.items, 8, 20, columns=5)
+        ```
+        """
+    def text(self, text: _t.Union[net.minecraft.network.chat.Component, str], x: int, y: int, color: int = 0x404040) -> None:
+        """Writes text. It can change while the window is open.
+
+        Args:
+            text: text, with its colors
+            color: 0xRRGGBB
+        """
+    def bar(self, amount: float, x: int, y: int, width: int = 60, height: int = 6, color: int = 0x3FA34D) -> None:
+        """A bar that is filled by amount.
+
+        Args:
+            amount: from 0 (empty) to 1 (full)
+            color: 0xRRGGBB
+        """
+    def button(self, text: _t.Union[net.minecraft.network.chat.Component, str], x: int, y: int, width: int = 50, height: int = 18, enabled: bool = True) -> bool:
+        """A button. True when the player has just pressed it, which happens on the server.
+
+        Args:
+            text: text, with its colors
+            enabled: False greys it out and it can't be pressed
+
+        ```python
+        if menu.button("Start", 118, 52): box.running = True
+        ```
         """
 class Pen:
     """Draws an entity in the world. Write def draw(self, pen) in a class with @mod.entity() that extends Entity. It runs for every picture on the screen, so everything moves smoothly."""

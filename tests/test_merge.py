@@ -34,9 +34,10 @@ def test_classes(typings):
 
 def test_methods(typings):
     s = part(typings, "net/minecraft/client/gui/screens", "Screen(")
-    note = '"""Differs: 26.3 (gui, mouse_x, mouse_y, a); 26.4 (gui)."""'
+    # the description comes after the versions
+    note = '"""Differs: 26.3 (gui, mouse_x, mouse_y, a); 26.4 (gui).'
     assert note in s and s.count("def extract_render_state(") == 2 and s.count("@_t.overload\n    def extract_render_state(") == 2
-    assert "    def init(self) -> None: ..." in s       # the same in both: no note
+    assert '    def init(self) -> None:\n        """Runs when the screen opens' in s       # the same in both: no note
     p = part(typings, "net/minecraft/world/item", "Item(")
     assert "def spawn_egg(" in p and "def spawns(" in p
 

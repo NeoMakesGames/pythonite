@@ -153,7 +153,7 @@ effect: A potion effect; the function (entity, level) runs while it lasts.
   kind: decides the color of its name and where it is shown
   color: color of its particles and of the stand-in picture
   every: how many seconds are between two runs of the function
-entity: A creature. Goes above a class that extends Monster, Zombie, Animal, Pig...
+entity: A creature, above a class that extends Monster, Zombie, Animal, Pig... Or something else in the world, above a class that extends Entity and has def draw(self, pen).
   id: its id, normally the name of the class
   name: what players see
   texture: a picture in textures/, painted like the one of its parent
@@ -166,6 +166,7 @@ entity: A creature. Goes above a class that extends Monster, Zombie, Animal, Pig
   size: how wide and how tall it is, in blocks
   category: decides how many there can be, such as "monster" or "creature"
   fireproof: True means fire and lava don't hurt it
+  save: False means it is gone when the world is loaded again. For short effects.
   spawn_egg: False means there is no egg for it
   color: color of the egg
   spawns_in: makes it appear by itself in that dimension
@@ -295,6 +296,7 @@ sound: Plays a sound that players nearby hear.
   volume: 1.0 is normal. More can be heard from further away.
   pitch: how high: 1.0 is normal, 0.5 is an octave lower and 2.0 an octave higher
 particles: Shows particles to everybody nearby.
+  far: True means also to players who are further away than 32 blocks
   particle: such as "flame" or ParticleTypes.HEART
   pos: where
   count: how many
@@ -453,3 +455,54 @@ menu_screen: Says which screen belongs to a container.
   screen: the class of the screen
 test_player: A player for a test, standing in the test area.
   t: the test that you were given
+# pythonite.rt.Pen: Draws an entity in the world. Write def draw(self, pen) in a class with @mod.entity() that extends Entity. It runs for every picture on the screen, so everything moves smoothly.
+age: How old the entity is, in ticks, with decimals between two ticks. Use it to move and turn things.
+move: A pen that is somewhere else. This one stays where it is.
+  > pen.move(y=2).glow(1)
+  x: how many blocks to the side; east (+) and west (-) if the pen isn't turned
+  y: how many blocks up (+) or down (-)
+  z: how many blocks forward; south (+) and north (-) if the pen isn't turned
+turn: A pen that is turned. Everything it draws and every move after it turns too.
+  > pen.turn(y=pen.age * 3).move(x=2).item(Items.DIAMOND)
+  x: tilts it, in degrees
+  y: turns it around like a carousel, in degrees
+  z: rolls it to the side, in degrees
+scale: A pen that draws everything bigger or smaller.
+  size: 2 is twice as big
+flat: A shining picture that lies flat, such as a magic circle.
+  picture: a file in textures/ without .png, such as "magic/star". Use white with see-through parts.
+  size: from the middle to the edge, in blocks
+  spin: how far it is turned, in degrees
+  color: such as 0xFF0000 for red. White parts of the picture get this color.
+  light: how bright, from 0 (invisible) to 1
+band: A shining picture that goes around like a crown.
+  picture: a file in textures/ without .png, such as "magic/runes"
+  size: from the middle to the edge, in blocks
+  height: in blocks
+  spin: how far it is turned, in degrees
+  color: such as 0xFF0000 for red
+  light: how bright, from 0 (invisible) to 1
+  times: how often the picture is repeated around it
+beam: A beam of light that goes up.
+  height: in blocks
+  size: from the middle to the edge, in blocks
+  color: such as 0xFF0000 for red
+  light: how bright, from 0 (invisible) to 1
+glow: A soft ball of light.
+  size: from the middle to the edge, in blocks
+  color: such as 0xFF0000 for red
+  light: how bright, from 0 (invisible) to 1
+fire: Flames that go up. For a tail behind something, turn the pen first.
+  size: from the middle to the edge, in blocks
+  height: in blocks
+  color: of the outer flames, such as 0x4488FF for blue
+  light: how bright, from 0 (invisible) to 1
+item: The model of an item or a block, also of your own from models/.
+  item: an item, a block or an id
+  size: 1 is as big as a block
+  bright: True means it shines in the dark
+shake: Shakes the view of players who are near. Call it as long as it should shake.
+  power: 1 is a little and 6 a lot
+flash: Colors the whole screen of players who are near.
+  color: such as 0xFFFFFF for white
+  light: how strong, from 0 to 1

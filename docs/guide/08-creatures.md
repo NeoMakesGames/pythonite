@@ -107,6 +107,44 @@ class JumpGoal(Goal):
 
 and add it with `self.goal_selector.add_goal(3, JumpGoal(self))`.
 
+## Things that are not alive
+
+A class that extends `Entity` itself is something in the world that is not a creature: a magic circle, a floating stone, a meteor. It has no health and no goals. `tick` is what it does, and `draw` is what you see:
+
+```python
+@mod.entity(save=False)
+class Star(Entity):
+    def tick(self):
+        super().tick()
+        if self.tick_count == 100 and not self.world.is_client:
+            self.world.explosion(self, power=2, break_blocks=False)
+            self.discard()
+
+    def draw(self, pen: Pen):
+        grow = min(pen.age / 20, 1)
+        pen.beam(20 * grow, 0.2, 0x44AAFF)
+        for i in range(3):
+            pen.turn(y=pen.age * 5 + i * 120).move(x=2, y=1).item("diamond", grow, bright=True)
+        pen.move(y=1).glow(1.5 * grow, 0x44AAFF)
+
+
+@mod.item()
+def star_wand(player: Player, world: World):
+    target = player.looking_at(30)
+    if target:
+        world.spawn(Star, target.up())
+```
+
+- `draw` runs for every picture on the screen, and `pen.age` counts ticks with decimals, so everything moves smoothly.
+- `pen.move(...)` and `pen.turn(...)` give you another pen that is somewhere else or turned. The first one stays where it is.
+- Besides `beam`, `glow` and `item` there are `flat` and `band` for your own shining pictures, `fire`, `shake` and `flash`. The [reference](../reference.md#pen) lists them all.
+- `save=False` means that it is gone when you load the world again, which is right for short effects.
+- `tick` runs on the server and on each player's computer. `not self.world.is_client` makes sure that the explosion happens once.
+
+`pythonite template "Meteor Wand"` shows how far you can go with this: magic circles, a portal in the sky and a meteor, in one file.
+
+![A portal in the night sky, with a burning rock coming out of it](../images/meteor.png)
+
 ## Effects
 
 A potion effect is a function that runs while someone has it:

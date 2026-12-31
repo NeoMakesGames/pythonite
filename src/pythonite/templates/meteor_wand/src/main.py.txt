@@ -1,0 +1,151 @@
+"""A wand that calls a meteor. It is one entity that stays where the meteor will hit: tick() is what it does, draw() is what you see."""
+import math
+import random
+
+from pythonite import *
+from net.minecraft.world.entity.item import FallingBlockEntity
+
+mod = Mod()
+
+STAR_SHARD = mod.item("star_shard", rarity="rare", glint=True, tooltip="&7Still warm")
+METEORITE = mod.block("meteorite", hardness=3, tool="pickaxe", light=9, sound="deepslate", drops=STAR_SHARD)
+METEOR_ROCK = mod.item("meteor_rock", rarity="epic")        # its model is models/meteor_rock.json. Open it in Blockbench!
+
+# When things happen, in ticks. 20 ticks are one second. Try other numbers!
+PORTAL, ARRIVE, FALL, HIT, END = 22, 48, 74, 92, 130
+HEIGHT = 34         # how far away the portal is, in blocks
+TILT = 28           # how slanted the meteor falls, in degrees
+
+GOLD, RED, VIOLET, WHITE = 0xFFA030, 0xFF4416, 0x9E4DFF, 0xFFE6B8
+
+
+@mod.item(max_count=1, rarity="epic", cooldown=6, tooltip=["&6Right-click a place far away", "&7and then run"])
+def meteor_wand(player: Player, world: World):
+    target = player.looking_at(80)
+    if target:
+        meteor = world.spawn(Meteor, target.up().center - (0, 0.5, 0))
+        meteor.y_rot = player.y_rot     # it comes from the sky in front of you
+        world.sound("block.beacon.activate", target, volume=4, pitch=0.6)
+
+
+@mod.entity(save=False)
+class Meteor(Entity):
+    def tick(self):
+        super().tick()
+        world, age = self.world, self.tick_count
+        if world.is_client:
+            return
+        if age == PORTAL:
+            world.sound("block.end_portal.spawn", self, volume=6, pitch=0.7)
+        elif age == FALL:
+            world.sound("item.trident.thunder", self, volume=8, pitch=0.6)
+        elif age == HIT:
+            self.hit()
+        elif age == END:
+            self.discard()
+        if age < HIT:
+            world.particles("flame", self, count=3, spread=2.5, speed=0.02)
+        if ARRIVE < age < HIT:
+            turned = math.radians(-self.y_rot)
+            side = math.sin(math.radians(TILT)) * self.distance_left(age)
+            sky = self.pos + (math.sin(turned) * side, math.cos(math.radians(TILT)) * self.distance_left(age), math.cos(turned) * side)
+            world.particles("large_smoke", sky, count=12, spread=0.8, speed=0.03, far=True)
+            world.particles("lava", sky, count=3, spread=0.8, far=True)
+
+    def distance_left(self, age: float) -> float:
+        """How far the meteor still is: it hangs in the portal, and then falls faster and faster."""
+        fallen = clamp((age - FALL) / (HIT - FALL), 0.0, 1.0)
+        return (HEIGHT - 3 * smooth((age - ARRIVE) / 20)) * (1 - fallen * fallen)
+
+    def hit(self):
+        world, ground = self.world, self.block_pos
+        for p in ground.sphere(5):
+            if random.random() < 0.15 and not world.is_air(p) and world.is_air(p.up()):
+                rock = FallingBlockEntity.fall(world, p, world.get_state(p))
+                rock.launch(random.uniform(-0.6, 0.6), random.uniform(0.6, 1.3), random.uniform(-0.6, 0.6))
+        world.explosion(self, power=7)
+        world.sound("entity.lightning_bolt.thunder", self, volume=10, pitch=0.6)
+        world.particles("campfire_signal_smoke", self, count=40, spread=2.5, speed=0.05, far=True)
+        for p in ground.sphere(6):      # what is left of the ground glows
+            if not world.is_air(p) and world.is_air(p.up()) and random.random() < 0.7:
+                world.set_block(p, random.choice(["magma_block", "blackstone", "basalt"]))
+                if random.random() < 0.2:
+                    world.set_block(p.up(), "fire")
+        for p in world.surface(ground.x, ground.z).sphere(1.5):
+            world.set_block(p, METEORITE)
+
+    def draw(self, pen: Pen):
+        age = pen.age
+        magic = smooth(age / 8) * (1 - smooth((age - HIT) / 6))     # how bright the magic is
+
+        # Three circles on the ground that turn against each other, and two crowns of runes
+        pen.move(y=0.06).flat("magic/runes_circle", 6.5 * pop(age / 14), age * 1.5, GOLD, magic)
+        pen.move(y=0.10).flat("magic/star", 5 * pop((age - 6) / 14), -age * 2.5, RED, magic)
+        pen.move(y=0.14).flat("magic/heart", 2.6 * pop((age - 12) / 14), age * 5, WHITE, magic)
+        rise = smooth((age - 14) / 20)
+        pen.move(y=0.3 + rise).band("magic/runes", 5.6, 0.9, -age * 2, GOLD, magic * rise)
+        pen.move(y=0.3 + rise * 3).band("magic/runes", 4.2, 0.7, age * 3, VIOLET, magic * rise)
+
+        # From here on, "up" is the way to the portal
+        up = pen.turn(x=TILT, y=-self.y_rot)
+        rays = smooth((age - 10) / 8) * (1 - smooth((age - FALL) / 5))
+        reach = HEIGHT * smooth((age - 10) / 14)
+        for i in range(6):
+            up.turn(y=i * 60 + age * 4).move(z=3.2).beam(reach, 0.08, VIOLET, rays)
+        up.beam(reach, 0.4, GOLD, rays * 0.6)
+
+        # The portal
+        opened = smooth((age - PORTAL) / 10) * (1 - smooth((age - HIT) / 14))
+        size = 11 * pop((age - PORTAL) / 16) * opened
+        sky = up.move(y=HEIGHT)
+        sky.glow(size * 1.8, VIOLET, opened * 0.6)
+        sky.flat("magic/vortex", size, age * 7, VIOLET, opened)
+        sky.move(y=-0.2).flat("magic/vortex", size * 0.7, age * 12, RED, opened)
+        sky.move(y=-0.5).flat("magic/runes_circle", size * 1.25, -age * 3, GOLD, opened)
+        sky.move(y=-2).flat("magic/star", size * 0.95, age * 2, VIOLET, opened)
+        sky.move(y=-1.5).band("magic/runes", size * 1.1, 1.6, age * 3, GOLD, opened)
+
+        # The meteor
+        if ARRIVE < age < HIT:
+            big = 6 * smooth((age - ARRIVE) / 20)
+            fast = smooth((age - FALL) / 8)
+            meteor = up.move(y=self.distance_left(age), x=math.sin(age * 5) * (1 - fast) * 0.15)
+            meteor.fire(big * 0.75, big * (1 + 3 * fast), RED)
+            meteor.turn(x=age * 9, z=age * 5).item(METEOR_ROCK, big, bright=True)
+            meteor.glow(big * 1.6, GOLD, 0.6)
+            pen.shake(fast * 0.5)
+
+        # The shockwave
+        if age >= HIT:
+            t = (age - HIT) / (END - HIT)
+            wide = 1 - (1 - t) ** 3
+            pen.move(y=0.4).flat("magic/shockwave", 4 + 26 * wide, 0, GOLD, 1 - t)
+            pen.move(y=0.9).flat("magic/shockwave", 2 + 17 * wide, 40, RED, 1 - t)
+            pen.move(y=1.5).glow(24 * (1 - t) ** 2, GOLD)
+            pen.beam(70, 3 * (1 - t) ** 3, WHITE, 1 - t)
+            pen.flash(WHITE, 0.9 * (1 - t * 3))
+            pen.shake(6 * (1 - t) ** 3)
+
+
+def smooth(t: float) -> float:
+    """From 0 to 1, slow at both ends."""
+    t = clamp(t, 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def pop(t: float) -> float:
+    """From 0 to 1, a little too far, and back."""
+    t = clamp(t, 0.0, 1.0) - 1
+    return 1 + 2.7 * t ** 3 + 1.7 * t ** 2
+
+
+mod.shaped(meteor_wand, [" m", "s "], {"m": "magma_block", "s": "blaze_rod"})
+
+
+@mod.test(seconds=15)
+async def it_hits(test: Test):
+    pos = test.at(4, 1, 4)
+    test.world.set_block(pos, "stone")
+    test.world.spawn(Meteor, pos.up())
+    await ticks(HIT + 10)
+    assert test.world.get_block(pos) != Blocks.STONE

@@ -131,7 +131,7 @@ class Notes:
             self.ups[full] = [x.name.replace("/", ".").replace("$", ".") for x in self.ix.walk(T("class", full))]
         ups = self.ups[full][:1] if name == "init" else self.ups[full]
         best, other = None, name[4:] if name.startswith("get_") else f"get_{name}"      # mob.target and mob.get_target()
-        for f in self.files:
+        for f in [self.easy] if full.startswith("pythonite/") else self.files:
             for up in ups:
                 c = f.get(up)
                 if c is None:

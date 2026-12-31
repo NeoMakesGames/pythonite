@@ -114,8 +114,13 @@ def create(name: str, extra: Path | None = None, versions=(NEWEST,)) -> Path:
     for d in ("textures", "sounds"):
         (root / d).mkdir(exist_ok=True)
     p = Project.load(root)
-    tc = toolchain(p)
-    if tc.ready:
+    # ty doesn't load a project at all when a folder in its settings is missing
+    (root / "typings").mkdir()
+    (root / "typings/made-for.txt").write_text("nothing yet: pythonite build", encoding="utf-8")
+    here = [t for t in map(toolchain, p.versions) if t.ready or (t.vdir / "client.jar").exists()]
+    if here:
+        for t in here:      # already downloaded, but maybe for an older Pythonite
+            t.prepare()
         write_stubs(p)
     else:
         say("The first build or run downloads Minecraft and Fabric, which takes a few minutes.\nAfter that, your editor can complete Minecraft's names too.\n")
@@ -130,6 +135,9 @@ def copy_files(base: Path, root: Path, modid: str, title: str, keep=False):
             if keep and t.exists():
                 continue
             t.parent.mkdir(parents=True, exist_ok=True)
+            if f.suffix in (".png", ".ogg"):
+                t.write_bytes(f.read_bytes())
+                continue
             t.write_text(f.read_text(encoding="utf-8").replace("{{id}}", modid).replace("{{name}}", title).replace("{{root}}", root.resolve().as_posix()), encoding="utf-8")
 
 

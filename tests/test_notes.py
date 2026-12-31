@@ -53,7 +53,7 @@ def test_what_is_described_exists():
         for cls, rows in written()[file].items():
             if cls == "*":
                 continue
-            have = functions if cls == "pythonite" else api[cls.rpartition(".")[2]] if cls.startswith("pythonite.") else names_of(cls, every, own)
+            have = functions if cls == "pythonite" else api[cls.rpartition(".")[2]] if cls.startswith("pythonite.") and not cls.startswith("pythonite.rt.") else names_of(cls, every, own)
             for (name, form), note in rows.items():
                 bad += [f"{cls}.{name}({x})" for x in (*note.params, *(form or ())) if x not in have.get(name, ())] if name in have or not name else [f"{cls}.{name}"]
             if not have:

@@ -8,7 +8,7 @@ import ast
 import re
 
 from . import names as N
-from .assets import Assets, color_for, cube, icon
+from .assets import png, Assets, color_for, cube, icon
 from .versions import compare
 from .errors import CompileError, suggest
 from .exprs import (BLOCK, BLOCKPOS, Ctx, ENTITYTYPE, HOLDER, IDENT, ITEM, ITEMSTACK, PY, RESULT, STATE, EFFECT, Holder, guard, located)
@@ -89,9 +89,11 @@ class Args:
         n = self.node_of(k)
         return default if n is None else self.ctx.coerce(self.ctx.expr(n, t), t, n, f"`{k}`")
 
-    def done(self):
+    def done(self, why=None):
         for k, v in self.kw.items():
             if k not in self.known:
+                if why:
+                    raise CompileError(f"`{k}` {why}", v)
                 raise CompileError(f"{self.what} has no option `{k}`", v, suggest(k, self.known) or "options: " + ", ".join(sorted(self.known)))
 
 
@@ -503,7 +505,7 @@ class Decls:
             shape, handheld = "rod", True
         color = a.const("color", "int", color_for(name))
         tex = a.const("texture", "str", name)
-        model = a.const("model", "str")
+        model = self.a.own_model(a.const("model", "str"), name)
         self.a.item_model(name, None if model else self.a.texture("item", tex, lambda: icon(name, color, shape)), handheld, model)
 
     def m_item(self, ctx, node, kw, what="mod.item", name=None, make="pythonite.rt.EasyItem::new", t=None, props="", shape="gem", tail=()):
@@ -634,7 +636,7 @@ class Decls:
         color, ore, tex = a.const("color", "int", color_for(n)), "ore" in n.split("_"), a.node_of("texture")
         pic = lambda name: self.a.texture("block", name, lambda: cube(name, color, ore, glass))
         force = lambda t: {"force_translucent": True, "sprite": t} if glass else t
-        model = a.const("model", "str")
+        model = self.a.own_model(a.const("model", "str"), n)
         if model is None:
             if isinstance(tex, ast.Dict):
                 d = {k.value: self.const(ctx, v, "str", "texture") for k, v in zip(tex.keys, tex.values)}
@@ -1244,10 +1246,20 @@ class Decls:
 
     def slot(self, m, c, s, t: T):
         """A static field that holds the registered item, block or entity type of a class."""
+        if c.value is not None:         # a function above the class already used it
+            return c.value.code
         n = m.unique(c.name + "_")
         self.fields[m.name, n] = t
         c.value = E(f"\x03{m.name}:{n}\x04", t, simple=True)
         return c.value.code
+
+    def ensure_class(self, c: UClass):
+        """A function can use an item, block or entity whose class comes later in the file."""
+        for d in c.node.decorator_list if c.value is None else ():
+            kind, _ = self.mod_part(c.module, d)
+            if kind in ("item", "block", "entity"):
+                t = T("class", c.jname)
+                self.slot(c.module, c, c.node, cls(ENTITYTYPE, t) if kind == "entity" else t)
 
     def c_item(self, m, c, s, node, kw):
         t = T("class", c.jname)
@@ -1277,8 +1289,11 @@ class Decls:
 
     def c_entity(self, m, c, s, node, kw):
         t = T("class", c.jname)
-        if not self.ix.is_sub(t, MC + "world/entity/LivingEntity"):
-            raise CompileError(f"{c.name} must extend a creature class", s, f"class {c.name}(Monster): or Zombie, Animal, PathfinderMob...")
+        thing = self.ix.is_sub(t, RT + "EasyEntity")
+        if not thing and not self.ix.is_sub(t, MC + "world/entity/LivingEntity"):
+            raise CompileError(f"{c.name} must extend a creature class, or Entity", s, f"class {c.name}(Monster): or Zombie, Animal, PathfinderMob... For things that are not alive: class {c.name}(Entity):")
+        if not thing and "draw" in c.funcs:
+            raise CompileError("draw(self, pen) is only for classes that extend Entity itself", c.funcs["draw"].node, "a creature gets its look from texture=, or from a renderer: entity_renderer(...)")
         if c.init:
             raise CompileError("an entity can't have its own __init__", c.init.node, "give fields a starting value in the class, and set things up in register_goals or finalize_spawn")
         me = java(t)
@@ -1290,12 +1305,22 @@ class Decls:
         self.check_id(n, node)
         self.claim("entity", n, node)
         monster = self.ix.is_sub(t, MC + "world/entity/monster/Enemy")
-        cat = a.const("category", "str", "monster" if monster else "creature").upper()
+        cat = a.const("category", "str", "misc" if thing else "monster" if monster else "creature").upper()
         if cat not in self.ix.get(MC + "world/entity/MobCategory").fields:
             raise CompileError(f"no category \"{cat.lower()}\"", a.kw["category"], "use monster, creature, ambient, water_creature or misc")
-        size = [float(self.const(x, y, "float", "size")) for y in a.const("size", "list", ())] or [0.6, 1.8]
-        more = "b.fireImmune();" if a.const("fireproof", "bool", False) else ""
+        size = [float(self.const(x, y, "float", "size")) for y in a.const("size", "list", ())] or ([1.0, 1.0] if thing else [0.6, 1.8])
+        more = "b.fireImmune();" if a.const("fireproof", "bool", False) or thing else ""
+        more += "" if a.const("save", "bool", True) else " b.noSave();"
+        more += " b.clientTrackingRange(10);" if thing else ""
         st.lines.append((0, f"{code} = pythonite.rt.Mods.<{me}>entity({q(n)}, {me}::new, net.minecraft.world.entity.MobCategory.{cat}, {size[0]}, {size[1]}, b -> {{ {more} }});", s.lineno))
+        if thing:
+            self.a.lang[f"entity.{self.modid}.{n}"] = a.const("name", "str") or self.title(n)
+            a.done("is for creatures, and this class extends Entity itself")
+            st2, _ = self.step(m, s)
+            st2.client = True
+            st2.lines.append((0, f"pythonite.rt.EasyClient.entity_renderer({code}, pythonite.rt.PenRenderer::new);", s.lineno))
+            self.a.files[f"assets/{self.modid}/textures/pythonite/white.png"] = png([[(255, 255, 255, 255)] * 2] * 2)      # for light without a picture
+            return
         base = self.attributes_of(t)
         for k, f in (("health", "MAX_HEALTH"), ("speed", "MOVEMENT_SPEED"), ("damage", "ATTACK_DAMAGE"), ("armor", "ARMOR"), ("follow_range", "FOLLOW_RANGE"), ("knockback_resistance", "KNOCKBACK_RESISTANCE")):
             v = a.const(k, "float")

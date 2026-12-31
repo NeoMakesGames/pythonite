@@ -135,6 +135,12 @@ class Assets:
                     self.files[out + ".mcmeta"] = p.with_suffix(".png.mcmeta").read_bytes()
         return f"{self.modid}:{kind}/{name}"
 
+    def own_model(self, model, name):
+        """models/ruby.json, for example from Blockbench, is the model of "ruby"."""
+        if model is None and (self.root / f"models/{name}.json").exists():
+            model = name
+        return f"{self.modid}:item/{model}" if model and ":" not in model and (self.root / f"models/{model}.json").exists() else model
+
     def item_model(self, name, texture, handheld=False, model=None):
         if model is None:
             self.asset(f"models/item/{name}", {"parent": "minecraft:item/" + ("handheld" if handheld else "generated"), "textures": {"layer0": texture}})
@@ -148,10 +154,10 @@ class Assets:
             self.json(path, {"values": values})
         if self.sounds:
             self.json(f"assets/{self.modid}/sounds.json", self.sounds)
-        for folder, where in (("sounds", f"assets/{self.modid}/sounds"), ("resources", "")):
+        for folder, where in (("textures", f"assets/{self.modid}/textures"), ("models", f"assets/{self.modid}/models/item"), ("sounds", f"assets/{self.modid}/sounds"), ("resources", "")):
             base = self.root / folder
             for p in sorted(base.rglob("*")) if base.exists() else ():
-                if p.is_file() and not p.name.startswith("."):
+                if p.is_file() and not p.name.startswith(".") and (folder != "textures" or p.parent != base):      # textures/x.png was put where it belongs
                     self.merge(f"{where}/{p.relative_to(base).as_posix()}".lstrip("/"), p)
         return self.files
 

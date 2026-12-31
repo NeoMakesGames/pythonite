@@ -115,6 +115,8 @@ class Ctx:
         i = self.ix.get(name)
         if i and i.user:
             self.prog.prepare_class(i.user)
+            if self.func:
+                self.prog.decls.ensure_class(i.user)
             return i.user
         return None
 
@@ -285,7 +287,7 @@ class Ctx:
                     return f"{e.const}L"
             if s2 == LONG and t == INT:
                 return f"Math.toIntExact({e.code})"
-            return f"({t.name}) {e.p()}"
+            return f"({t.name}) {e.p()}" if s.kind == "prim" else f"({t.name}) ({s2.name}) {e.p()}"      # Java can't turn a Double into a float at once
         if s.kind == "prim":
             if t.name == RESULT:
                 return f"({e.code} ? {java(t)}.SUCCESS : {java(t)}.PASS)"
@@ -395,7 +397,10 @@ class Ctx:
         if m is None:
             raise CompileError(f"`{type(node).__name__}` is not supported in mods", node)
         try:
-            return m(node, want)
+            e = m(node, want)
+            if e.type.kind == "class":
+                self.user(e.type.name)      # a class of another file may not have its parents and methods yet
+            return e
         except CompileError as e:
             raise e.at(node)
 

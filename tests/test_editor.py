@@ -82,6 +82,14 @@ def test_template(name, mc, tmp_path, monkeypatch):
     assert [a.arg for m in c.prog.modules.values() for a, _, _ in missing(c.prog, m)] == []
 
 
+def test_typings_is_there_before_the_first_build(tmp_path, monkeypatch):
+    """ty refuses a project when a folder in its settings is missing."""
+    monkeypatch.setenv("PYTHONITE_HOME", str(tmp_path / "empty"))
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["new", "Early"]) == 0
+    assert (tmp_path / "early/typings").is_dir()
+
+
 def test_cache_moves_with_its_projects(tmp_path, monkeypatch):
     monkeypatch.delenv("PYTHONITE_HOME", raising=False)
     monkeypatch.setattr(settings, "base", lambda: (tmp_path / "conf", tmp_path / "one"))

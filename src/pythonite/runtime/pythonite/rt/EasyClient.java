@@ -30,6 +30,7 @@ public final class EasyClient {
     public static void init() {
         var c = new ClientClock(); Clock.client = c;
         ClientTickEvents.END_CLIENT_TICK.register(m -> c.tick());
+        PenRenderer.init();
     }
     // ---- used by generated code ---------------------------------------
     private static KeyMapping.Category category;

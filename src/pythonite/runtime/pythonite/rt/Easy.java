@@ -203,8 +203,8 @@ public final class Easy {
     /** Plays a sound that players nearby hear. */
     public static void sound(Level w, SoundEvent sound, Vec3 pos, @Opt("1.0") double volume, @Opt("1.0") double pitch) { w.playSound(null, pos.x(), pos.y(), pos.z(), sound, SoundSource.NEUTRAL, (float) volume, (float) pitch); }
     /** Shows particles. */
-    public static void particles(Level w, ParticleOptions particle, Vec3 pos, @Opt("10") int count, @Opt("0.5") double spread, @Opt("0.0") double speed) {
-        if (w instanceof ServerLevel l) l.sendParticles(particle, pos.x(), pos.y(), pos.z(), count, spread, spread, spread, speed);
+    public static void particles(Level w, ParticleOptions particle, Vec3 pos, @Opt("10") int count, @Opt("0.5") double spread, @Opt("0.0") double speed, @Opt("false") boolean far) {
+        if (w instanceof ServerLevel l) l.sendParticles(particle, far, far, pos.x(), pos.y(), pos.z(), count, spread, spread, spread, speed);
         else for (int i = 0; i < count; i++) w.addParticle(particle, pos.x() + (Math.random() - .5) * 2 * spread, pos.y() + (Math.random() - .5) * 2 * spread, pos.z() + (Math.random() - .5) * 2 * spread, 0, speed, 0);
     }
     /** Drops an item on the ground. */

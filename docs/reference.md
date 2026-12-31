@@ -13,7 +13,7 @@
 | | |
 |---|---|
 | `pythonite new NAME` | makes an empty mod. It asks for the Minecraft versions; `--mc 26.1,26.4` answers beforehand |
-| `pythonite template [WHICH] [NAME]` | makes a mod from a ready-made one: "Magic Wands", "Gem Tools", "Creatures" or "Spell Book". Alone, lists them |
+| `pythonite template [WHICH] [NAME]` | makes a mod from a ready-made one: "Magic Wands", "Gem Tools", "Creatures", "Spell Book" or "Meteor Wand". Alone, lists them |
 | `pythonite run` | builds it and starts Minecraft with it (`--name Alex` changes the player's name) |
 | `pythonite build` | makes the jar in `build/`, or one for each Minecraft version |
 | `pythonite test` | runs the `@mod.test` functions in the game |
@@ -49,7 +49,7 @@ Environment variables: `PYTHONITE_HOME` is a cache folder that wins over the set
 | `minecraft` | the version, `"26.4"`, or [several](guide/14-sharing.md#several-minecraft-versions), `["26.3", "26.4"]`. `"26.4"` is for 26.4 and 26.4.1, `"26.4.1"` and `"26.4.0"` are for only one. If the line is not there, 26.3 |
 | `loader`, `fabric_api` | only if you want others than the ones Pythonite chooses. For several versions `fabric_api` can be a list |
 
-Folders, all optional except `src/`: `src/` (with `main.py`; other files can be imported), `textures/`, `sounds/`, `resources/` (copied into the jar), `python/` (files for `@python` functions), `java/`. `icon.png` is the mod's icon.
+Folders, all optional except `src/`: `src/` (with `main.py`; other files can be imported), `textures/`, `models/` (item and block models, for example from Blockbench: `models/ruby.json` is used for `ruby`), `sounds/`, `resources/` (copied into the jar), `python/` (files for `@python` functions), `java/`. `icon.png` is the mod's icon.
 
 ## mod.item
 
@@ -104,12 +104,13 @@ Folders, all optional except `src/`: `src/` (with `main.py`; other files can be 
 
 ## mod.entity
 
-Goes above a class that extends a creature (`Monster`, `Zombie`, `Animal`, `Pig`, `PathfinderMob`...).
+Goes above a class that extends a creature (`Monster`, `Zombie`, `Animal`, `Pig`, `PathfinderMob`...). Above one that extends `Entity` itself it makes [something that is not alive](guide/08-creatures.md#things-that-are-not-alive), with `def draw(self, pen)`; then only `id`, `name`, `size`, `category` and `save` can be used.
 
 | Option | |
 |---|---|
 | `health`, `speed`, `damage`, `armor`, `follow_range`, `knockback_resistance` | what you leave out comes from the parent |
 | `size` | width and height, `(0.6, 1.8)` |
+| `save` | `False`: it is gone when the world is loaded again |
 | `name`, `texture`, `fireproof` | |
 | `spawns_in`, `spawn_weight`, `group` | `"overworld"`, `"nether"` or `"end"`; how common (20); how many together (`(1, 3)`) |
 | `spawn_egg`, `color`, `tab` | an egg is made unless `spawn_egg=False` |
@@ -324,7 +325,7 @@ Pythonite adds these to Minecraft's classes. The ones without `()` are values yo
 | `strike_lightning(pos: Vec3, harmless: bool = False)` | Strikes lightning. harmless=True only shows it. |
 | `explosion(pos: Vec3, power: float = 4.0, fire: bool = False, break_blocks: bool = True)` | Makes an explosion. A creeper's power is 3, TNT's is 4. |
 | `sound(sound: Sound, pos: Vec3, volume: float = 1.0, pitch: float = 1.0)` | Plays a sound that players nearby hear. |
-| `particles(particle: Particle, pos: Vec3, count: int = 10, spread: float = 0.5, speed: float = 0.0)` | Shows particles. |
+| `particles(particle: Particle, pos: Vec3, count: int = 10, spread: float = 0.5, speed: float = 0.0, far: bool = False)` | Shows particles. |
 | `drop(item: Item, pos: Vec3, count: int = 1) -> ItemEntity` | Drops an item on the ground. |
 | `drop(stack: ItemStack, pos: Vec3) -> ItemEntity` | Drops a stack on the ground. |
 | `entities_near(pos: Vec3, radius: float) -> list[Entity]` | Every entity within a distance of a position. |
@@ -432,6 +433,27 @@ Pythonite adds these to Minecraft's classes. The ones without `()` are values yo
 | `at(x: int, y: int, z: int) -> BlockPos` | Turns a position inside the test area into a world position. |
 | `use_item(player: Player, item: Item)` | Right-clicks with an item, the way a player would. |
 <!-- /HELPERS -->
+
+## Pen
+
+For `def draw(self, pen)` in [an entity that is not a creature](guide/08-creatures.md#things-that-are-not-alive). Sizes are in blocks, angles in degrees, and light goes from 0 to 1.
+
+<!-- PEN -->
+| | |
+|---|---|
+| `pen.age` | how old the entity is, in ticks with decimals |
+| `pen.move(x = 0.0, y = 0.0, z = 0.0)` | A pen that is somewhere else. |
+| `pen.turn(x = 0.0, y = 0.0, z = 0.0)` | A pen that is turned. |
+| `pen.scale(size)` | A pen that draws everything bigger or smaller. |
+| `pen.flat(picture, size, spin = 0.0, color = 0xFFFFFF, light = 1.0)` | A shining picture that lies flat, such as a magic circle. |
+| `pen.band(picture, size, height, spin = 0.0, color = 0xFFFFFF, light = 1.0, times = 2)` | A shining picture that goes around like a crown. |
+| `pen.beam(height, size, color = 0xFFFFFF, light = 1.0)` | A beam of light that goes up. |
+| `pen.glow(size, color = 0xFFFFFF, light = 1.0)` | A soft ball of light. |
+| `pen.fire(size, height, color = 0xFF6A1A, light = 1.0)` | Flames that go up. |
+| `pen.item(item, size = 1.0, bright = False)` | The model of an item or a block, also of your own from models/. |
+| `pen.shake(power)` | Shakes the view of players who are near. |
+| `pen.flash(color = 0xFFFFFF, light = 1.0)` | Colors the whole screen of players who are near. |
+<!-- /PEN -->
 
 ## Functions
 

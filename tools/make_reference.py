@@ -11,7 +11,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from pythonite import names as N                                            # noqa: E402
 from pythonite.decls import SOUNDS                                          # noqa: E402
-from pythonite.helpers import docs, helpers                                 # noqa: E402
+from pythonite.helpers import default, docs, helpers                                 # noqa: E402
+from pythonite.explain import Notes                                     # noqa: E402
 from pythonite.index import BOOL, PUBLIC, T, show, simple                   # noqa: E402
 from pythonite.project import KNOWN, LOADER, LAST                 # noqa: E402
 from pythonite.toolchain import Toolchain                                   # noqa: E402
@@ -67,9 +68,20 @@ def helper_tables(ix):
     return "\n".join(out).rstrip()
 
 
+def pen(ix):
+    notes, out = Notes(ix), ["| | |", "|---|---|", "| `pen.age` | how old the entity is, in ticks with decimals |"]
+    for ms in ix.get(N.RT + "Pen").methods.values():
+        for m in ms:
+            if m.name != "<init>":
+                ps = ", ".join(n + (f" = {d}" if (d := default(m, i)) is not None else "") for i, n in enumerate(m.names))
+                note = notes.method(N.RT + "Pen", m)
+                out.append(f"| `pen.{m.name}({ps})` | {note.short} |")
+    return "\n".join(out)
+
+
 def fill(text, ix):
     for k, v in {"SOUNDS": ", ".join(f'`"{s}"`' for s in SOUNDS), "ITEM_HANDLERS": handlers(ix, "EasyItem"), "BLOCK_HANDLERS": handlers(ix, "EasyBlock"),
-                 "EVENTS": events(ix), "HELPERS": helper_tables(ix)}.items():
+                 "EVENTS": events(ix), "HELPERS": helper_tables(ix), "PEN": pen(ix)}.items():
         nl = "" if k == "SOUNDS" else "\n"
         text = re.sub(rf"#{k}#|<!-- {k} -->.*?<!-- /{k} -->", lambda m: f"<!-- {k} -->{nl}{v}{nl}<!-- /{k} -->", text, flags=re.S)
     return text

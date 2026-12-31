@@ -52,6 +52,7 @@ import net.minecraft.world
 import net.minecraft.world.entity
 import net.minecraft.world.entity.player
 import net.minecraft.world.inventory
+import net.minecraft.world.item
 import net.minecraft.world.level
 import net.minecraft.world.level.block.entity
 import net.minecraft.world.phys
@@ -459,8 +460,8 @@ class Mod:
             color: color of its particles and of the stand-in picture
             every: how many seconds are between two runs of the function
         """
-    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., fireproof: bool = False, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ...) -> _Deco:
-        """A creature. Goes above a class that extends Monster, Zombie, Animal, Pig...
+    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ...) -> _Deco:
+        """A creature, above a class that extends Monster, Zombie, Animal, Pig... Or something else in the world, above a class that extends Entity and has def draw(self, pen).
 
         Args:
             id: its id, normally the name of the class
@@ -475,6 +476,7 @@ class Mod:
             size: how wide and how tall it is, in blocks
             category: decides how many there can be, such as "monster" or "creature"
             fireproof: True means fire and lava don't hurt it
+            save: False means it is gone when the world is loaded again. For short effects.
             spawn_egg: False means there is no egg for it
             color: color of the egg
             spawns_in: makes it appear by itself in that dimension
@@ -592,9 +594,9 @@ class Storage(net.minecraft.world.SimpleContainer):
             title: text, with its colors
         """
     def set_changed(self) -> None:
-        """Say that something changed, so that it is saved."""
+        """Its own version of SimpleContainer.set_changed. Used by SimpleContainerMixin.fabric_redirectChanged, clear_content and 11 more."""
     def still_valid(self, p: net.minecraft.world.entity.player.Player) -> bool:
-        """May this player go on using it? Return False when they are too far away."""
+        """Its own version of SimpleContainer.still_valid. Used by PlayerEnderChestContainer.still_valid."""
     def own(self, e: net.minecraft.world.level.block.entity.BlockEntity) -> None: ...
     def load(self, from_: Storage) -> None: ...
     def spill(self, l: net.minecraft.world.level.Level, p: _t.Union[net.minecraft.core.BlockPos, net.minecraft.world.phys.Vec3, net.minecraft.world.entity.Entity, tuple[float, float, float]]) -> None:
@@ -602,6 +604,110 @@ class Storage(net.minecraft.world.SimpleContainer):
         Args:
             l: a world
             p: the place of a block, such as BlockPos(10, 64, -5)
+        """
+class Pen:
+    """Draws an entity in the world. Write def draw(self, pen) in a class with @mod.entity() that extends Entity. It runs for every picture on the screen, so everything moves smoothly."""
+    age: float
+    """How old the entity is, in ticks, with decimals between two ticks. Use it to move and turn things."""
+    def __init__(self) -> None: ...
+    def move(self, x: float = 0.0, y: float = 0.0, z: float = 0.0) -> Pen:
+        """A pen that is somewhere else. This one stays where it is.
+
+        Args:
+            x: how many blocks to the side; east (+) and west (-) if the pen isn't turned
+            y: how many blocks up (+) or down (-)
+            z: how many blocks forward; south (+) and north (-) if the pen isn't turned
+
+        ```python
+        pen.move(y=2).glow(1)
+        ```
+        """
+    def turn(self, x: float = 0.0, y: float = 0.0, z: float = 0.0) -> Pen:
+        """A pen that is turned. Everything it draws and every move after it turns too.
+
+        Args:
+            x: tilts it, in degrees
+            y: turns it around like a carousel, in degrees
+            z: rolls it to the side, in degrees
+
+        ```python
+        pen.turn(y=pen.age * 3).move(x=2).item(Items.DIAMOND)
+        ```
+        """
+    def scale(self, size: float) -> Pen:
+        """A pen that draws everything bigger or smaller.
+
+        Args:
+            size: 2 is twice as big
+        """
+    def flat(self, picture: str, size: float, spin: float = 0.0, color: int = 0xFFFFFF, light: float = 1.0) -> None:
+        """A shining picture that lies flat, such as a magic circle.
+
+        Args:
+            picture: a file in textures/ without .png, such as "magic/star". Use white with see-through parts.
+            size: from the middle to the edge, in blocks
+            spin: how far it is turned, in degrees
+            color: such as 0xFF0000 for red. White parts of the picture get this color.
+            light: how bright, from 0 (invisible) to 1
+        """
+    def band(self, picture: str, size: float, height: float, spin: float = 0.0, color: int = 0xFFFFFF, light: float = 1.0, times: int = 2) -> None:
+        """A shining picture that goes around like a crown.
+
+        Args:
+            picture: a file in textures/ without .png, such as "magic/runes"
+            size: from the middle to the edge, in blocks
+            height: in blocks
+            spin: how far it is turned, in degrees
+            color: such as 0xFF0000 for red
+            light: how bright, from 0 (invisible) to 1
+            times: how often the picture is repeated around it
+        """
+    def beam(self, height: float, size: float, color: int = 0xFFFFFF, light: float = 1.0) -> None:
+        """A beam of light that goes up.
+
+        Args:
+            height: in blocks
+            size: from the middle to the edge, in blocks
+            color: such as 0xFF0000 for red
+            light: how bright, from 0 (invisible) to 1
+        """
+    def glow(self, size: float, color: int = 0xFFFFFF, light: float = 1.0) -> None:
+        """A soft ball of light.
+
+        Args:
+            size: from the middle to the edge, in blocks
+            color: such as 0xFF0000 for red
+            light: how bright, from 0 (invisible) to 1
+        """
+    def fire(self, size: float, height: float, color: int = 0xFF6A1A, light: float = 1.0) -> None:
+        """Flames that go up. For a tail behind something, turn the pen first.
+
+        Args:
+            size: from the middle to the edge, in blocks
+            height: in blocks
+            color: of the outer flames, such as 0x4488FF for blue
+            light: how bright, from 0 (invisible) to 1
+        """
+    def item(self, item: _t.Union[net.minecraft.world.item.ItemStack, net.minecraft.world.item.Item, _ids.ItemId], size: float = 1.0, bright: bool = False) -> None:
+        """The model of an item or a block, also of your own from models/.
+
+        Args:
+            item: an item, a block or an id
+            size: 1 is as big as a block
+            bright: True means it shines in the dark
+        """
+    def shake(self, power: float) -> None:
+        """Shakes the view of players who are near. Call it as long as it should shake.
+
+        Args:
+            power: 1 is a little and 6 a lot
+        """
+    def flash(self, color: int = 0xFFFFFF, light: float = 1.0) -> None:
+        """Colors the whole screen of players who are near.
+
+        Args:
+            color: such as 0xFFFFFF for white
+            light: how strong, from 0 to 1
         """
 def sleep(seconds: float) -> Task[None]:
     """Waits without stopping the game: await sleep(2)

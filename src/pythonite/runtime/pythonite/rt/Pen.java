@@ -1,0 +1,33 @@
+package pythonite.rt;
+
+import net.minecraft.world.item.ItemStack;
+
+/** Draws an entity in the world: def draw(self, pen). It is used for each picture on the screen, so everything moves smoothly.
+ *  Sizes are in blocks, angles in degrees, colors are 0xRRGGBB, and light goes from 0 (invisible) to 1. */
+public abstract class Pen {
+    /** How old the entity is, in ticks. Between two ticks it has decimals. */
+    public double age;
+
+    /** A pen that is somewhere else. This one stays where it is. */
+    public abstract Pen move(@Opt("0.0") double x, @Opt("0.0") double y, @Opt("0.0") double z);
+    /** A pen that is turned. What it draws, and where it moves, turns with it. */
+    public abstract Pen turn(@Opt("0.0") double x, @Opt("0.0") double y, @Opt("0.0") double z);
+    /** A pen that draws bigger or smaller. */
+    public abstract Pen scale(double size);
+    /** A shining picture that lies flat. */
+    public abstract void flat(String picture, double size, @Opt("0.0") double spin, @Opt("0xFFFFFF") int color, @Opt("1.0") double light);
+    /** A shining picture around a circle, like a crown. */
+    public abstract void band(String picture, double size, double height, @Opt("0.0") double spin, @Opt("0xFFFFFF") int color, @Opt("1.0") double light, @Opt("2") int times);
+    /** A beam of light that goes up. */
+    public abstract void beam(double height, double size, @Opt("0xFFFFFF") int color, @Opt("1.0") double light);
+    /** A soft ball of light. */
+    public abstract void glow(double size, @Opt("0xFFFFFF") int color, @Opt("1.0") double light);
+    /** Flames that go up. */
+    public abstract void fire(double size, double height, @Opt("0xFF6A1A") int color, @Opt("1.0") double light);
+    /** The model of an item or block. */
+    public abstract void item(ItemStack item, @Opt("1.0") double size, @Opt("false") boolean bright);
+    /** Shakes the view of players who are near. */
+    public abstract void shake(double power);
+    /** Colors the whole screen of players who are near. */
+    public abstract void flash(@Opt("0xFFFFFF") int color, @Opt("1.0") double light);
+}

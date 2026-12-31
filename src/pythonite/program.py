@@ -467,6 +467,8 @@ class Program:
                 c.enum = []
                 continue
             t = self.ann(b, mod)
+            if t.name == N.TYPES["Entity"] and any(isinstance(d, ast.Call) and getattr(d.func, "attr", "") == "entity" for d in node.decorator_list):
+                t = cls(RT + "EasyEntity")      # fills in what every entity needs, and can be drawn
             bi = self.index.get(t.name)
             if bi and bi.user:
                 self.prepare_class(bi.user)

@@ -20,11 +20,11 @@ TYPES = {
     "Text": MC + "network/chat/Component", "Identifier": MC + "resources/Identifier",
     "Server": MC + "server/MinecraftServer", "Screen": MC + "client/gui/screens/Screen", "Gui": MC + "client/gui/GuiGraphicsExtractor",
     "Test": MC + "gametest/framework/GameTestHelper", "CommandSource": MC + "commands/CommandSourceStack",
-    "DamageSource": MC + "world/damagesource/DamageSource", "Task": RT + "Task", "Storage": RT + "Storage", "Sound": MC + "sounds/SoundEvent",
+    "DamageSource": MC + "world/damagesource/DamageSource", "Task": RT + "Task", "Storage": RT + "Storage", "Pen": RT + "Pen", "Sound": MC + "sounds/SoundEvent",
     "Items": MC + "world/item/Items", "Blocks": MC + "world/level/block/Blocks",
 }
 # Parameters with these names need no type hint in your own functions.
-USUAL = {"player": "Player", "world": "World", "entity": "Entity", "stack": "ItemStack", "server": "Server", "gui": "Gui"}
+USUAL = {"player": "Player", "world": "World", "entity": "Entity", "stack": "ItemStack", "server": "Server", "gui": "Gui", "pen": "Pen"}
 FUNCTIONS = {
     "sleep": (RT + "Task", "sleep"), "ticks": (RT + "Task", "ticks"), "background": (RT + "Task", "background"),
     "after": (RT + "Clock", "later"), "server": (RT + "Clock", "server"), "clamp": (RT + "Py", "clamp"),
@@ -45,7 +45,7 @@ EXCEPTIONS = {
 BUILTINS = {"print", "len", "range", "repr", "abs", "round", "min", "max", "sum", "sorted", "reversed", "any", "all", "enumerate", "zip",
             "isinstance", "chr", "ord", "type", "int", "float", "str", "bool", "list", "dict", "set", "tuple",
             "open", "input", "eval", "exec", "map", "filter", "getattr", "setattr", "hasattr", "super"}
-CLIENT = (MC + "client/", "com/mojang/blaze3d/", "net/fabricmc/fabric/api/client/", RT + "EasyClient")
+CLIENT = (MC + "client/", "com/mojang/blaze3d/", "net/fabricmc/fabric/api/client/", RT + "EasyClient", RT + "PenRenderer")
 EXT_CLASSES = ("PyExt", "Easy", "EasyClient", "EasyTest")
 JAVA_KEYWORDS = set("""abstract assert boolean break byte case catch char class const continue default do double else enum extends final
 finally float for goto if implements import instanceof int interface long native new package private protected public return short static

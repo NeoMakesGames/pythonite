@@ -1,0 +1,146 @@
+"""A forge with a window of its own. Put in an iron sword and amethyst, choose a rune and forge a magic blade."""
+import random
+
+from pythonite import *
+
+mod = Mod()
+
+NAMES = ["Flame", "Frost", "Storm"]
+COLORS = [0xFF6A1A, 0x6FD8FF, 0xC08BFF]
+SHARDS = 3          # amethyst shards for one blade
+TIME = 80           # how long forging takes, in ticks. 20 ticks are one second.
+
+
+# ---- the three blades --------------------------------------------------
+
+FLAME_BLADE = mod.sword("flame_blade", material="iron", rarity="rare", tooltip="&6Sets on fire")
+FROST_BLADE = mod.sword("frost_blade", material="iron", rarity="rare", tooltip="&bSlows down")
+STORM_BLADE = mod.sword("storm_blade", material="iron", rarity="epic", tooltip="&dSometimes calls lightning")
+BLADES = [FLAME_BLADE, FROST_BLADE, STORM_BLADE]
+
+
+@FLAME_BLADE.on_hit
+def burn(target: LivingEntity, world: World):
+    target.set_on_fire(5)
+    world.particles("flame", target, count=25, spread=0.6, speed=0.05)
+
+
+@FROST_BLADE.on_hit
+def freeze(target: LivingEntity, world: World):
+    target.add_effect("slowness", 4, level=3)
+    world.particles("snowflake", target, count=40, spread=0.6, speed=0.05)
+
+
+@STORM_BLADE.on_hit
+def zap(target: LivingEntity, world: World):
+    if random.random() < 0.3:
+        world.strike_lightning(target)
+
+
+# ---- the forge ---------------------------------------------------------
+
+class ForgeEntity(BlockEntity):
+    """What one forge remembers. It is saved with the world."""
+    items: saved[Storage] = Storage(3)      # 0: the sword, 1: the amethyst, 2: the new blade
+    rune: saved[int] = 0
+    progress: saved[int] = 0                # 0 means the forge is resting
+
+    def ready(self) -> bool:
+        sword, shards, result = self.items.get_item(0), self.items.get_item(1), self.items.get_item(2)
+        return not sword.is_empty() and shards.count >= SHARDS and result.is_empty()
+
+    def tick(self):
+        if self.progress == 0:
+            return
+        world, pos = self.level, self.world_position
+        if not self.ready():                # someone took something out
+            self.progress = 0
+            return
+        self.progress += 1
+        if self.progress % 10 == 0:         # the hammer
+            world.sound("block.anvil.land", pos, volume=0.4, pitch=1.4)
+            world.particles("lava", pos.up(), count=6, spread=0.2)
+        if self.progress >= TIME:
+            self.progress = 0
+            self.items.get_item(0).shrink(1)
+            self.items.get_item(1).shrink(SHARDS)
+            self.items.set_item(2, ItemStack(BLADES[self.rune]))
+            world.sound("block.beacon.power_select", pos, volume=1.5, pitch=1.2)
+            world.particles("end_rod", pos.up(2), count=60, spread=0.3, speed=0.15)
+
+    def draw(self, pen: Pen):
+        """Above the forge: a magic circle, and the sword that is in it."""
+        color = COLORS[self.rune]
+        heat = self.progress / TIME
+        pen.move(y=1.02).flat("magic/runes_circle", 0.9, pen.age * 2, color, 0.4 + 0.6 * heat)
+
+        blade = self.items.get_item(2)
+        if blade.is_empty():
+            blade = self.items.get_item(0)
+        if blade.is_empty():
+            return
+        above = pen.move(y=1.45 + heat * 0.35)
+        above.turn(y=pen.age * (3 + 25 * heat)).item(blade, 0.8, bright=True)
+        if self.progress > 0:
+            above.glow(0.6 + heat, color, heat)
+            pen.move(y=1.1 + heat).band("magic/runes", 1.6, 0.35, -pen.age * 6, color, heat)
+            pen.move(y=1.05).flat("magic/star", 1.5 * heat, -pen.age * 5, color, heat)
+
+
+@mod.container(title="Rune Forge")
+def forge_menu(menu: Menu, forge: ForgeEntity):
+    menu.slot(forge.items, 0, 20, 22, only=Items.IRON_SWORD)
+    menu.slot(forge.items, 1, 20, 44, only=Items.AMETHYST_SHARD)
+    menu.slot(forge.items, 2, 140, 33, output=True)
+
+    if forge.progress > 0:
+        status = "Forging..."
+    elif not forge.items.get_item(2).is_empty():
+        status = "Take your blade"
+    elif forge.ready():
+        status = f"{NAMES[forge.rune]} rune ready"
+    else:
+        status = f"Sword + {SHARDS} amethyst"
+    menu.text(status, 46, 22)
+    menu.bar(forge.progress / TIME, 48, 36, width=80, color=COLORS[forge.rune])
+
+    if menu.button("Forge", 62, 48, width=52, enabled=forge.ready() and forge.progress == 0):
+        forge.progress = 1
+
+    for i in range(3):      # the chosen rune's button is greyed out
+        if menu.button(NAMES[i], 8 + i * 54, 70, width=52, enabled=i != forge.rune and forge.progress == 0):
+            forge.rune = i
+
+
+RUNE_FORGE = mod.block(entity=ForgeEntity, tool="pickaxe", sound="metal", hardness=3, light=7,
+                       texture={"top": "rune_forge_top", "side": "rune_forge_side", "bottom": "rune_forge_bottom"})
+
+
+@RUNE_FORGE.on_use
+def open_forge(player: Player, pos: BlockPos):
+    forge_menu.open(player, pos)
+
+
+mod.shaped(RUNE_FORGE, ["aaa", " i ", "iii"], {"a": "amethyst_shard", "i": "iron_ingot"})
+
+
+def forge_at(test: Test, pos: BlockPos) -> ForgeEntity:
+    forge = test.world.get_block_entity(pos)
+    assert isinstance(forge, ForgeEntity)
+    return forge
+
+
+@mod.test(seconds=15)
+async def forges_a_blade(test: Test):
+    player = test_player(test)
+    pos = test.at(1, 2, 2)
+    test.world.set_block(pos, RUNE_FORGE)
+    forge = forge_at(test, pos)
+    forge.items.set_item(0, ItemStack(Items.IRON_SWORD))
+    forge.items.set_item(1, ItemStack(Items.AMETHYST_SHARD, 5))
+    forge_menu.open(player, pos)
+    test.press(player, "Frost")
+    test.press(player, "Forge")
+    await ticks(TIME + 5)
+    assert forge.items.get_item(2).item == FROST_BLADE
+    assert forge.items.get_item(0).is_empty() and forge.items.get_item(1).count == 2

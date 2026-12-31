@@ -2,7 +2,7 @@
 
 - [Commands](#commands) · [pythonite.toml](#pythonitetoml)
 - [Content: `mod.item`](#moditem), [tools and armor](#tools-and-armor), [`mod.block`](#modblock), [`mod.entity`](#modentity), [`mod.effect`](#modeffect), [recipes, loot, tags](#recipes-loot-and-tags), [sounds, tabs, ids](#sounds-tabs-and-ids)
-- [Behaviour: handlers](#handlers), [events](#events), [`mod.every`](#timers), [`mod.command`](#modcommand), [`mod.data`](#moddata), [block entities](#block-entities), [`mod.config`](#modconfig)
+- [Behaviour: handlers](#handlers), [events](#events), [`mod.every`](#timers), [`mod.command`](#modcommand), [`mod.data`](#moddata), [`mod.container`](#modcontainer), [block entities](#block-entities), [`mod.config`](#modconfig)
 - [The client: HUD, keys, screens, calls](#the-client)
 - [Helpers on Minecraft's classes](#helpers), [functions](#functions), [conversions](#conversions)
 - [Mixins](#mixins) · [`@python`](#python) · [`mod.test`](#modtest)
@@ -13,7 +13,7 @@
 | | |
 |---|---|
 | `pythonite new NAME` | makes an empty mod. It asks for the Minecraft versions; `--mc 26.1,26.4` answers beforehand |
-| `pythonite template [WHICH] [NAME]` | makes a mod from a ready-made one: "Magic Wands", "Gem Tools", "Creatures", "Spell Book" or "Meteor Wand". Alone, lists them |
+| `pythonite template [WHICH] [NAME]` | makes a mod from a ready-made one: "Magic Wands", "Gem Tools", "Creatures", "Spell Book", "Meteor Wand" or "Rune Forge". Alone, lists them |
 | `pythonite run` | builds it and starts Minecraft with it (`--name Alex` changes the player's name) |
 | `pythonite build` | makes the jar in `build/`, or one for each Minecraft version |
 | `pythonite test` | runs the `@mod.test` functions in the game |
@@ -228,9 +228,28 @@ When you change something *inside* a list or dict (`FRIENDS[p].append("Ann")`), 
 
 `class XEntity(BlockEntity):` with `name: saved[type] = value` fields, used with `mod.block(entity=XEntity)`. `def tick(self)` runs on every tick, on the server. Each class belongs to one block.
 
-`Storage(27)` has 9 to 54 slots in steps of 9: `open(player, title)`, `get_item(i)`, `set_item(i, stack)`, `add_item(stack)`, `count_item(item)`, `is_empty()`, `clear_content()`.
+`Storage(27)` has slots for items. With 9, 18, 27, 36, 45 or 54 of them `open(player, title)` shows it as a chest; any other number is for a [container](#modcontainer). It has `open(player, title)`, `get_item(i)`, `set_item(i, stack)`, `add_item(stack)`, `count_item(item)`, `is_empty()`, `clear_content()`.
 
 `saved[...]` also works in entities.
+
+## mod.container
+
+`@mod.container` or `@mod.container(title="Crusher")` above `def f(menu)`. After `menu`, the function can take `player` and one block entity (`box: CrusherEntity`). Open it with `f.open(player)`, or `f.open(player, pos)` when it has a block entity.
+
+The function runs once on both sides to place the slots, then on the player's computer for every picture, and on the server when a button is pressed. So change things only inside `if menu.button(...):`, and always make the same slots.
+
+<!-- MENU -->
+| | |
+|---|---|
+| `menu.player` | who has it open |
+| `menu.slot(items, index, x, y, output = False, only = None)` | A slot that shows one place of a Storage. |
+| `menu.slots(items, x, y, first = 0, count = -1, columns = 9, output = False, only = None)` | A grid of slots, row by row. |
+| `menu.text(text, x, y, color = 0x404040)` | Writes text. |
+| `menu.bar(amount, x, y, width = 60, height = 6, color = 0x3FA34D)` | A bar that is filled by amount. |
+| `menu.button(text, x, y, width = 50, height = 18, enabled = True)` | A button. |
+<!-- /MENU -->
+
+`x` and `y` are pixels from the window's top left corner. The window is 176 wide and as high as needed, with the player's own inventory below what you add.
 
 ## mod.config
 
@@ -434,6 +453,8 @@ Pythonite adds these to Minecraft's classes. The ones without `()` are values yo
 | `world -> World` | The world the test runs in. |
 | `at(x: int, y: int, z: int) -> BlockPos` | Turns a position inside the test area into a world position. |
 | `use_item(player: Player, item: Item)` | Right-clicks with an item, the way a player would. |
+| `press(player: Player, label: str)` | Presses a button of the container the player has open, found by its text. |
+| `shift_click(player: Player, slot: int)` | Shift-clicks a slot of the open container. Its own slots come first, in the order they were made, then 27 of the player's inventory and 9 of the hotbar. |
 <!-- /HELPERS -->
 
 ## Pen

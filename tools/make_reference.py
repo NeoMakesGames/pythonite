@@ -48,6 +48,16 @@ def events(ix):
     return "\n".join(out)
 
 
+def menu(ix):
+    notes, out = Notes(ix), ["| | |", "|---|---|", "| `menu.player` | who has it open |"]
+    for ms in ix.get(N.RT + "Menu").methods.values():
+        for m in ms:
+            if m.name != "<init>" and m.flags & PUBLIC:
+                ps = ", ".join(n + (f" = {d}" if (d := default(m, i)) is not None else "") for i, n in enumerate(m.names))
+                out.append(f"| `menu.{m.name}({ps})` | {notes.method(N.RT + 'Menu', m).short} |")
+    return "\n".join(out)
+
+
 def helper_tables(ix):
     order, out = ["Player", "LivingEntity", "Entity", "World", "Server", "BlockPos", "Vec3", "ItemStack", "Item", "Block", "EntityType", "CommandSource", "Gui", "Screen", "Test"], []
     rows = {}
@@ -81,7 +91,7 @@ def pen(ix):
 
 def fill(text, ix):
     for k, v in {"SOUNDS": ", ".join(f'`"{s}"`' for s in SOUNDS), "ITEM_HANDLERS": handlers(ix, "EasyItem"), "BLOCK_HANDLERS": handlers(ix, "EasyBlock"),
-                 "EVENTS": events(ix), "HELPERS": helper_tables(ix), "PEN": pen(ix)}.items():
+                 "EVENTS": events(ix), "HELPERS": helper_tables(ix), "PEN": pen(ix), "MENU": menu(ix)}.items():
         nl = "" if k == "SOUNDS" else "\n"
         text = re.sub(rf"#{k}#|<!-- {k} -->.*?<!-- /{k} -->", lambda m: f"<!-- {k} -->{nl}{v}{nl}<!-- /{k} -->", text, flags=re.S)
     return text

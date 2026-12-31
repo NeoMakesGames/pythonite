@@ -7,8 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from pythonite.settings import home
-from pythonite import cli, project
+from pythonite import builder, cli, project
 from pythonite.builder import build
 from pythonite.errors import CompileError, PythoniteError
 from pythonite.project import KNOWN, LOADER, NEWEST, Project
@@ -134,14 +133,20 @@ WRONG = CODE.replace('''    if MINECRAFT < "26.4":
 @pytest.mark.skipif(len(MCS) < 4, reason="only some versions are tested")
 def test_one_jar_for_each_version(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "write_stubs", lambda *a, **k: None)
+    real = builder.Toolchain
+
+    def without_26_4(mc, *a):       # or a computer that can download 26.4 checks it, and then promises it too
+        if mc == "26.4":
+            raise PythoniteError("26.4 is not downloaded")
+        return real(mc, *a)
+    monkeypatch.setattr(builder, "Toolchain", without_26_4)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "src").mkdir()
     main = tmp_path / "src/main.py"
     main.write_text(CODE, encoding="utf-8")
     toml(tmp_path, 'minecraft = ["26.3", "26.4"]')
     assert cli.main(["build"]) == 0
-    older = (home() / "minecraft/26.4/client.jar").exists()           # 26.4 is only promised when it could be checked
-    for mc, accepts in (("26.3", "~26.3"), ("26.4", "~26.4" if older else "~26.4.1")):
+    for mc, accepts in (("26.3", "~26.3"), ("26.4", "~26.4.1")):       # 26.4 is not downloaded here, so it is not promised
         with zipfile.ZipFile(tmp_path / f"build/doc-1.0.0+{mc}.jar") as z:
             assert json.loads(z.read("fabric.mod.json"))["depends"]["minecraft"] == accepts
     main.write_text(WRONG + "\n\nx: int = nothing\n", encoding="utf-8")

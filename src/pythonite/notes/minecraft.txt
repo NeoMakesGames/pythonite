@@ -368,7 +368,7 @@ age_up: Makes a baby grow up sooner.
   seconds: how much older it gets, in seconds
   forced: True shows green particles, as after feeding
 get_breed_offspring: Makes the baby of two animals. Return a new one of your kind, or None.
-  > return MY_ANIMAL.create(level, EntitySpawnReason.BREEDING)
+  > return Dino.create(level, EntitySpawnReason.BREEDING)
   level: the world
   partner: the other parent
 can_breed: Is it ready to have babies?
@@ -1043,7 +1043,7 @@ get_or_default: One of its details.
   type: such as DataComponents.LORE
   default_value: what you get if it has none
 set: Changes one of its details.
-  > stack.set(DataComponents.CUSTOM_NAME, Text("&6Lucky"))
+  > stack.set(DataComponents.CUSTOM_NAME, "&6Lucky")
   type: such as DataComponents.CUSTOM_NAME
   value: the new value; None takes it away
 has: Does it have this detail?
@@ -1093,7 +1093,7 @@ get_use_duration: How long it can be used without stopping, in ticks. A bow has 
   user: who uses it
 get_use_animation: How the arm moves while it is used, such as ItemUseAnimation.BOW.
 append_hover_text: Adds lines under its name.
-  > builder.accept(Text("&7Very old"))
+  > builder.accept("&7Very old")
   builder: call builder.accept(text) for each line
   tooltip_flag: tells whether the player asked for more with F3+H
 get_name: What players see as its name.
@@ -1326,7 +1326,7 @@ is_creative: Is the player in creative mode?
 get_food_data: The food bar. player.food is easier.
 get_cooldowns: Which items the player has to wait for.
 open_menu: Opens a container screen.
-  provider: makes it, such as SimpleMenuProvider(lambda id, inventory, player: MyMenu(id, inventory), Text("Trash"))
+  provider: makes it, such as SimpleMenuProvider(lambda id, inventory, player: MyMenu(id, inventory), "Trash")
 close_container: Closes the container screen that is open.
 give_experience_points: Gives experience, or takes it away.
   i: how many points
@@ -1699,7 +1699,7 @@ get_item: What is in it.
 set: Puts a stack in it.
 has_item: Is something in it?
 on_take: Runs when somebody took it out.
-# net.minecraft.network.chat.Component: Text with colors and more. Text("&cHello") makes one, and normal text works wherever one is needed.
+# net.minecraft.network.chat.Component: Text with colors and more. Wherever one is needed you can write normal text, and "&cHello" is red.
 literal: Text as it is written.
 translatable: Text in the player's own language, from your lang files.
   key: such as "item.yourmod.ruby"

@@ -65,7 +65,7 @@ def test_names_in_the_text_exist():
     """SoundEvents.BAT_HURT and the like: in every version, or the text says where not."""
     text = "\n".join((HERE / f"{f}.txt").read_text(encoding="utf-8") for f in ("easy", "minecraft"))
     every, bad = [toolchain(v).index for v in KNOWN], []
-    for c, f in sorted(set(re.findall(r"\b([A-Z]\w+(?:\.[A-Z]\w*[a-z]\w*)*)\.([A-Z][A-Z0-9_]+|[a-z]\w+)\b", text)) - {("BLOCK", "default_block_state"), ("MY_ANIMAL", "create"), ("EntityType", "COW"), ("EntityTypes", "COW")}):
+    for c, f in sorted(set(re.findall(r"\b([A-Z]\w+(?:\.[A-Z]\w*[a-z]\w*)*)\.([A-Z][A-Z0-9_]+|[a-z]\w+)\b", text)) - {("BLOCK", "default_block_state"), ("Dino", "create"), ("EntityType", "COW"), ("EntityTypes", "COW")}):
         for v, ix in zip(KNOWN, every):
             up = [ix.get(x.name) for n in ix.by_simple_name(c.rpartition(".")[2]) if n.startswith(("net/", "com/mojang/")) for x in ix.walk(T("class", n))]
             if not any(f in map(snake, (*i.fields, *i.methods)) for i in up if i):

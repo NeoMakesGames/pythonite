@@ -713,7 +713,8 @@ class Decls:
             return
         u.shown = True
         if "getUpdateTag" not in u.info.methods:
-            u.extra.append("@Override public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderLookup.Provider r) { return saveCustomOnly(r); }")
+            registries = "HolderLookup" if self.before("26.4") else "HolderGetter"
+            u.extra.append(f"@Override public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.{registries}.Provider r) {{ return saveCustomOnly(r); }}")
         if "getUpdatePacket" not in u.info.methods:
             u.extra.append("@Override public net.minecraft.network.protocol.Packet<net.minecraft.network.protocol.game.ClientGamePacketListener> getUpdatePacket() { return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this); }")
         if "setChanged" not in u.info.methods:

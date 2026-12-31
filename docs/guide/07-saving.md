@@ -123,6 +123,8 @@ def backpack(player: Player):
     BACKPACK_ITEMS[player].open(player, "Backpack")
 ```
 
+For a machine with its own slots, text and buttons, write a [container](09-screen.md#containers).
+
 ## Settings for players
 
 `@mod.config` makes a file, `config/<your mod>.json`, that players can edit:

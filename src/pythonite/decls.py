@@ -153,7 +153,7 @@ class Decls:
                     f.remote = k
                 if k.startswith("on_") and isinstance(getattr(d.func if isinstance(d, ast.Call) else d, "value", None), ast.Name):
                     self.handlers.add((d.value.id if not isinstance(d, ast.Call) else d.func.value.id, k))
-                if self.mod_part(m, d)[0] in ("item", "block", "effect", "key"):
+                if self.mod_part(m, d)[0] in ("item", "block", "effect", "key", "container"):
                     del m.funcs[s.name]     # the name now means the item, not the function
                     g = m.globals[s.name] = Global(s.name, s, m, jname=m.unique(s.name))
                     g.func = f
@@ -310,8 +310,10 @@ class Decls:
         try:
             s = g.node
             if hasattr(g, "func"):
-                k, call = next(x for x in (self.mod_part(g.module, d) for d in s.decorator_list) if x[0] in ("item", "block", "effect", "key"))
-                g.type = {"item": cls(RT + "EasyItem"), "block": cls(RT + "EasyBlock"), "effect": cls(HOLDER, cls(EFFECT)), "key": cls(MC + "client/KeyMapping")}[k]
+                k, call = next(x for x in (self.mod_part(g.module, d) for d in s.decorator_list) if x[0] in ("item", "block", "effect", "key", "container"))
+                g.type = {"item": cls(RT + "EasyItem"), "block": cls(RT + "EasyBlock"), "effect": cls(HOLDER, cls(EFFECT)), "key": cls(MC + "client/KeyMapping"), "container": cls(RT + "EasyContainer$Kind")}[k]
+                if k == "container":
+                    return
                 self.ids[f"\x03{g.module.name}:{g.jname}\x04"] = f"{self.modid}:{call.args[0].value if isinstance(call, ast.Call) and call.args and isinstance(call.args[0], ast.Constant) else g.name.lower()}"
                 return
             if isinstance(s, ast.AnnAssign):
@@ -347,7 +349,7 @@ class Decls:
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
              "shapeless", "smelt", "tag", "ore", "id", "loot")
-    DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "on")
+    DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "on")
 
     def mod_attr(self, ctx, name, n) -> E:
         if name in self.CALLS:
@@ -1070,6 +1072,56 @@ class Decls:
         st, c = self.step(m, s)
         st.client = True
         st.lines.append((0, f"pythonite.rt.EasyClient.hud({q(s.name.lower())}, {self.handler(c, f, cls(RT + 'EasyClient$Hud'), s)});", s.lineno))
+
+    # ------------------------------------------------------------------ containers
+
+    def d_container(self, m, f, s, node, kw):
+        st, c = self.step(m, s, "a container")
+        a = Args(self, c, node, kw, ["title"], "mod.container")
+        title = a.const("title", "str") or self.title(s.name.lower())
+        a.done()
+        n = self.check_id(s.name.lower(), s)
+        self.claim("container", n, s)
+        self.a.lang[f"container.{self.modid}.{n}"] = title
+        hints, give, wants = [], [], "null"
+        for i, x in enumerate(f.node.args.args):
+            if i == 0:
+                hints.append(cls(N.TYPES["Menu"]))
+                give.append("m_")
+            elif x.arg == "player" and x.annotation is None:
+                hints.append(cls(PLAYER))
+                give.append("m_.player")
+            else:
+                t = self.p.ann(x.annotation, f.module) if x.annotation is not None else None
+                if t is not None and t.kind == "class" and self.ix.is_sub(t, PLAYER):
+                    hints.append(t)
+                    give.append(f"(({java(t)}) m_.player)")
+                    continue
+                if t is None or t.kind != "class" or not self.ix.is_sub(t, MC + "world/level/block/entity/BlockEntity"):
+                    raise CompileError(f"a container can't know what `{x.arg}` is", x, "after menu it can take `player` and one block entity, for example def crusher(menu, box: CrusherEntity)")
+                if wants != "null":
+                    raise CompileError("a container is for one block entity", x)
+                hints.append(t)
+                give.append(f"(({java(t)}) m_.target)")
+                wants = f"{java(t)}.class"
+                u = c.user(t.name)
+                if u:
+                    self.shown(u)       # the player's computer needs the saved fields to draw them
+        if not give:
+            raise CompileError("a container's function needs `menu`", s, f"def {s.name}(menu):")
+        f.hint_params = hints
+        self.p.signature(f)
+        c.uses.append((f.key, s))
+        self.p.return_type(f)
+        g = m.globals[s.name]
+        self.ensure_global(g)
+        code = f"\x03{m.name}:{g.jname}\x04"
+        st.uses.append(((m.name, g.jname), s))
+        call = f"\x03{f.module.name}:{f.jname}\x04({', '.join(give)})"
+        st.lines.append((0, f'{code} = pythonite.rt.EasyContainer.register({q(n)}, net.minecraft.network.chat.Component.translatable({q(f"container.{self.modid}.{n}")}), {wants}, m_ -> {{ {call}; }});', s.lineno))
+        screen, _ = self.step(m, s)
+        screen.client = True
+        screen.lines.append((0, f"pythonite.rt.MenuScreen.register({code});", s.lineno))
 
     # ------------------------------------------------------------------ commands
 

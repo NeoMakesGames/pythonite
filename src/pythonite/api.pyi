@@ -68,6 +68,14 @@ class Data(_t.Generic[T]):
     def __setitem__(self, target: object, value: T) -> None: ...
     def reset(self, target: object) -> None: ...
 
+class _Container:
+    """What @mod.container makes. Open it for a player: crusher_menu.open(player, pos)"""
+    def open(self, player: Player, at: BlockPos | BlockEntity = ...) -> None:
+        """Opens it. For a container with a block entity, at is the block entity or where it is."""
+
+class _ContainerDeco:
+    def __call__(self, f: _t.Callable[..., object]) -> _Container: ...
+
 class _On:
     """@mod.on.player_join and the other events; @mod.on(SomeFabricEvent.EVENT) for any other one."""
     def __call__(self, event: object) -> _Deco: ...
@@ -134,6 +142,11 @@ class Mod:
         models/<id>.bbmodel from Blockbench is its look; model= names another one. gravity= and item= are for projectiles."""
     def key(self, key: str, *, name: str = ..., hold: bool = False) -> _Deco:
         """Runs a function (player) on the player's own computer when a key is pressed."""
+    @_t.overload
+    def container(self, f: _t.Callable[..., object], /) -> _Container: ...
+    @_t.overload
+    def container(self, *, title: str = ...) -> _ContainerDeco:
+        """A window with slots, text, bars and buttons: def f(menu) or def f(menu, box: MyBlockEntity)"""
     def hud(self, f: _F) -> _F:
         """Draws on the screen every frame: def f(gui, player)"""
     def server_call(self, f: _t.Callable[_t.Concatenate[_t.Any, _P], _t.Any]) -> _t.Callable[_P, None]:

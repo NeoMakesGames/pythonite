@@ -147,6 +147,9 @@ every: Runs a function again and again.
   seconds: how long to wait in between
   ticks: the same in ticks (20 are one second); use one of the two
   client: True runs it on each player's own computer instead of the server
+container: A window with slots, text, bars and buttons. The function runs on both sides; buttons do their work on the server, and shift-click works by itself.
+  > @mod.container(title="Crusher")
+  title: what the top of the window says; made from the function's name if you leave it out
 effect: A potion effect; the function (entity, level) runs while it lasts.
   id: its id, normally the function's name
   name: what players see
@@ -511,3 +514,28 @@ shake: Shakes the view of players who are near. Call it as long as it should sha
 flash: Colors the whole screen of players who are near.
   color: such as 0xFFFFFF for white
   light: how strong, from 0 to 1
+
+# pythonite.rt.Menu
+player: Who has it open.
+target: The block entity it was opened for, or None.
+slot: A slot that shows one place of a Storage.
+  > menu.slot(box.items, 0, 44, 30, only=Items.COAL)
+  index: which place, counted from 0
+  x: pixels from the window's left edge
+  y: pixels from the window's top edge
+  output: True means players can only take from it
+  only: the one kind of item it accepts
+slots: A grid of slots, row by row.
+  > menu.slots(box.items, 8, 20, columns=5)
+  first: the place in the Storage that comes first
+  count: how many; -1 takes all from first on
+  columns: how many are next to each other
+  output: True means players can only take from them
+text: Writes text. It can change while the window is open.
+  color: 0xRRGGBB
+bar: A bar that is filled by amount.
+  amount: from 0 (empty) to 1 (full)
+  color: 0xRRGGBB
+button: A button. True when the player has just pressed it, which happens on the server.
+  > if menu.button("Start", 118, 52): box.running = True
+  enabled: False greys it out and it can't be pressed

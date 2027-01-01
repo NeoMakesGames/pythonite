@@ -476,8 +476,8 @@ menu_screen: Says which screen belongs to a container.
   screen: the class of the screen
 test_player: A player for a test, standing in the test area.
   t: the test that you were given
-# pythonite.rt.Pen: Draws an entity in the world. Write def draw(self, pen) in a class with @mod.entity() that extends Entity. It runs for every picture on the screen, so everything moves smoothly.
-age: How old the entity is, in ticks, with decimals between two ticks. Use it to move and turn things.
+# pythonite.rt.Pen: Draws in the world. Write def draw(self, pen) in an entity, a projectile, a creature with a model or a block entity. It runs for every picture on the screen, so everything moves smoothly.
+age: Ticks, with decimals between two ticks. For an entity it counts from when it appears in your game, for a block it is the world's game time. Use it to move and turn things.
 move: A pen that is somewhere else. This one stays where it is.
   > pen.move(y=2).glow(1)
   x: how many blocks to the side; east (+) and west (-) if the pen isn't turned

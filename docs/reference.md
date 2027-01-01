@@ -461,12 +461,12 @@ Pythonite adds these to Minecraft's classes. The ones without `()` are values yo
 
 ## Pen
 
-For `def draw(self, pen)` in [an entity that is not a creature](guide/08-creatures.md#things-that-are-not-alive). Sizes are in blocks, angles in degrees, and light goes from 0 to 1.
+For `def draw(self, pen)` in [an entity that is not a creature](guide/08-creatures.md#things-that-are-not-alive), a projectile, a creature with a model or a [block entity](guide/07-saving.md#showing-what-a-block-holds). Sizes are in blocks, angles in degrees, and light goes from 0 to 1.
 
 <!-- PEN -->
 | | |
 |---|---|
-| `pen.age` | how old the entity is, in ticks with decimals |
+| `pen.age` | ticks with decimals; for an entity since it appears in your game, for a block the world's game time |
 | `pen.move(x = 0.0, y = 0.0, z = 0.0)` | A pen that is somewhere else. |
 | `pen.turn(x = 0.0, y = 0.0, z = 0.0)` | A pen that is turned. |
 | `pen.facing()` |  |

@@ -3,13 +3,13 @@ package pythonite.rt;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.world.item.ItemStack;
 
-/** Draws an entity in the world: def draw(self, pen). It is used for each picture on the screen, so everything moves smoothly.
+/** Draws in the world: def draw(self, pen). It is used for each picture on the screen, so everything moves smoothly.
  *  Sizes are in blocks, angles in degrees, colors are 0xRRGGBB, and light goes from 0 (invisible) to 1. */
 public abstract class Pen {
     /** A class with def draw(self, pen). */
     public interface Drawn { void draw(Pen pen); }
 
-    /** How old the entity is, in ticks. Between two ticks it has decimals. */
+    /** Ticks, with decimals between two ticks. For an entity since it appears in the game, for a block the world's game time. */
     public double age;
 
     /** A pen that is somewhere else. This one stays where it is. */

@@ -135,6 +135,7 @@ class _On:
 #EVENTS#
 
 _Ingredient: _t.TypeAlias = _t.Union[Item, Block, _ids.ItemId]
+_Where: _t.TypeAlias = _t.Union[str, ResourceKey[Biome], ResourceKey[World], list[_t.Union[str, ResourceKey[Biome], ResourceKey[World]]]]
 _Price: _t.TypeAlias = _t.Union[_Ingredient, tuple[_Ingredient, int]]
 _Villager: _t.TypeAlias = _t.Literal["armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "shepherd", "toolsmith", "weaponsmith", "wandering_trader"]
 _Text: _t.TypeAlias = _t.Union[str, Text]
@@ -163,10 +164,16 @@ class Mod:
         """A new block, with its item. Also a decorator: @mod.block() above a function that runs on right-click, or above a class that extends Block."""
     def ore(self, block: _Ingredient, *, size: int = 8, per_chunk: int = 8, y: tuple[int, int] = (-64, 32), where: _t.Literal["overworld", "nether", "end"] = "overworld") -> None:
         """Makes a block appear underground in new chunks."""
-    def biome(self, id: str = ..., *, like: str = "plains", sky: str | int = ..., fog: str | int = ..., water: str | int = ..., grass: str | int = ..., leaves: str | int = ..., terrain: _t.Literal["flat", "plains", "hills", "mountains", "plateau", "dunes", "ocean"] | _t.Callable[[Column], None] = ..., layers: list[_Ingredient | tuple[_Ingredient, int]] = ..., ores: list[_Ingredient | tuple[_Ingredient, int] | tuple[_Ingredient, int, tuple[int, int]]] = ..., mobs: bool = True) -> ResourceKey[Biome]:
+    def biome(self, id: str = ..., *, like: str = "plains", sky: str | int = ..., fog: str | int = ..., water: str | int = ..., grass: str | int = ..., leaves: str | int = ..., terrain: _t.Literal["flat", "plains", "hills", "mountains", "plateau", "dunes", "ocean"] | _t.Callable[[Column], None] = ..., layers: list[_Ingredient | tuple[_Ingredient, int]] = ..., ores: list[_Ingredient | tuple[_Ingredient, int] | tuple[_Ingredient, int, tuple[int, int]]] = ..., decorations: list[ResourceKey[PlacedFeature] | str] = ..., structures: list[ResourceKey[Structure]] = ..., vegetation: bool = True, mobs: bool = True) -> ResourceKey[Biome]:
         """A biome of your own, for your dimensions."""
     def dimension(self, id: str = ..., *, terrain: _t.Literal["normal", "amplified", "large_biomes", "islands", "caves", "nether", "end", "flat", "void"] | _t.Callable[[Column], None] = "normal", biome: str | ResourceKey[Biome] | list[str | ResourceKey[Biome]] = ..., layers: list[tuple[_Ingredient, int]] = ..., layout: _t.Literal["archipelago", "continents"] | _t.Callable[[Place], None] = ..., island_size: int = ..., biome_size: int = 200, blend: int = 24, sea: int = 63, time: _t.Literal["day", "noon", "sunset", "night", "midnight"] = ..., sky: str | int = ..., fog: str | int = ..., clouds: str | int | bool = ..., light: float = ..., scale: float = ..., mobs: bool = True) -> ResourceKey[World]:
         """A world of your own. Take a player there with player.go_to(RUBY_WORLD)."""
+    def plant(self, id: str = ..., *, texture: str = ..., on: _Ingredient | list[_Ingredient] = ..., drops: _Ingredient | None = ..., drop_count: int = 1, light: int = ..., color: int = ..., tab: str = "main", name: str = ..., tags: list[str] = ...) -> Block:
+        """A flower, mushroom or small bush."""
+    def scatter(self, block: _Ingredient, *, every: int = 4, size: int = 24, on: _Ingredient | list[_Ingredient] = ..., where: _Where = ..., y: tuple[int, int] = ..., id: str = ...) -> ResourceKey[PlacedFeature]:
+        """Patches of a block over the ground of new land."""
+    def structure(self, id: str = ..., *, loot: str = ..., spacing: int = 24, where: _Where = ..., y: tuple[int, int] = ..., layers: list[list[str]] = ..., key: dict[str, _Ingredient] = ...) -> ResourceKey[Structure]:
+        """A building that turns up in new land: structures/<id>.nbt, saved with a structure block."""
     def portal(self, to: ResourceKey[World] | str, *, frame: _Ingredient, light: _Ingredient = "flint_and_steel", shape: list[str] = ..., key: dict[str, _Ingredient] = ..., flat: bool = False, color: str | int = ..., id: str = ..., name: str = ...) -> None:
         """A portal to a dimension: a frame that players build and light."""
     def shaped(self, result: _Ingredient, pattern: list[str], key: dict[str, _Ingredient], *, count: int = 1, id: str = ...) -> None:

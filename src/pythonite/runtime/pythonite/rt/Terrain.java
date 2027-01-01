@@ -203,8 +203,8 @@ public final class Terrain extends ChunkGenerator {
 //#else
         var column = new NoiseColumn(c.bottom, c.blocks.length);       // here it only knows solid, fluid and air
         for (int i = 0; i < c.blocks.length; i++)
-            if (!c.blocks[i].getFluidState().isEmpty()) column.setFluid(i, c.blocks[i]);
-            else if (!c.blocks[i].isAir()) column.setSolid(i);
+            if (!c.blocks[i].getFluidState().isEmpty()) column.setFluid(c.bottom + i, c.blocks[i]);
+            else if (!c.blocks[i].isAir()) column.setSolid(c.bottom + i);
         return column;
 //#end
     }

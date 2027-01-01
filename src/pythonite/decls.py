@@ -10,7 +10,7 @@ import re
 from . import names as N
 from .assets import png, Assets, color_for, cube, icon, swirl
 from .versions import compare
-from . import advancements, worldgen
+from . import advancements, trades, worldgen
 from .errors import CompileError, suggest
 from .exprs import (BLOCK, BLOCKPOS, Ctx, ENTITYTYPE, HOLDER, IDENT, ITEM, ITEMSTACK, PY, RESULT, STATE, EFFECT, Holder, guard, located)
 from .index import (ABSTRACT, BOOL, DOUBLE, FINAL, INT, LIST, LONG, MAP, NULL, OBJECT, PRIVATE, PUBLIC, STATIC, STRING, UNKNOWN, VOID,
@@ -108,6 +108,7 @@ class Decls:
         self.naming: dict = {}        # id(call node) -> name of the variable it is assigned to
         self.ids: dict = {}           # Java code -> "mod:name"
         self.taken: dict = {}
+        self.stacks: dict = {}        # "mod:name" -> how many fit in a slot
         self.handlers: set = set()    # (variable, handler) pairs, known before items are made
         self.tabs: dict[str, str] = {}
         self.channels: list = []
@@ -119,6 +120,7 @@ class Decls:
         self.client_steps: list = []
         self.game = None              # the game's JSON files, read when needed
         self.biomes: set = set()      # "mod:name" of each mod.biome
+        self.lands: dict = {}         # "mod:biome" -> (Java for its shape, or None; its layers, or None)
         self.dimensions: set = set()  # and of each mod.dimension
         self.advancements: set = set()  # and of each mod.advancement
         self.entities: dict = {}      # class -> "mod:name" of each @mod.entity
@@ -354,7 +356,7 @@ class Decls:
     # ================================================================== mod.x
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
-             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal", "advancement")
+             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal", "trade", "advancement")
     DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "goal", "on", "advancement")
 
     def mod_attr(self, ctx, name, n) -> E:
@@ -476,6 +478,7 @@ class Decls:
             p.append(f"p.food(new net.minecraft.world.food.FoodProperties.Builder().nutrition({f['nutrition']}).saturationModifier({float(f['saturation'])}f){'.alwaysEdible()' if f['always'] else ''}.build());")
         if (v := a.const("durability", "int")) is not None:
             p.append(f"p.durability({v});")
+        self.stacks[f"{self.modid}:{name}"] = 1 if v is not None else a.const("max_count", "int", 64)
         if (n := a.node_of("rarity")) is not None:
             p.append(f"p.rarity({a.ctx.coerce(a.ctx.expr(n), cls(MC + 'world/item/Rarity'), n, '`rarity`')});")
         if a.const("fireproof", "bool", False):
@@ -529,6 +532,8 @@ class Decls:
         after = [*after, *tail]
         if after and not self.ix.is_sub(t, RT + "EasyItem"):
             raise CompileError("glint, cooldown and tooltip are only for simple items", node, "in your own class, override is_foil, append_hover_text or use")
+        if shape == "tool":
+            self.stacks[f"{self.modid}:{name}"] = 1
         if after:
             make = f"p0 -> {{ var i = {make.replace('::new', '')}; {' '.join(after)} return i; }}" if "::new" not in make else f"p0 -> {{ var i = new {make[:-5]}(p0); {' '.join(after)} return i; }}"
         code = f"pythonite.rt.Mods.item({q(name)}, {tab}, p -> {{ {props}{p} }}, {make})"
@@ -591,6 +596,7 @@ class Decls:
         for piece, tag in (("helmet", "head"), ("chestplate", "chest"), ("leggings", "leg"), ("boots", "foot")):
             nm = f"{n}_{piece}"
             self.claim("item", nm, node)
+            self.stacks[f"{self.modid}:{nm}"] = 1
             self.a.lang[f"item.{self.modid}.{nm}"] = f"{title} {piece.title()}"
             self.a.item_model(nm, self.a.texture("item", nm, lambda: icon(nm, color, "armor")))
             self.a.tag(f"minecraft:item/{tag}_armor", f"{self.modid}:{nm}")
@@ -834,12 +840,116 @@ class Decls:
         like = a.const("like", "str", "plains")
         looks = self.looks(ctx, a, ("sky", "fog", "water", "grass", "leaves"))
         mobs = a.const("mobs", "bool", True)
+        shape = self.biome_terrain(ctx, a)
+        layers = self.biome_layers(ctx, a)
+        ores = self.biome_ores(ctx, a)
         a.done()
         worldgen.biome(self.a, self.the_game(), n, like, looks, mobs, node)
+        if ores:
+            worldgen.biome_ores(self.a, n, ores, [b for b, _ in layers or []], self.before("26.3"))
+        if shape or layers:
+            self.lands[f"{self.modid}:{n}"] = (shape, layers)
         code = f"pythonite.rt.Mods.biome({q(n)})"
         self.ids[code] = f"{self.modid}:{n}"
         self.biomes.add(self.ids[code])
         return E(code, cls(MC + "resources/ResourceKey", cls(MC + "world/level/biome/Biome")))
+
+    def layout_plan(self, ctx, a) -> str | None:
+        """layout=, island_size=, biome_size=, blend= and sea= of a dimension, as Java. None: none of them is given."""
+        if not {"layout", "island_size", "biome_size", "blend", "sea"} & a.kw.keys():
+            return None
+        x = a.node_of("layout")
+        island = a.const("island_size", "int")
+        layout = "null"
+        if not (x is None or isinstance(x, ast.Constant) and x.value is None):
+            if self.is_name(ctx, x):
+                v = self.const(ctx, x, "str", "layout")
+                if v not in ("archipelago", "continents"):
+                    raise CompileError(f"no layout \"{v}\"", x, suggest(v, ["archipelago", "continents"]) or "use archipelago or continents, or a function of your own")
+                size = island or (220 if v == "archipelago" else 500)
+                if not 32 <= size <= 4000:
+                    raise CompileError("`island_size` is from 32 to 4000 blocks across", a.kw["island_size"])
+                layout = f"pythonite.rt.Terrain.layout({q(v)}, {size})"
+            else:
+                t = cls(RT + "Place$Layout")
+                layout = ctx.coerce(ctx.expr(x, t), t, x, "`layout`")
+        if island is not None and not layout.startswith("pythonite.rt.Terrain.layout("):
+            raise CompileError("`island_size` goes with a ready-made layout", a.kw["island_size"], 'write layout="archipelago"')
+        out = []
+        for name, usual, low, high, what in (("biome_size", 200, 32, 4000, "blocks across"), ("blend", 24, 0, 96, "blocks (0: sharp borders)"), ("sea", 63, -64, 300, "(the water's height; -64: no water)")):
+            v = a.const(name, "int", usual)
+            if not low <= v <= high:
+                raise CompileError(f"`{name}` is from {low} to {high} {what}", a.kw[name])
+            out.append(v)
+        return f"new pythonite.rt.Regions.Plan({out[0]}, {out[1]}, {out[2]}, {layout})"
+
+    def is_name(self, ctx, n) -> bool:
+        """A text, or a variable that holds one, rather than a function."""
+        g = ctx.mod.globals.get(n.id) if isinstance(n, ast.Name) else None
+        return isinstance(n, ast.Constant) or bool(g and isinstance(g.node, ast.Assign))
+
+    def shape_function(self, ctx, n) -> str:
+        t = cls(RT + "Column$Shape")
+        return ctx.coerce(ctx.expr(n, t), t, n, "`terrain`")
+
+    def biome_terrain(self, ctx, a):
+        """terrain= of a biome: ("hills", None), (None, Java for your function) or None."""
+        x = a.node_of("terrain")
+        if x is None or isinstance(x, ast.Constant) and x.value is None:
+            return None
+        if not self.is_name(ctx, x):
+            return None, self.shape_function(ctx, x)
+        v = self.const(ctx, x, "str", "terrain")
+        if v not in worldgen.LANDS:
+            raise CompileError(f"a biome has no terrain \"{v}\"", x, suggest(v, worldgen.LANDS) or "use one of: " + ", ".join(worldgen.LANDS) + ", or a function of your own")
+        return v, None
+
+    def biome_layers(self, ctx, a):
+        """layers=[("sand", 1), ("sandstone", 4), "stone"]: from the surface down. -> [(block, thickness, 0 = the rest)]"""
+        x = a.node_of("layers")
+        if x is None or isinstance(x, ast.Constant) and x.value is None:
+            return None
+        items = a.const("layers", "list")
+        out = []
+        for i, item in enumerate(items):
+            if isinstance(item, ast.Tuple) and len(item.elts) == 2:
+                many = self.const(ctx, item.elts[1], "int", "layers")
+                if not 1 <= many <= 384:
+                    raise CompileError("a layer is from 1 to 384 blocks thick", item)
+                out.append((self.ref(ctx, item.elts[0], "a layer", False), many))
+            elif i == len(items) - 1:
+                out.append((self.ref(ctx, item, "a layer", False), 0))
+            else:
+                raise CompileError("only the last layer can go without a thickness: it is everything below", item, 'for example layers=[("sand", 3), "sandstone"]')
+        if not out:
+            raise CompileError("`layers` is empty", x)
+        if out[-1][1]:
+            out.append(("minecraft:stone", 0))
+        return out
+
+    def biome_ores(self, ctx, a):
+        """ores=[RUBY_ORE, ("iron_ore", 20), ("gold_ore", 4, (-60, 0))] -> [(block, veins per chunk, low, high)]"""
+        x = a.node_of("ores")
+        if x is None or isinstance(x, ast.Constant) and x.value is None:
+            return []
+        out = []
+        for item in a.const("ores", "list"):
+            parts = item.elts if isinstance(item, ast.Tuple) else [item]
+            if not 1 <= len(parts) <= 3:
+                raise CompileError("an ore is a block, or (block, veins per chunk), or (block, veins per chunk, (low, high))", item)
+            many = self.const(ctx, parts[1], "int", "ores") if len(parts) > 1 else 8
+            if not 1 <= many <= 256:
+                raise CompileError("there are from 1 to 256 veins per chunk", item)
+            low, high = -64, 64
+            if len(parts) > 2:
+                y = parts[2]
+                if not (isinstance(y, ast.Tuple) and len(y.elts) == 2):
+                    raise CompileError("the heights are (low, high)", y)
+                low, high = (self.const(ctx, e, "int", "ores") for e in y.elts)
+                if low > high:
+                    raise CompileError("the heights are (low, high), the lower first", y)
+            out.append((self.ref(ctx, parts[0], "an ore", False), many, low, high))
+        return out
 
     def looks(self, ctx, a, names) -> dict:
         """The colors given to a dimension or a biome."""
@@ -874,8 +984,7 @@ class Decls:
                 raise CompileError(f"no terrain \"{terrain}\"", a.kw["terrain"], suggest(terrain, named) or "use one of: " + ", ".join(named) + ", or a function of your own")
         else:                               # def land(column)
             terrain = "own"
-            t = cls(RT + "Column$Shape")
-            shape = ctx.coerce(ctx.expr(shape, t), t, shape, "`terrain`")
+            shape = self.shape_function(ctx, shape)
         biomes = None
         if (b := a.node_of("biome")) is not None:
             g = ctx.mod.globals.get(b.id) if isinstance(b, ast.Name) else None
@@ -886,10 +995,18 @@ class Decls:
                 biomes = [self.biome_name(ctx, b)]
             if biomes == []:
                 raise CompileError("`biome` is an empty list", b, 'for example biome=["plains", "desert"]')
+        plan = self.layout_plan(ctx, a)
+        shaped = plan is not None or any(b in self.lands for b in biomes or [])
+        if shaped:      # each biome shapes its own land
+            if terrain not in ("normal", "own"):
+                raise CompileError(f"biomes that shape their own land don't go with terrain=\"{terrain}\"", a.kw["terrain"], "leave the dimension's `terrain` out, or give it a function")
+            biomes = biomes or ["plains"]
+            plan = plan or "new pythonite.rt.Regions.Plan(200, 24, 63, null)"
+            fallback, terrain = shape if terrain == "own" else None, "own"
         layers = None
         if (ls := a.node_of("layers")) is not None:
             if terrain != "flat":
-                raise CompileError("`layers` is only for terrain=\"flat\"", ls)
+                raise CompileError("`layers` is only for terrain=\"flat\"", ls, "the layers of other land go on its biomes: mod.biome(layers=...)")
             layers = []
             for x in a.const("layers", "list"):
                 if not (isinstance(x, ast.Tuple) and len(x.elts) == 2):
@@ -922,10 +1039,20 @@ class Decls:
         a.done()
         if self.game is None:
             self.game = worldgen.Game(self.a.game_jar)
-        made = worldgen.dimension(self.a, self.game, n, terrain, biomes, layers, time and worldgen.TIMES[time], looks, light, scale, mobs, node)
+        made = worldgen.dimension(self.a, self.game, n, terrain, biomes, layers, time and worldgen.TIMES[time], looks, light, scale, mobs, node, shaped)
         extra = "".join(f", {q(x)}" for x in made)
         code = f"pythonite.rt.Mods.dimension({q(n)}, {worldgen.TIMES[time] if time else -1}L{extra})"
-        if shape:
+        if shaped:
+            lands = []
+            for b in biomes:
+                own, ground = self.lands.get(b, (None, None))
+                kind, function = own or ((None, fallback) if fallback else ("plains", None))
+                texts = "".join(f", {q(block)}, {q(str(many))}" for block, many in ground or [])
+                blocks = f"new String[]{{{texts[2:]}}}" if ground else "(String[]) null"
+                full = b if ":" in b else f"minecraft:{b}"
+                lands.append(f"new pythonite.rt.Land({q(full)}, {f'(String) {q(kind)}' if kind else function}, {blocks})")
+            code = f"pythonite.rt.Terrain.lands({q(n)}, {plan}, {code}, {', '.join(lands)})"
+        elif shape:
             code = f"pythonite.rt.Terrain.register({q(n)}, {shape}, {code})"
         if picture:
             code = f"pythonite.rt.Sky.picture({q(picture)}, {code})"
@@ -1029,6 +1156,10 @@ class Decls:
             raise CompileError(f"no tag kind \"{kind}\"", a.kw["kind"], "use item, block or entity_type; other tags can be JSON files in resources/data")
         t = {"item": cls(ITEM), "block": cls(BLOCK), "entity_type": cls(ENTITYTYPE, UNKNOWN)}[kind]
         return E(f"pythonite.rt.Mods.tag(net.minecraft.core.registries.Registries.{reg}, {q(n)})", cls(MC + "tags/TagKey", t))
+
+    def m_trade(self, ctx, node, kw):
+        trades.trade(self, Args(self, ctx, node, kw, ["villager", "wants", "gives"], "mod.trade"), ctx, node)
+        return E("", VOID, "decl", None)
 
     def m_loot(self, ctx, node, kw):
         """Adds an item to one of the game's loot tables."""

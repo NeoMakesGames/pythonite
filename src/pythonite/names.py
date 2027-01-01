@@ -20,11 +20,11 @@ TYPES = {
     "Text": MC + "network/chat/Component", "Identifier": MC + "resources/Identifier", "ResourceKey": MC + "resources/ResourceKey", "Biome": MC + "world/level/biome/Biome",
     "Server": MC + "server/MinecraftServer", "Screen": MC + "client/gui/screens/Screen", "Gui": MC + "client/gui/GuiGraphicsExtractor",
     "Test": MC + "gametest/framework/GameTestHelper", "CommandSource": MC + "commands/CommandSourceStack",
-    "DamageSource": MC + "world/damagesource/DamageSource", "Task": RT + "Task", "Storage": RT + "Storage", "Menu": RT + "Menu", "Pen": RT + "Pen", "Column": RT + "Column", "Advancement": RT + "Advancement", "Projectile": MC + "world/entity/projectile/Projectile", "Sound": MC + "sounds/SoundEvent",
+    "DamageSource": MC + "world/damagesource/DamageSource", "Task": RT + "Task", "Storage": RT + "Storage", "Menu": RT + "Menu", "Pen": RT + "Pen", "Column": RT + "Column", "Place": RT + "Place", "Advancement": RT + "Advancement", "Projectile": MC + "world/entity/projectile/Projectile", "Sound": MC + "sounds/SoundEvent",
     "Items": MC + "world/item/Items", "Blocks": MC + "world/level/block/Blocks",
 }
 # Parameters with these names need no type hint in your own functions.
-USUAL = {"player": "Player", "world": "World", "entity": "Entity", "stack": "ItemStack", "server": "Server", "gui": "Gui", "pen": "Pen", "menu": "Menu", "column": "Column", "mob": "Mob"}
+USUAL = {"player": "Player", "world": "World", "entity": "Entity", "stack": "ItemStack", "server": "Server", "gui": "Gui", "pen": "Pen", "menu": "Menu", "column": "Column", "place": "Place", "mob": "Mob"}
 FUNCTIONS = {
     "sleep": (RT + "Task", "sleep"), "ticks": (RT + "Task", "ticks"), "background": (RT + "Task", "background"),
     "after": (RT + "Clock", "later"), "server": (RT + "Clock", "server"), "clamp": (RT + "Py", "clamp"),

@@ -60,6 +60,7 @@ import net.minecraft.world.entity.player
 import net.minecraft.world.inventory
 import net.minecraft.world.item
 import net.minecraft.world.level
+import net.minecraft.world.level.biome
 import net.minecraft.world.level.block
 import net.minecraft.world.level.block.entity
 import net.minecraft.world.level.block.state
@@ -229,6 +230,8 @@ class _On:
         """def f(entity: LivingEntity, pos: BlockPos)"""
 
 _Ingredient: _t.TypeAlias = _t.Union[Item, Block, _ids.ItemId]
+_Price: _t.TypeAlias = _t.Union[_Ingredient, tuple[_Ingredient, int]]
+_Villager: _t.TypeAlias = _t.Literal["armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "shepherd", "toolsmith", "weaponsmith", "wandering_trader"]
 _Text: _t.TypeAlias = _t.Union[str, Text]
 
 class Mod:
@@ -378,7 +381,7 @@ class Mod:
             y: the lowest and the highest place
             where: "overworld", "nether" or "end"
         """
-    def biome(self, id: str = ..., *, like: str = "plains", sky: str | int = ..., fog: str | int = ..., water: str | int = ..., grass: str | int = ..., leaves: str | int = ..., mobs: bool = True) -> ResourceKey[Biome]:
+    def biome(self, id: str = ..., *, like: str = "plains", sky: str | int = ..., fog: str | int = ..., water: str | int = ..., grass: str | int = ..., leaves: str | int = ..., terrain: _t.Literal["flat", "plains", "hills", "mountains", "plateau", "dunes", "ocean"] | _t.Callable[[Column], None] = ..., layers: list[_Ingredient | tuple[_Ingredient, int]] = ..., ores: list[_Ingredient | tuple[_Ingredient, int] | tuple[_Ingredient, int, tuple[int, int]]] = ..., mobs: bool = True) -> ResourceKey[Biome]:
         """A biome of your own: one of the game's with other colors. Use it with mod.dimension(biome=RUBY_GROVE).
 
         Args:
@@ -389,13 +392,16 @@ class Mod:
             water: color of water
             grass: color of grass
             leaves: color of leaves; some trees keep their own
+            terrain: the shape of this biome's land: flat, plains, hills, mountains, plateau, dunes or ocean; or your own function, def land(column)
+            layers: its ground from the surface down: [("sand", 3), ("sandstone", 5), "stone"]; the last one, without a number, is everything below
+            ores: blocks in veins that only this biome has: a block, (block, veins per chunk) or (block, veins per chunk, (low, high))
             mobs: False, and no animals or monsters appear by themselves
 
         ```python
         RUBY_GROVE = mod.biome(like="cherry_grove", grass="#d0364a")
         ```
         """
-    def dimension(self, id: str = ..., *, terrain: _t.Literal["normal", "amplified", "large_biomes", "islands", "caves", "nether", "end", "flat", "void"] | _t.Callable[[Column], None] = "normal", biome: str | ResourceKey[Biome] | list[str | ResourceKey[Biome]] = ..., layers: list[tuple[_Ingredient, int]] = ..., time: _t.Literal["day", "noon", "sunset", "night", "midnight"] = ..., sky: str | int = ..., fog: str | int = ..., clouds: str | int | bool = ..., light: float = ..., scale: float = ..., mobs: bool = True) -> ResourceKey[World]:
+    def dimension(self, id: str = ..., *, terrain: _t.Literal["normal", "amplified", "large_biomes", "islands", "caves", "nether", "end", "flat", "void"] | _t.Callable[[Column], None] = "normal", biome: str | ResourceKey[Biome] | list[str | ResourceKey[Biome]] = ..., layers: list[tuple[_Ingredient, int]] = ..., layout: _t.Literal["archipelago", "continents"] | _t.Callable[[Place], None] = ..., island_size: int = ..., biome_size: int = 200, blend: int = 24, sea: int = 63, time: _t.Literal["day", "noon", "sunset", "night", "midnight"] = ..., sky: str | int = ..., fog: str | int = ..., clouds: str | int | bool = ..., light: float = ..., scale: float = ..., mobs: bool = True) -> ResourceKey[World]:
         """A world of your own, with its own sky, land and biomes. Take a player there with player.go_to(RUBY_WORLD).
 
         Args:
@@ -403,6 +409,11 @@ class Mod:
             terrain: the shape of the land: normal, amplified, large_biomes, islands, caves, nether, end, flat or void; or your own function, def land(column)
             biome: one biome, such as "desert", or a list of them; a normal world has all of the overworld's without it
             layers: for a flat world, from the bottom: [("bedrock", 1), ("sand", 3)]
+            layout: where the land and the sea are, for biomes that shape their own land: "archipelago", "continents" or your own function, def layout(place)
+            island_size: how wide an island or a continent of a ready-made layout is, in blocks
+            biome_size: about how many blocks across a patch of one biome is
+            blend: how many blocks around are mixed where biomes meet; 0 for sharp borders
+            sea: the height of the water, where there is a layout
             time: stops the sun at day, noon, sunset, night or midnight
             sky: color of the sky, such as "#ff8800", or a picture of your own in textures/sky/, twice as wide as tall, such as "stars"
             fog: color of the far distance; the sky's color if you leave it out
@@ -466,6 +477,21 @@ class Mod:
             xp: how much experience each one gives
             blasting: True means it also works in a blast furnace, twice as fast
             id: a name for the recipe, if there are several for the same item
+        """
+    def trade(self, villager: _Villager, wants: _Price | list[_Price], gives: _Price, *, level: int = 1, rare: bool = False,
+              uses: int | None = None, xp: int | None = None, discount: float = 0.05, id: str | None = None) -> None:
+        """Something a villager or the wandering trader buys or sells: mod.trade("farmer", wants=(Items.EMERALD, 3), gives=RUBY). A villager picks 2 of the trades of each level.
+
+        Args:
+            villager: a job such as "farmer" or "librarian", or "wandering_trader"
+            wants: the price: an item, (item, how many), or a list of two of these
+            gives: what the player gets: an item or (item, how many)
+            level: how far the villager must be, from 1 (novice) to 5 (master)
+            rare: only for the wandering trader: True puts it among the few special things
+            uses: how often it can be traded before the villager has to restock
+            xp: how much the villager learns from it
+            discount: how much a good reputation lowers the price
+            id: a name for the trade, used in the file the game reads
         """
     def loot(self, table: str, item: _Ingredient, *, chance: float = 1, count: int = 1) -> None:
         """Adds an item to what the game already drops or hides in chests.
@@ -985,6 +1011,29 @@ class Column:
             y: the height
             scale: about how many blocks wide the shapes are
             layer: another number gives another, unrelated pattern
+        """
+    def random(self) -> float:
+        """A number from 0 to 1, new each time you ask, and the same again when the world is made again."""
+class Place:
+    """One place of a dimension's layout. Write def layout(place) and pass it as layout= to mod.dimension: it says how high the ground is in general, and may choose the biome."""
+    x: int
+    z: int
+    height: float
+    biome: net.minecraft.resources.ResourceKey[net.minecraft.world.level.biome.Biome]
+    def noise(self, scale: float = 256.0, octaves: int = 3, layer: int = 0) -> float:
+        """A number from -1 to 1 that changes smoothly from place to place.
+
+        Args:
+            scale: about how many blocks wide the shapes are
+            octaves: how many sizes of bumps are added together
+            layer: another number gives another, unrelated pattern
+        """
+    def nearest(self, spacing: float, layer: int = 0) -> float:
+        """How many blocks to the nearest of the points scattered about spacing blocks apart, such as the middles of islands.
+
+        Args:
+            spacing: about how many blocks from one point to the next
+            layer: another number gives other points
         """
     def random(self) -> float:
         """A number from 0 to 1, new each time you ask, and the same again when the world is made again."""

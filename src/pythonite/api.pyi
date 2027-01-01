@@ -107,6 +107,8 @@ class _On:
 #EVENTS#
 
 _Ingredient: _t.TypeAlias = _t.Union[Item, Block, _ids.ItemId]
+_Price: _t.TypeAlias = _t.Union[_Ingredient, tuple[_Ingredient, int]]
+_Villager: _t.TypeAlias = _t.Literal["armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "shepherd", "toolsmith", "weaponsmith", "wandering_trader"]
 _Text: _t.TypeAlias = _t.Union[str, Text]
 
 class Mod:
@@ -133,9 +135,9 @@ class Mod:
         """A new block, with its item. Also a decorator: @mod.block() above a function that runs on right-click, or above a class that extends Block."""
     def ore(self, block: _Ingredient, *, size: int = 8, per_chunk: int = 8, y: tuple[int, int] = (-64, 32), where: _t.Literal["overworld", "nether", "end"] = "overworld") -> None:
         """Makes a block appear underground in new chunks."""
-    def biome(self, id: str = ..., *, like: str = "plains", sky: str | int = ..., fog: str | int = ..., water: str | int = ..., grass: str | int = ..., leaves: str | int = ..., mobs: bool = True) -> ResourceKey[Biome]:
+    def biome(self, id: str = ..., *, like: str = "plains", sky: str | int = ..., fog: str | int = ..., water: str | int = ..., grass: str | int = ..., leaves: str | int = ..., terrain: _t.Literal["flat", "plains", "hills", "mountains", "plateau", "dunes", "ocean"] | _t.Callable[[Column], None] = ..., layers: list[_Ingredient | tuple[_Ingredient, int]] = ..., ores: list[_Ingredient | tuple[_Ingredient, int] | tuple[_Ingredient, int, tuple[int, int]]] = ..., mobs: bool = True) -> ResourceKey[Biome]:
         """A biome of your own, for your dimensions."""
-    def dimension(self, id: str = ..., *, terrain: _t.Literal["normal", "amplified", "large_biomes", "islands", "caves", "nether", "end", "flat", "void"] | _t.Callable[[Column], None] = "normal", biome: str | ResourceKey[Biome] | list[str | ResourceKey[Biome]] = ..., layers: list[tuple[_Ingredient, int]] = ..., time: _t.Literal["day", "noon", "sunset", "night", "midnight"] = ..., sky: str | int = ..., fog: str | int = ..., clouds: str | int | bool = ..., light: float = ..., scale: float = ..., mobs: bool = True) -> ResourceKey[World]:
+    def dimension(self, id: str = ..., *, terrain: _t.Literal["normal", "amplified", "large_biomes", "islands", "caves", "nether", "end", "flat", "void"] | _t.Callable[[Column], None] = "normal", biome: str | ResourceKey[Biome] | list[str | ResourceKey[Biome]] = ..., layers: list[tuple[_Ingredient, int]] = ..., layout: _t.Literal["archipelago", "continents"] | _t.Callable[[Place], None] = ..., island_size: int = ..., biome_size: int = 200, blend: int = 24, sea: int = 63, time: _t.Literal["day", "noon", "sunset", "night", "midnight"] = ..., sky: str | int = ..., fog: str | int = ..., clouds: str | int | bool = ..., light: float = ..., scale: float = ..., mobs: bool = True) -> ResourceKey[World]:
         """A world of your own. Take a player there with player.go_to(RUBY_WORLD)."""
     def portal(self, to: ResourceKey[World] | str, *, frame: _Ingredient, light: _Ingredient = "flint_and_steel", shape: list[str] = ..., key: dict[str, _Ingredient] = ..., flat: bool = False, color: str | int = ..., id: str = ..., name: str = ...) -> None:
         """A portal to a dimension: a frame that players build and light."""
@@ -145,6 +147,9 @@ class Mod:
         """A crafting recipe where the order does not matter."""
     def smelt(self, ingredient: _Ingredient, result: _Ingredient, *, seconds: float = 10, xp: float = 0.1, blasting: bool = False, id: str = ...) -> None:
         """A furnace recipe; blasting=True adds the blast furnace too."""
+    def trade(self, villager: _Villager, wants: _Price | list[_Price], gives: _Price, *, level: int = 1, rare: bool = False,
+              uses: int | None = None, xp: int | None = None, discount: float = 0.05, id: str | None = None) -> None:
+        """Something a villager ("farmer", "librarian"... or "wandering_trader") buys or sells. A price is an item or (item, count)."""
     def loot(self, table: str, item: _Ingredient, *, chance: float = 1, count: int = 1) -> None:
         """Adds an item to a loot table of the game, such as "chests/simple_dungeon" or "entities/zombie"."""
     def advancement(self, id: str = ..., *, title: str = ..., description: str = ..., icon: _Ingredient = ..., after: Advancement | str = ..., get: _Ingredient | list[_Ingredient] = ..., eat: _Ingredient | list[_Ingredient] = ..., place: _Ingredient | list[_Ingredient] = ..., kill: str | type[Entity] | list[str | type[Entity]] = ..., visit: str | ResourceKey[Biome] | list[str | ResourceKey[Biome]] = ..., enter: str | ResourceKey[World] | list[str | ResourceKey[World]] = ..., any: bool = False, always: bool = False, frame: _t.Literal["task", "goal", "challenge"] = "task", hidden: bool = False, toast: bool = True, announce: bool = True, background: str = "stone", xp: int = 0) -> _AdvancementDeco:

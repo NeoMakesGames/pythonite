@@ -287,6 +287,56 @@ GROVES = mod.dimension("ruby_groves", biome=RUBY_GROVE, sky="#ff6a6a")
 
 It takes `sky=`, `fog=`, `water=`, `grass=`, `leaves=` and `mobs=False`. A dimension can mix it with others: `biome=[RUBY_GROVE, "plains"]`. Your ores turn up in it too.
 
+### Land for each biome
+
+A biome can shape its own land, with its own ground and ores. One dimension can mix as many as you like, and where two meet, one slopes into the other:
+
+```python
+def spikes(column: Column):
+    top = 66 + int(column.noise(scale=40) * 6)
+    if column.random() < 0.02:
+        top += 10
+    column.fill(column.bottom, top, "stone")
+
+
+MEADOW = mod.biome(like="plains", terrain="plains", grass="#40c040", ores=[("iron_ore", 20)])
+PEAKS = mod.biome(like="snowy_slopes", terrain="mountains", layers=[("snow_block", 2), "stone"])
+DUNES = mod.biome(like="desert", terrain="dunes", layers=[("red_sand", 3), ("red_sandstone", 5), "terracotta"])
+SEA = mod.biome(like="ocean", terrain="ocean", water="#902040")
+SPIKES = mod.biome(like="plains", terrain=spikes, layers=[("crimson_nylium", 1), "netherrack"], ores=[("gold_ore", 6, (20, 60))])
+
+ISLES = mod.dimension("isles", layout="archipelago", biome=[MEADOW, PEAKS, DUNES, SEA, SPIKES], biome_size=100)
+```
+
+| On `mod.biome` | What it sets |
+| --- | --- |
+| `terrain=` | `"flat"`, `"plains"`, `"hills"`, `"mountains"`, `"plateau"`, `"dunes"`, `"ocean"`, or your own `def land(column)` |
+| `layers=` | The ground from the surface down, as `(block, how thick)`. The last one, without a number, is everything below |
+| `ores=` | Blocks in veins: `RUBY_ORE`, `("iron_ore", 20)` (veins per chunk), or `("gold_ore", 4, (-60, 0))` (and heights) |
+
+| On `mod.dimension` | What it sets |
+| --- | --- |
+| `layout=` | `"archipelago"`, `"continents"`, or your own `def layout(place)`. Without it there is land everywhere |
+| `island_size=` | How wide an island or a continent of the ready-made layouts is, in blocks |
+| `biome_size=` | About how many blocks across a patch of one biome is (200) |
+| `blend=` | How many blocks around are mixed where biomes meet (24). `0` makes walls |
+| `sea=` | The height of the water under a layout (63) |
+
+A layout of your own says how high the ground is in general at each place, and may choose the biome. Each biome puts its own hills on top, and under the sea level it is sea:
+
+```python
+def rings(place: Place):
+    d = place.nearest(300) + place.noise(scale=80) * 30      # blocks from the middle of an island
+    place.height = 45 + max(0.0, min(1.0, (130 - d) / 40)) * 24
+    if d < 40:
+        place.biome = PEAKS                                  # every island has a mountain in the middle
+
+
+RINGS = mod.dimension("rings", layout=rings, biome=[MEADOW, PEAKS, DUNES, SEA], biome_size=100)
+```
+
+`place.x`, `place.z`, `place.noise(scale, octaves, layer)`, `place.nearest(spacing, layer)` and `place.random()` are there to work with. With a layout, an `"ocean"` biome is used where the ground is under water, and the others on land. In a biome's own function, the height you build is counted from 66: build there for level ground, higher for hills.
+
 ### Your own portal
 
 A portal takes players into a dimension without a command:

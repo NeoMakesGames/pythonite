@@ -1,4 +1,5 @@
 """Runs mods inside a real Minecraft server."""
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -9,6 +10,7 @@ from docs_code import DOCS, mods
 from pythonite import cli
 from pythonite.assets import png
 from pythonite.project import Project
+from pythonite.trades import stacks_to
 from pythonite.toolchain import java_env
 
 HERE = Path(__file__).parent
@@ -21,6 +23,32 @@ def test_mod(name, mc, tmp_path, monkeypatch):
     toml = d / "pythonite.toml"
     toml.write_text(f'minecraft = "{mc}"\n' + toml.read_text(encoding="utf-8"), encoding="utf-8")
     monkeypatch.chdir(d)
+    monkeypatch.setattr(cli, "write_stubs", lambda *a, **k: None)
+    assert cli.main(["test"]) == 0
+
+
+def test_stack_sizes(mc, tmp_path, monkeypatch):
+    """mod.trade checks its numbers against a list of what stacks how far. It has to agree with the game."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/main.py").write_text("""from pythonite import *
+from net.minecraft.core.registries import BuiltInRegistries
+mod = Mod()
+
+
+@mod.test
+def dump(test):
+    for item in BuiltInRegistries.ITEM:
+        if item != Items.AIR:
+            n = ItemStack(item).max_stack_size
+            want = int(STACKS.split(f" {item}=")[1].split(" ")[0]) if f" {item}=" in STACKS else 64
+            assert n == want, f"{item} stacks to {n}"
+""", encoding="utf-8")
+    ids = re.findall(r'"([a-z0-9_]+)"', (HERE.parent / "src/pythonite/ids.pyi").read_text(encoding="utf-8").split("ItemId", 1)[1].split("]", 1)[0])
+    others = " " + " ".join(f"minecraft:{i}={stacks_to(i)}" for i in ids if stacks_to(i) != 64) + " "
+    main = tmp_path / "src/main.py"
+    main.write_text(main.read_text(encoding="utf-8").replace("mod = Mod()\n", f"mod = Mod()\nSTACKS = {others!r}\n"), encoding="utf-8")
+    (tmp_path / "pythonite.toml").write_text(f'id = "doc"\nname = "Doc"\nminecraft = "{mc}"\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "write_stubs", lambda *a, **k: None)
     assert cli.main(["test"]) == 0
 
@@ -41,7 +69,7 @@ def test_dimensions(mc, tmp_path, monkeypatch):
     (run / "eula.txt").write_text("eula=true", encoding="utf-8")
     (run / "server.properties").write_text("server-port=0\nonline-mode=false\n", encoding="utf-8")
     log = subprocess.run(tc.server_command(*props), cwd=run, env=java_env(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600).stdout
-    assert "DIMENSIONS OK 12" in log and "PORTAL OK" in log and "PORTAL BROKE OK" in log, log[-6000:]
+    assert "DIMENSIONS OK 12" in log and "LANDS OK" in log and "PORTAL OK" in log and "PORTAL BROKE OK" in log, log[-6000:]
 
 
 DIMENSIONS = """\
@@ -75,6 +103,18 @@ WORLDS = [
     mod.dimension("grove", biome=[GROVE, "desert"]),
     mod.dimension("tinted", biome=GROVE, sky="#ff0000"),
 ]
+PEAKS = mod.biome(like="snowy_slopes", terrain="mountains", layers=[("snow_block", 2), "stone"])
+SANDS = mod.biome(like="desert", terrain="dunes", layers=[("red_sand", 3), "terracotta"], ores=[(RUBY_BLOCK, 20, (0, 60))])
+
+
+def middle(place: Place):
+    place.height = 80 if place.x < 0 else 40
+    if place.x < -200:
+        place.biome = SANDS
+
+
+LAID = mod.dimension("laid", layout=middle, biome=[PEAKS, SANDS], sea=63)
+ISLES = mod.dimension("archipelago", layout="archipelago", biome=[PEAKS, SANDS], island_size=120, blend=0)
 mod.ore(RUBY_BLOCK)
 mod.portal(RUBY, frame=RUBY_BLOCK)
 mod.portal("nether", frame=Blocks.GOLD_BLOCK, id="gate", flat=True, shape=["###", "#.#", "###"], light="stick")
@@ -92,6 +132,16 @@ def visit(server: Server):
     # the function of "own" made the land there
     own = server.get_level(WORLDS[9])
     assert own.get_block(BlockPos(8, -64, 8)) != "air" and own.get_block(BlockPos(8, 100, 8)) == "air"
+    # a layout says where land and sea are, and the biomes build on it
+    laid = server.get_level(LAID)
+    assert laid.get_block(BlockPos(-300, 60, 0)) != "air" and laid.get_block(BlockPos(300, 62, 0)) == "water"
+    assert laid.get_block(BlockPos(300, 80, 0)) == "air"
+    top = 120
+    while laid.get_block(BlockPos(-300, top, 0)) == "air":
+        top -= 1
+    assert laid.get_block(BlockPos(-300, top, 0)) in (Blocks.RED_SAND, Blocks.DEAD_BUSH, Blocks.CACTUS, Blocks.SHORT_DRY_GRASS, Blocks.TALL_DRY_GRASS, Blocks.CACTUS_FLOWER)
+    server.get_level(ISLES).get_block(BlockPos(0, 0, 0))
+    print("LANDS OK")
     print(f"DIMENSIONS OK {seen}")
     # a frame with its portal, and an item lying in it
     server.run("forceload add 320 320")

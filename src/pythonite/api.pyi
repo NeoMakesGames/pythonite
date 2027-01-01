@@ -105,6 +105,30 @@ class _ContainerDeco:
 class _AdvancementDeco(Advancement):
     def __call__(self, f: _F) -> _F: ...
 
+import net.minecraft.world.entity.ai.goal
+_G = _t.ParamSpec("_G")
+
+class _Goal(_t.Generic[_G]):
+    """What @mod.goal makes: a goal that creatures can be given."""
+    def __call__(self, *args: _G.args, **kwargs: _G.kwargs) -> net.minecraft.world.entity.ai.goal.Goal:
+        """The goal for one creature, to use like Minecraft's own: self.goal_selector.add_goal(2, shout(self))"""
+    def give(self, mob: Mob, priority: int = ...) -> None:
+        """Gives this goal to one creature, of the game or your own. It keeps it, also after the world is loaded again.
+
+        Args:
+            mob: the creature
+            priority: how important it is for this one; the number of @mod.goal if you leave it out
+        """
+    def take(self, mob: Mob) -> None:
+        """Takes the goal away again."""
+    @_t.overload
+    def __get__(self, mob: None, owner: type) -> _Goal[_G]: ...
+    @_t.overload
+    def __get__(self, mob: object, owner: type) -> _t.Callable[..., _t.Any]: ...
+
+class _GoalDeco:
+    def __call__(self, f: _t.Callable[_G, _t.Any]) -> _Goal[_G]: ...
+
 class _On:
     """@mod.on.player_join and the other events; @mod.on(SomeFabricEvent.EVENT) for any other one."""
     def __call__(self, event: object) -> _Deco: ...
@@ -210,7 +234,7 @@ class Mod:
         """A potion effect; the function (entity, level) runs while it lasts."""
     def enchantment(self, id: str = ..., *, on: _Ingredient | str | list[_Ingredient | str], name: str = ..., max_level: int = 1, weight: int = 5, treasure: bool = False, curse: bool = False, excludes: list[object] = ..., damage: float = ..., protection: float = ..., attributes: dict[str, float] = ..., every: float = 1, slot: _t.Literal["mainhand", "offhand", "hand", "head", "chest", "legs", "feet", "armor", "any"] = ...) -> SimpleEnchantment:
         """An enchantment of your own. Also a decorator: @mod.enchantment(on="sword") above a function that runs on every hit."""
-    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ..., boss_bar: _t.Literal["pink", "blue", "red", "green", "yellow", "purple", "white"] = ...) -> _Deco:
+    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ..., boss_bar: _t.Literal["pink", "blue", "red", "green", "yellow", "purple", "white"] = ..., goals: list[_t.Literal["swim", "flee_players", "melee", "wander", "watch_players", "look_around", "fight_back", "target_players"] | _Goal[...]] = ...) -> _Deco:
         """A creature, or a thing in the world. Goes on a class that extends Monster, Zombie, Animal, Pig..., or Entity or Projectile.
         models/<id>.bbmodel from Blockbench is its look; model= names another one. gravity= and item= are for projectiles. boss_bar="red" gives a creature a health bar at the top of the screen."""
     def key(self, key: str, *, name: str = ..., hold: bool = False) -> _Deco:
@@ -226,6 +250,11 @@ class Mod:
         """Called on the player's computer, runs on the server: def f(player, ...)"""
     def client_call(self, f: _F) -> _F:
         """Called on the server, runs on that player's computer: def f(player, ...)"""
+    @_t.overload
+    def goal(self, f: _t.Callable[_G, _t.Any]) -> _Goal[_G]: ...
+    @_t.overload
+    def goal(self, priority: int = 2, *, when: _t.Callable[..., object] = ..., cooldown: float = 0, moves: bool = True, mobs: list[_ids.EntityId] = ...) -> _GoalDeco:
+        """Something creatures do: above a function def f(mob), or above a method of a creature's class."""
     def config(self, c: type) -> _t.Any:
         """Settings that players can change in config/yourmod.json."""
     def test(self, f: _t.Any = ..., *, seconds: float = 5) -> _t.Any:

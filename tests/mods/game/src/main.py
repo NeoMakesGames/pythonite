@@ -1,5 +1,6 @@
 from pythonite import *
 from net.minecraft.world.entity.monster import Monster, Creeper
+from net.minecraft.world.entity import PathfinderMob
 from net.minecraft.world.entity.animal.pig import Pig
 from net.minecraft.world.entity.ai.goal import FloatGoal, MeleeAttackGoal, WaterAvoidingRandomStrollGoal
 from net.minecraft.world.entity.ai.goal.target import NearestAttackableTargetGoal
@@ -174,6 +175,185 @@ class Goblin(Monster):
     def die(self, source):
         super().die(source)
         self.world.drop(RUBY, self, count=self.gold)
+
+
+@mod.entity(health=30, damage=4, goals=["swim", "flee_players", "melee", "wander", "watch_players", "look_around", "fight_back", "target_players"])
+class Busy(Monster):
+    hops: int = 0
+    asked: int = 0
+    runs: int = 0
+    finished: int = 0
+    allowed: bool = False
+    patrols: int = 0
+    stop_patrol: bool = False
+
+    @mod.goal(cooldown=1)
+    def hop(self):
+        self.hops += 1
+
+    @mod.goal(1, when=lambda me: me.allowed)
+    async def count(self):
+        self.runs += 1
+        await sleep(1)
+        self.finished += 1
+        self.allowed = False
+
+    @mod.goal(5)
+    async def patrol(self):
+        self.patrols += 1
+        while not self.stop_patrol:
+            await ticks(1)
+
+    def was_asked(self):
+        return self.asked > 0
+
+    @mod.goal(when=was_asked, moves=False)
+    async def answer(self):
+        await ticks(1)
+        self.asked = 0
+
+
+SHOUTS: dict[int, int] = {}
+
+
+def may_shout(mob):
+    return mob.tick_count > 2
+
+
+@mod.goal(cooldown=1, when=may_shout)
+def shout(mob):
+    SHOUTS[mob.id] = SHOUTS.get(mob.id, 0) + 1
+
+
+@mod.goal(1, when=lambda mob: mob.no_gravity)
+async def float_up(mob: PathfinderMob):
+    mob.name = "Floating"
+    while mob.no_gravity:
+        await ticks(1)
+    mob.name = "Down"
+
+
+@mod.goal(mobs=["mooshroom"], moves=False)
+def moo(mob):
+    mob.name = "Moo"
+
+
+@mod.entity(goals=["wander", shout, float_up])
+class Crier(Pig):
+    pass
+
+
+@mod.entity(damage=2, goals=[shout])
+class OtherCrier(Monster):
+    pass
+
+
+SAID: list[str] = []
+
+
+@mod.goal(when=lambda mob, word, times: mob.tick_count > 2, cooldown=1)
+def say(mob, word: str, times: int = 2):
+    for i in range(times):
+        SAID.append(word)
+
+
+@mod.goal(1, when=lambda m: m.no_gravity)
+async def rise(mob, title: str = "Up"):
+    mob.name = title
+    while mob.no_gravity:
+        await ticks(1)
+    mob.name = "Risen"
+
+
+@mod.entity(damage=2)
+class Talker(Monster):
+    def register_goals(self):
+        self.goal_selector.add_goal(2, say(self, "hi"))
+        self.goal_selector.add_goal(3, say(self, times=1, word="yo"))
+        self.goal_selector.add_goal(1, rise(self, title="Flying"))
+
+
+@mod.test
+async def goals_like_minecrafts(test: Test):
+    talker = test.world.spawn(Talker, test.at(1, 1, 1))
+    await ticks(10)
+    assert SAID.count("hi") == 2 and SAID.count("yo") == 1, str(SAID)
+    talker.no_gravity = True
+    await ticks(6)
+    assert talker.name == "Flying", talker.name
+    talker.no_gravity = False
+    await ticks(6)
+    assert talker.name == "Risen", talker.name
+    talker.discard()
+
+
+@mod.test(seconds=10)
+async def one_goal_for_many(test: Test):
+    a = test.world.spawn(Crier, test.at(1, 1, 1))
+    b = test.world.spawn(OtherCrier, test.at(3, 1, 3))
+    zombie = test.world.spawn("zombie", test.at(5, 1, 5))
+    shout.give(zombie)
+    shout.give(zombie)          # twice is still once
+    await ticks(30)
+    for m in [a, b, zombie]:
+        assert SHOUTS.get(m.id, 0) in (1, 2), f"{m.name} {SHOUTS.get(m.id, 0)}"
+    shout.take(zombie)
+    before = SHOUTS[zombie.id]
+    a.no_gravity = True
+    await ticks(30)
+    assert SHOUTS[zombie.id] == before and SHOUTS[a.id] > 1
+    assert a.name == "Floating"
+    a.no_gravity = False
+    await ticks(5)
+    assert a.name == "Down"
+    for mob in [a, b, zombie]:
+        mob.discard()
+
+
+@mod.test
+async def a_kind_of_the_game_gets_a_goal(test: Test):
+    cow = test.world.spawn("mooshroom", test.at(3, 1, 3))
+    await ticks(10)
+    assert cow.name == "Moo"
+    cow.discard()
+
+
+@mod.entity(goals=["wander", "look_around"])
+class Quiet(Pig):
+    seen: int = 0
+
+    @mod.goal
+    def look(self):
+        self.seen += 1
+
+
+@mod.test(seconds=10)
+async def goals_of_your_own(test: Test):
+    busy = test.world.spawn(Busy, test.at(3, 1, 3))
+    await ticks(70)
+    assert 2 <= busy.hops <= 5, f"a cooldown of 1 second: {busy.hops} hops"
+    assert busy.runs == 0 and busy.patrols == 1
+    busy.asked = 1          # it doesn't walk, so the patrol goes on
+    await ticks(10)
+    assert busy.asked == 0 and busy.patrols == 1
+    busy.allowed = True     # more important: the patrol is dropped
+    await ticks(10)
+    assert busy.runs == 1 and busy.finished == 0
+    await ticks(30)
+    assert busy.finished == 1 and busy.runs == 1 and busy.patrols == 2, f"{busy.runs} {busy.finished} {busy.patrols}"
+    busy.allowed = True
+    await ticks(6)
+    busy.kill()             # a dying creature stops what it does
+    await ticks(30)
+    assert busy.runs == 2 and busy.finished == 1
+
+
+@mod.test
+async def a_pig_takes_goals(test: Test):
+    pig = test.world.spawn(Quiet, test.at(3, 1, 3))
+    await ticks(10)
+    assert pig.seen > 0
+    pig.discard()
 
 
 @mod.entity(health=12)

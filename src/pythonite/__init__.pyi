@@ -187,6 +187,30 @@ class _ContainerDeco:
 class _AdvancementDeco(Advancement):
     def __call__(self, f: _F) -> _F: ...
 
+import net.minecraft.world.entity.ai.goal
+_G = _t.ParamSpec("_G")
+
+class _Goal(_t.Generic[_G]):
+    """What @mod.goal makes: a goal that creatures can be given."""
+    def __call__(self, *args: _G.args, **kwargs: _G.kwargs) -> net.minecraft.world.entity.ai.goal.Goal:
+        """The goal for one creature, to use like Minecraft's own: self.goal_selector.add_goal(2, shout(self))"""
+    def give(self, mob: Mob, priority: int = ...) -> None:
+        """Gives this goal to one creature, of the game or your own. It keeps it, also after the world is loaded again.
+
+        Args:
+            mob: the creature
+            priority: how important it is for this one; the number of @mod.goal if you leave it out
+        """
+    def take(self, mob: Mob) -> None:
+        """Takes the goal away again."""
+    @_t.overload
+    def __get__(self, mob: None, owner: type) -> _Goal[_G]: ...
+    @_t.overload
+    def __get__(self, mob: object, owner: type) -> _t.Callable[..., _t.Any]: ...
+
+class _GoalDeco:
+    def __call__(self, f: _t.Callable[_G, _t.Any]) -> _Goal[_G]: ...
+
 class _On:
     """@mod.on.player_join and the other events; @mod.on(SomeFabricEvent.EVENT) for any other one."""
     def __call__(self, event: object) -> _Deco: ...
@@ -689,7 +713,7 @@ class Mod:
         @mod.enchantment(on="sword", max_level=3)
         ```
         """
-    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ..., boss_bar: _t.Literal["pink", "blue", "red", "green", "yellow", "purple", "white"] = ...) -> _Deco:
+    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ..., boss_bar: _t.Literal["pink", "blue", "red", "green", "yellow", "purple", "white"] = ..., goals: list[_t.Literal["swim", "flee_players", "melee", "wander", "watch_players", "look_around", "fight_back", "target_players"] | _Goal[...]] = ...) -> _Deco:
         """A creature, above a class that extends Monster, Zombie, Animal, Pig... Or something else in the world, above a class that extends Entity and has def draw(self, pen).
 
         Args:
@@ -712,6 +736,7 @@ class Mod:
             spawn_weight: how often, compared with others. Zombies have 95 and endermen 10.
             group: the fewest and the most that appear together
             tab: the creative tab of the egg
+            goals: ready-made things it does, such as ["swim", "wander", "look_around"]. Your own you write with @mod.goal.
         """
     def key(self, key: str, *, name: str = ..., hold: bool = False) -> _Deco:
         """Runs a function (player) on the player's own computer when a key is pressed.
@@ -746,6 +771,29 @@ class Mod:
         """Called on the player's computer, runs on the server: def f(player, ...)"""
     def client_call(self, f: _F) -> _F:
         """Called on the server, runs on that player's computer: def f(player, ...)"""
+    @_t.overload
+    def goal(self, f: _t.Callable[_G, _t.Any]) -> _Goal[_G]:
+        """Something creatures do: above a function that takes the creature, or above a method of a creature's class. A def happens at once, and an async def goes on until it returns.
+
+        ```python
+        self.goal_selector.add_goal(2, shout(self))
+        ```
+        """
+    @_t.overload
+    def goal(self, priority: int = 2, *, when: _t.Callable[..., object] = ..., cooldown: float = 0, moves: bool = True, mobs: list[_ids.EntityId] = ...) -> _GoalDeco:
+        """Something creatures do: above a function that takes the creature, or above a method of a creature's class. A def happens at once, and an async def goes on until it returns.
+
+        Args:
+            priority: Smaller is more important. melee is 3 and wander is 6.
+            when: it starts only while this is True: a lambda that gets the creature, or the name of a function or method
+            cooldown: seconds after it ends before it can start again
+            moves: False means that an async goal leaves walking and looking to the other goals
+            mobs: every creature of these kinds has the goal, such as ["zombie", "cow"]. For a function, not a method.
+
+        ```python
+        self.goal_selector.add_goal(2, shout(self))
+        ```
+        """
     def config(self, c: type) -> _t.Any:
         """Settings that players can change in config/yourmod.json. Goes above a class with values."""
     def test(self, f: _t.Any = ..., *, seconds: float = 5) -> _t.Any:

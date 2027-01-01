@@ -1,8 +1,6 @@
 import random
 
 from pythonite import *
-from net.minecraft.world.entity.ai.goal import FloatGoal, Goal, MeleeAttackGoal, RandomLookAroundGoal, WaterAvoidingRandomStrollGoal
-from net.minecraft.world.entity.ai.goal.target import HurtByTargetGoal, NearestAttackableTargetGoal
 from net.minecraft.world.entity.monster import Monster
 from net.minecraft.world.entity.monster.zombie import Zombie
 
@@ -16,39 +14,27 @@ def bleeding(entity: LivingEntity, level: int):
     entity.world.particles("damage_indicator", entity, count=3)
 
 
-@mod.entity(health=30, damage=4, speed=0.3, size=(0.6, 1.4), spawns_in="overworld")
+@mod.goal(cooldown=2, moves=False, when=lambda mob: mob.on_ground())
+def jump_for_joy(mob: Mob):
+    """A goal of your own. jump_for_joy(self) makes it for a creature, in register_goals."""
+    if random.random() < 0.5:
+        mob.launch(0, 0.5, 0)
+
+
+@mod.entity(health=30, damage=4, speed=0.3, size=(0.6, 1.4), spawns_in="overworld",
+            goals=["swim", "melee", "wander", "look_around", "fight_back", "target_players"])
 class Goblin(Monster):
     """Small, fast and always jumping."""
 
     def register_goals(self):
-        # Smaller numbers are more important.
-        self.goal_selector.add_goal(0, FloatGoal(self))
-        self.goal_selector.add_goal(1, JumpGoal(self))
-        self.goal_selector.add_goal(2, MeleeAttackGoal(self, 1.2, False))
-        self.goal_selector.add_goal(5, WaterAvoidingRandomStrollGoal(self, 1.0))
-        self.goal_selector.add_goal(6, RandomLookAroundGoal(self))
-        self.target_selector.add_goal(1, HurtByTargetGoal(self))
-        self.target_selector.add_goal(2, NearestAttackableTargetGoal(self, Player, True))
+        # Your own goal, used like Minecraft's. Smaller numbers are more important.
+        self.goal_selector.add_goal(4, jump_for_joy(self))
 
     def do_hurt_target(self, level: ServerWorld, target: Entity):
         hit = super().do_hurt_target(level, target)
         if hit and isinstance(target, LivingEntity):
             target.add_effect(bleeding, 4)
         return hit
-
-
-class JumpGoal(Goal):
-    """Now and then, the goblin jumps for no reason."""
-
-    def __init__(self, goblin: Goblin):
-        super().__init__()
-        self.goblin = goblin
-
-    def can_use(self):
-        return self.goblin.on_ground() and random.random() < 0.02
-
-    def start(self):
-        self.goblin.launch(0, 0.5, 0)
 
 
 @mod.entity(health=60, damage=6, spawns_in="overworld", spawn_weight=10)

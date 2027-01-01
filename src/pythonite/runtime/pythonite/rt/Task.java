@@ -15,6 +15,8 @@ public final class Task<T> {
     public final CompletableFuture<T> future = new CompletableFuture<>();
     private final Entity owner;
     private boolean waitedOn;
+    /** A second reason to drop it, besides a removed owner. */
+    java.util.function.BooleanSupplier over;
 
     public Task(Entity owner) { this.owner = owner; }
 
@@ -25,7 +27,7 @@ public final class Task<T> {
     }
     public boolean done() { return future.isDone(); }
     public void cancel() { future.cancel(false); }
-    private boolean gone() { return future.isDone() || owner != null && owner.isRemoved(); }
+    private boolean gone() { return future.isDone() || owner != null && owner.isRemoved() || over != null && over.getAsBoolean(); }
 
     /** Runs a step; errors end the task. */
     public void step(Fn.A0 body) {

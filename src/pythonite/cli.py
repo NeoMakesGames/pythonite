@@ -258,6 +258,7 @@ def hints(a):
     total = 0
     for v in reversed(p.versions):          # each version may have code of its own
         c = Compiler(toolchain(v).with_extras(v)[0], p.id, p.name, p.root, True, v.label, bool(v.older))      # with the tests
+        c.assets.game_jar = toolchain(v).client_jar
         c.compile(p.sources)
         for m in c.prog.modules.values():
             todo = missing(c.prog, m)

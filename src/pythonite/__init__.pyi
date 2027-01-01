@@ -22,6 +22,7 @@ from net.minecraft.core import Direction as Direction
 import net.minecraft.network.chat
 Text: _t.TypeAlias = net.minecraft.network.chat.Component
 from net.minecraft.resources import Identifier as Identifier
+from net.minecraft.resources import ResourceKey as ResourceKey
 import net.minecraft.server
 Server: _t.TypeAlias = net.minecraft.server.MinecraftServer
 from net.minecraft.client.gui.screens import Screen as Screen
@@ -56,7 +57,9 @@ import net.minecraft.world.entity.player
 import net.minecraft.world.inventory
 import net.minecraft.world.item
 import net.minecraft.world.level
+import net.minecraft.world.level.block
 import net.minecraft.world.level.block.entity
+import net.minecraft.world.level.block.state
 import net.minecraft.world.phys
 M = _t.TypeVar("M")
 R = _t.TypeVar("R")
@@ -346,6 +349,26 @@ class Mod:
             per_chunk: how many groups there are in each chunk (16 x 16 blocks)
             y: the lowest and the highest place
             where: "overworld", "nether" or "end"
+        """
+    def dimension(self, id: str = ..., *, terrain: _t.Literal["normal", "amplified", "large_biomes", "islands", "caves", "nether", "end", "flat", "void"] | _t.Callable[[Column], None] = "normal", biome: str | list[str] = ..., layers: list[tuple[_Ingredient, int]] = ..., time: _t.Literal["day", "noon", "sunset", "night", "midnight"] = ..., sky: str | int = ..., fog: str | int = ..., clouds: str | int | bool = ..., light: float = ..., scale: float = ..., mobs: bool = True) -> ResourceKey[World]:
+        """A world of your own, with its own sky, land and biomes. Take a player there with player.go_to(RUBY_WORLD).
+
+        Args:
+            id: Its id, such as "ruby_world"; made from the variable if you leave it out
+            terrain: the shape of the land: normal, amplified, large_biomes, islands, caves, nether, end, flat or void; or your own function, def land(column)
+            biome: one biome, such as "desert", or a list of them; a normal world has all of the overworld's without it
+            layers: for a flat world, from the bottom: [("bedrock", 1), ("sand", 3)]
+            time: stops the sun at day, noon, sunset, night or midnight
+            sky: color of the sky, such as "#ff8800", or a picture of your own in textures/sky/, twice as wide as tall, such as "stars"
+            fog: color of the far distance; the sky's color if you leave it out
+            clouds: color of the clouds, or False for none
+            light: how bright dark places are, from 0 to 1
+            scale: one block here is this many blocks in the overworld; the nether has 8
+            mobs: False, and no animals or monsters appear by themselves
+
+        ```python
+        RUBY_WORLD = mod.dimension("ruby_world", biome="cherry_grove", sky="#ff6a6a")
+        ```
         """
     def shaped(self, result: _Ingredient, pattern: list[str], key: dict[str, _Ingredient], *, count: int = 1, id: str = ...) -> None:
         """A crafting recipe with a shape.
@@ -809,6 +832,51 @@ class Pen:
             color: such as 0xFFFFFF for white
             light: how strong, from 0 to 1
         """
+class Column:
+    """One column of a dimension's land, every block from bottom to top at one x and z. Write def land(column) and pass it as terrain= to mod.dimension."""
+    x: int
+    z: int
+    bottom: int
+    top: int
+    def set(self, y: int, block: _t.Union[net.minecraft.world.level.block.state.BlockState, net.minecraft.world.level.block.Block, _ids.BlockId]) -> None:
+        """Puts a block at a height. Heights below bottom or above top are ignored.
+
+        Args:
+            y: the height
+            block: a block, such as "stone" or Blocks.STONE
+        """
+    def fill(self, low: int, high: int, block: _t.Union[net.minecraft.world.level.block.state.BlockState, net.minecraft.world.level.block.Block, _ids.BlockId]) -> None:
+        """Puts a block at every height from low to high, both included.
+
+        Args:
+            low: the first height
+            high: the last height
+            block: a block, such as "stone" or Blocks.STONE
+        """
+    def get(self, y: int) -> net.minecraft.world.level.block.state.BlockState:
+        """The block that is at a height now.
+
+        Args:
+            y: the height
+        """
+    def noise(self, scale: float = 64.0, octaves: int = 3, layer: int = 0) -> float:
+        """A number from -1 to 1 that changes smoothly from column to column, for hills. Mostly it is near 0.
+
+        Args:
+            scale: about how many blocks wide a hill is
+            octaves: how many sizes of bumps are added together
+            layer: another number gives another, unrelated pattern
+        """
+    def noise_at(self, y: int, scale: float = 32.0, layer: int = 0) -> float:
+        """Like noise, but it changes with the height too, for caves and floating land.
+
+        Args:
+            y: the height
+            scale: about how many blocks wide the shapes are
+            layer: another number gives another, unrelated pattern
+        """
+    def random(self) -> float:
+        """A number from 0 to 1, new each time you ask, and the same again when the world is made again."""
 def sleep(seconds: float) -> Task[None]:
     """Waits without stopping the game: await sleep(2)
 

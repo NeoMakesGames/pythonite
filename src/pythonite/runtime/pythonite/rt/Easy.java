@@ -5,6 +5,9 @@ import net.minecraft.core.*;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.*;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.*;
 import net.minecraft.server.MinecraftServer;
@@ -21,6 +24,7 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.*;
@@ -116,6 +120,63 @@ public final class Easy {
     public static void teleport(Entity e, double x, double y, double z) { e.teleportTo(x, y, z); }
     /** Moves it to another world. */
     public static void teleport(Entity e, ServerLevel world, Vec3 pos) { e.teleportTo(world, pos.x(), pos.y(), pos.z(), Set.of(), e.getYRot(), e.getXRot(), true); }
+    /**
+     * Takes it to another world and puts it on the ground there: player.go_to(RUBY_WORLD), player.go_to("overworld").
+     * It arrives above or below where it was. Where there is no ground at all, it gets a small platform.
+     */
+    public static void go_to(Entity e, ResourceKey<Level> world) {
+        var from = server(e.level(), "go_to()");
+        var to = from.getServer().getLevel(world);
+        if (to == null) throw new IllegalArgumentException("there is no world " + world.identifier() + " (a new dimension appears after the game is started again, and the worlds of @mod.test have none)");
+        double scale = from.dimensionType().coordinateScale() / to.dimensionType().coordinateScale();
+        var at = to.getWorldBorder().clampToBounds(e.getX() * scale, e.getY(), e.getZ() * scale);
+        var spot = ground(to, at.getX(), at.getZ());
+        e.teleportTo(to, spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5, Set.of(), e.getYRot(), e.getXRot(), true);
+    }
+    /** Takes it to "overworld", "nether", "end" or one of your dimensions by its id, and puts it on the ground there. */
+    public static void go_to(Entity e, String world) {
+        var id = switch (world) { case "nether" -> "the_nether"; case "end" -> "the_end"; default -> world; };
+        var known = Identifier.tryParse(id.contains(":") || id.equals("overworld") || id.startsWith("the_") ? id : Mods.MOD + ":" + id);
+        if (known == null) throw new IllegalArgumentException("there is no world " + world);
+        go_to(e, ResourceKey.create(Registries.DIMENSION, known));
+    }
+    /** The nearest free place with something to stand on. */
+    private static BlockPos ground(ServerLevel l, int x, int z) {
+        for (int ring = 0; ring <= 6; ring++)
+            for (int dx = -ring; dx <= ring; dx++)
+                for (int dz = -ring; dz <= ring; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) continue;
+                    var p = new BlockPos.MutableBlockPos(x + dx * 8, 0, z + dz * 8);
+                    l.getChunk(p.getX() >> 4, p.getZ() >> 4);
+                    // from the sky down; under a roof, from below the roof
+                    int top = l.dimensionType().hasCeiling() ? l.getMinY() + l.dimensionType().logicalHeight() - 2
+                        : l.getHeight(Heightmap.Types.MOTION_BLOCKING, p.getX(), p.getZ());
+                    for (int y = top; y > l.getMinY(); y--) {
+                        p.setY(y);
+                        var under = l.getBlockState(p.below());
+                        // under a roof only solid ground will do; under the sky, floating on water is fine too
+                        if (under.isAir() || under.getFluidState().is(FluidTags.LAVA)) continue;
+                        if (l.dimensionType().hasCeiling() && under.getCollisionShape(l, p.below()).isEmpty()) continue;
+                        if (free(l, p) && free(l, p.above()) && !lavaNear(l, p)) return p.immutable();
+                        if (!l.dimensionType().hasCeiling()) break;
+                    }
+                }
+        var p = new BlockPos(x, Math.max(l.getMinY() + 1, Math.min(100, l.getMinY() + l.getHeight() - 3)), z);
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++) l.setBlockAndUpdate(p.offset(dx, -1, dz), Blocks.COBBLESTONE.defaultBlockState());
+        l.setBlockAndUpdate(p, Blocks.AIR.defaultBlockState());
+        l.setBlockAndUpdate(p.above(), Blocks.AIR.defaultBlockState());
+        return p;
+    }
+    private static boolean lavaNear(ServerLevel l, BlockPos p) {
+        for (var near : BlockPos.betweenClosed(p.offset(-2, -1, -2), p.offset(2, 2, 2)))
+            if (l.getFluidState(near).is(FluidTags.LAVA)) return true;
+        return false;
+    }
+    private static boolean free(ServerLevel l, BlockPos p) {
+        var s = l.getBlockState(p);
+        return s.getCollisionShape(l, p).isEmpty() && s.getFluidState().isEmpty();
+    }
     /** Sets it on fire. */
     public static void set_on_fire(Entity e, double seconds) { e.igniteForSeconds((float) seconds); }
     /** Hurts an entity by an amount (2 is one heart). */

@@ -238,7 +238,87 @@ def nether(player: Player):
         player.teleport(world, player.pos)
 ```
 
-New dimensions are JSON files; see [chapter 4](guide/04-recipes.md#anything-else-in-json).
+`player.go_to(...)` moves them and puts them on the ground there. It takes `"overworld"`, `"nether"`, `"end"` or a dimension of your own.
+
+### Your own dimension
+
+```python
+RUBY_WORLD = mod.dimension("ruby_world", biome="cherry_grove", sky="#ff6a6a")
+
+
+@mod.command
+def rubyworld(player: Player):
+    if player.world.dimension() == RUBY_WORLD:
+        player.go_to("overworld")
+    else:
+        player.go_to(RUBY_WORLD)
+```
+
+Type `/rubyworld` to go there and back. A new dimension appears after the game is started again, also in a world you already have.
+
+| Option | What it does |
+| --- | --- |
+| `terrain=` | The shape of the land: `"normal"`, `"amplified"` (huge mountains), `"large_biomes"`, `"islands"` (in the sky), `"caves"`, `"nether"`, `"end"`, `"flat"` or `"void"`, or [a function of your own](#your-own-terrain) |
+| `biome=` | One biome (`"desert"`) or several (`["plains", "desert", "snowy_taiga"]`). Without it, a normal world has all of the overworld's |
+| `layers=` | For a flat world, from the bottom: `[("bedrock", 1), (Blocks.SAND, 3)]` |
+| `time=` | Stops the sun: `"day"`, `"noon"`, `"sunset"`, `"night"` or `"midnight"` |
+| `sky=` | A color, as `"#ff8800"`, or [a picture of your own](#your-own-sky) |
+| `fog=`, `clouds=` | Colors. `clouds=False` removes them |
+| `light=` | How bright dark places are, from 0 to 1 |
+| `scale=` | One block walked here is this many in the overworld, as 8 in the nether |
+| `mobs=False` | No animals or monsters appear by themselves |
+
+A dimension of `"normal"` land has its own hills and rivers, not a copy of the overworld's. Your ores (`mod.ore`) turn up in it too. The `"nether"` and `"end"` terrains are shaped like the real ones.
+
+The test worlds of [`@mod.test`](guide/13-testing.md) don't have your dimensions, so try them in the game.
+
+Minecraft calls every world with an added dimension "experimental" and asks you to confirm when you open it. That is expected.
+
+Colors still get darker at night. For anything this can't do, dimensions and biomes can also be [JSON files](guide/04-recipes.md#anything-else-in-json).
+
+### Your own terrain
+
+Write a function that builds one column of the world, and pass it as `terrain=`:
+
+```python
+import math
+
+
+def land(column: Column):
+    top = 70 + int(column.noise(scale=90) * 24 + math.sin(column.x / 12) * 3)
+    column.fill(column.bottom, top - 4, "stone")
+    column.fill(top - 3, top - 1, "dirt")
+    column.set(top, "grass_block")
+    if top < 63:
+        column.fill(top + 1, 63, "water")
+    for y in range(20, 60):
+        if column.noise_at(y, scale=18) > 0.45:      # caves
+            column.set(y, "air")
+
+
+WAVES = mod.dimension("waves", terrain=land)
+```
+
+The game calls it for every `column.x` and `column.z` of new land. The column starts empty.
+
+| In the function | What it does |
+| --- | --- |
+| `column.x`, `column.z` | Where this column is |
+| `column.set(y, block)` | One block |
+| `column.fill(low, high, block)` | Every block between two heights |
+| `column.get(y)` | The block that is there now |
+| `column.noise(scale=64, octaves=3, layer=0)` | From -1 to 1, changing smoothly: hills. A bigger `scale` makes wider ones; another `layer` gives another pattern |
+| `column.noise_at(y, scale=32, layer=0)` | The same, changing with the height too: caves and floating land |
+| `column.random()` | From 0 to 1, the same again when the world is made again |
+| `column.bottom`, `column.top` | The lowest and highest height |
+
+Trees, grass and ores of the dimension's `biome=` grow on your land by themselves. Use `column.noise` and `column.random` instead of Python's `random`, so that the same world comes out again. Land that already exists doesn't change when you edit the function.
+
+### Your own sky
+
+Save a picture as `textures/sky/stars.png` and write `sky="stars"`. It goes all around the player, so it should be twice as wide as it is tall, for example 2048 x 1024. This is called a panorama (or "equirectangular"), and many sites and drawing programs make them. The middle of the picture is north, the top edge is straight up and the bottom edge straight down. The left and right edges meet, so make them match.
+
+The picture is there day and night, instead of the sun, moon and stars. Far land still fades into the fog, so pick a `fog=` color that is close to the picture's horizon.
 
 ## Players
 

@@ -10,6 +10,7 @@ import re
 from . import names as N
 from .assets import png, Assets, color_for, cube, icon
 from .versions import compare
+from . import worldgen
 from .errors import CompileError, suggest
 from .exprs import (BLOCK, BLOCKPOS, Ctx, ENTITYTYPE, HOLDER, IDENT, ITEM, ITEMSTACK, PY, RESULT, STATE, EFFECT, Holder, guard, located)
 from .index import (ABSTRACT, BOOL, DOUBLE, FINAL, INT, LIST, LONG, MAP, NULL, OBJECT, PRIVATE, PUBLIC, STATIC, STRING, UNKNOWN, VOID,
@@ -116,6 +117,7 @@ class Decls:
         self.mixin_classes: dict[str, dict] = {}
         self.fields: dict = {}        # extra static fields: (module, name) -> T
         self.client_steps: list = []
+        self.game = None              # the game's JSON files, read when needed
         self.active: list[Ctx] = []
 
     # ================================================================== reading files
@@ -348,7 +350,7 @@ class Decls:
     # ================================================================== mod.x
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
-             "shapeless", "smelt", "tag", "ore", "id", "loot")
+             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension")
     DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "on")
 
     def mod_attr(self, ctx, name, n) -> E:
@@ -743,6 +745,97 @@ class Decls:
             {"type": "minecraft:height_range", "height": {"type": "minecraft:uniform", "min_inclusive": {"absolute": y[0]}, "max_inclusive": {"absolute": y[1]}}}, {"type": "minecraft:biome"}]})
         a.done()
         return E(f"pythonite.rt.Mods.ore({q(n)}, {q(where)})", VOID)
+
+    def m_dimension(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["id"], "mod.dimension")
+        n = self.path_name(a, node)
+        self.claim("dimension", n, node)
+        named = [t for t in worldgen.TERRAINS if t != "own"]
+        shape = a.node_of("terrain")
+        g = ctx.mod.globals.get(shape.id) if isinstance(shape, ast.Name) else None
+        if shape is None or isinstance(shape, ast.Constant) or g and isinstance(g.node, ast.Assign):
+            terrain = a.const("terrain", "str", "normal")
+            shape = None
+            if terrain not in named:
+                raise CompileError(f"no terrain \"{terrain}\"", a.kw["terrain"], suggest(terrain, named) or "use one of: " + ", ".join(named) + ", or a function of your own")
+        else:                               # def land(column)
+            terrain = "own"
+            t = cls(RT + "Column$Shape")
+            shape = ctx.coerce(ctx.expr(shape, t), t, shape, "`terrain`")
+        biomes = None
+        if (b := a.node_of("biome")) is not None:
+            g = ctx.mod.globals.get(b.id) if isinstance(b, ast.Name) else None
+            listed = g.node.value if g and isinstance(g.node, ast.Assign) else b
+            if isinstance(listed, (ast.List, ast.Tuple)):
+                biomes = [self.const(ctx, x, "str", "biome") for x in listed.elts]
+            elif (one := a.const("biome", "str")) is not None:
+                biomes = [one]
+            if biomes == []:
+                raise CompileError("`biome` is an empty list", b, 'for example biome=["plains", "desert"]')
+        layers = None
+        if (ls := a.node_of("layers")) is not None:
+            if terrain != "flat":
+                raise CompileError("`layers` is only for terrain=\"flat\"", ls)
+            layers = []
+            for x in a.const("layers", "list"):
+                if not (isinstance(x, ast.Tuple) and len(x.elts) == 2):
+                    raise CompileError("a layer is a block and how many of it", x, 'for example layers=[("bedrock", 1), (Blocks.SAND, 5)]')
+                layers.append((self.ref(ctx, x.elts[0], "a layer", False), self.const(ctx, x.elts[1], "int", "layers")))
+        time = a.const("time", "str")
+        if time is not None:
+            if terrain in ("nether", "end"):
+                raise CompileError(f"there is no sun in a {terrain} world", a.kw["time"], "leave `time` out")
+            if time not in worldgen.TIMES:
+                raise CompileError(f"no time \"{time}\"", a.kw["time"], "use one of: " + ", ".join(worldgen.TIMES) + "; without `time` the sun moves")
+        looks, picture = {}, None
+        for k in ("sky", "fog", "clouds"):
+            x = a.node_of(k)
+            if x is None or isinstance(x, ast.Constant) and x.value is None:
+                continue
+            if k == "sky" and isinstance(s := self.const(ctx, x, "str", k) if not (isinstance(x, ast.Constant) and isinstance(x.value, int)) else None, str) and not s.startswith("#"):
+                picture = self.skybox(s, x)
+            elif k == "clouds" and isinstance(x, ast.Constant) and x.value is False:
+                looks[k] = None
+            else:
+                looks[k] = self.color(ctx, x, k)
+        light = a.const("light", "float")
+        if light is not None and not 0 <= light <= 1:
+            raise CompileError("`light` is from 0 (dark) to 1 (bright everywhere)", a.kw["light"])
+        scale = a.const("scale", "float")
+        if scale is not None and not 0.00001 <= scale <= 30000000:
+            raise CompileError("`scale` is how many overworld blocks one block here is worth", a.kw["scale"], "the nether has 8")
+        mobs = a.const("mobs", "bool", True)
+        a.done()
+        if self.game is None:
+            self.game = worldgen.Game(self.a.game_jar)
+        made = worldgen.dimension(self.a, self.game, n, terrain, biomes, layers, time and worldgen.TIMES[time], looks, light, scale, mobs, node)
+        extra = "".join(f", {q(x)}" for x in made)
+        code = f"pythonite.rt.Mods.dimension({q(n)}, {worldgen.TIMES[time] if time else -1}L{extra})"
+        if shape:
+            code = f"pythonite.rt.Terrain.register({q(n)}, {shape}, {code})"
+        if picture:
+            code = f"pythonite.rt.Sky.picture({q(picture)}, {code})"
+        return E(code, cls(MC + "resources/ResourceKey", cls(MC + "world/level/Level")))
+
+    def skybox(self, name, node) -> str:
+        """sky="stars": textures/sky/stars.png (or textures/stars.png), a picture all around the player."""
+        if ":" in name:
+            return name if name.endswith(".png") else name.replace(":", ":textures/", 1) + ".png"
+        name = name.removesuffix(".png")
+        if self.a.find("sky", name) is None and not (self.a.root / f"resources/assets/{self.modid}/textures/sky/{name}.png").exists():
+            raise CompileError(f"there is no textures/sky/{name}.png", node, 'for a picture of your own, save it there; a color is written such as "#ff8800"')
+        self.a.texture("sky", name, None)
+        self.a.asset_meta(f"textures/sky/{name}.png", {"texture": {"blur": True}})
+        return f"{self.modid}:textures/sky/{name}.png"
+
+    def color(self, ctx, n, what) -> int:
+        """A color: "#ff8800" or 0xFF8800."""
+        v = self.const(ctx, n, "str", what) if isinstance(n, ast.Constant) and isinstance(n.value, str) else self.const(ctx, n, "int", what)
+        if isinstance(v, str):
+            if not re.fullmatch(r"#?[0-9a-fA-F]{6}", v):
+                raise CompileError(f"`{what}` is a color such as \"#ff8800\" or 0xFF8800", n)
+            return int(v.lstrip("#"), 16)
+        return v
 
     # ------------------------------------------------------------------ recipes and other data
 

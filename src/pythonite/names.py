@@ -17,14 +17,14 @@ TYPES = {
     "Item": MC + "world/item/Item", "ItemStack": MC + "world/item/ItemStack", "Block": MC + "world/level/block/Block",
     "BlockState": MC + "world/level/block/state/BlockState", "BlockEntity": MC + "world/level/block/entity/BlockEntity",
     "BlockPos": MC + "core/BlockPos", "Vec3": MC + "world/phys/Vec3", "Direction": MC + "core/Direction",
-    "Text": MC + "network/chat/Component", "Identifier": MC + "resources/Identifier",
+    "Text": MC + "network/chat/Component", "Identifier": MC + "resources/Identifier", "ResourceKey": MC + "resources/ResourceKey",
     "Server": MC + "server/MinecraftServer", "Screen": MC + "client/gui/screens/Screen", "Gui": MC + "client/gui/GuiGraphicsExtractor",
     "Test": MC + "gametest/framework/GameTestHelper", "CommandSource": MC + "commands/CommandSourceStack",
-    "DamageSource": MC + "world/damagesource/DamageSource", "Task": RT + "Task", "Storage": RT + "Storage", "Menu": RT + "Menu", "Pen": RT + "Pen", "Projectile": MC + "world/entity/projectile/Projectile", "Sound": MC + "sounds/SoundEvent",
+    "DamageSource": MC + "world/damagesource/DamageSource", "Task": RT + "Task", "Storage": RT + "Storage", "Menu": RT + "Menu", "Pen": RT + "Pen", "Column": RT + "Column", "Projectile": MC + "world/entity/projectile/Projectile", "Sound": MC + "sounds/SoundEvent",
     "Items": MC + "world/item/Items", "Blocks": MC + "world/level/block/Blocks",
 }
 # Parameters with these names need no type hint in your own functions.
-USUAL = {"player": "Player", "world": "World", "entity": "Entity", "stack": "ItemStack", "server": "Server", "gui": "Gui", "pen": "Pen", "menu": "Menu"}
+USUAL = {"player": "Player", "world": "World", "entity": "Entity", "stack": "ItemStack", "server": "Server", "gui": "Gui", "pen": "Pen", "menu": "Menu", "column": "Column"}
 FUNCTIONS = {
     "sleep": (RT + "Task", "sleep"), "ticks": (RT + "Task", "ticks"), "background": (RT + "Task", "background"),
     "after": (RT + "Clock", "later"), "server": (RT + "Clock", "server"), "clamp": (RT + "Py", "clamp"),

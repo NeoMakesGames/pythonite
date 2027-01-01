@@ -1,4 +1,5 @@
 """Runs mods inside a real Minecraft server."""
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -9,6 +10,7 @@ from docs_code import DOCS, mods
 from pythonite import cli
 from pythonite.assets import png
 from pythonite.project import Project
+from pythonite.trades import stacks_to
 from pythonite.toolchain import java_env
 
 HERE = Path(__file__).parent
@@ -21,6 +23,32 @@ def test_mod(name, mc, tmp_path, monkeypatch):
     toml = d / "pythonite.toml"
     toml.write_text(f'minecraft = "{mc}"\n' + toml.read_text(encoding="utf-8"), encoding="utf-8")
     monkeypatch.chdir(d)
+    monkeypatch.setattr(cli, "write_stubs", lambda *a, **k: None)
+    assert cli.main(["test"]) == 0
+
+
+def test_stack_sizes(mc, tmp_path, monkeypatch):
+    """mod.trade checks its numbers against a list of what stacks how far. It has to agree with the game."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/main.py").write_text("""from pythonite import *
+from net.minecraft.core.registries import BuiltInRegistries
+mod = Mod()
+
+
+@mod.test
+def dump(test):
+    for item in BuiltInRegistries.ITEM:
+        if item != Items.AIR:
+            n = ItemStack(item).max_stack_size
+            want = int(STACKS.split(f" {item}=")[1].split(" ")[0]) if f" {item}=" in STACKS else 64
+            assert n == want, f"{item} stacks to {n}"
+""", encoding="utf-8")
+    ids = re.findall(r'"([a-z0-9_]+)"', (HERE.parent / "src/pythonite/ids.pyi").read_text(encoding="utf-8").split("ItemId", 1)[1].split("]", 1)[0])
+    others = " " + " ".join(f"minecraft:{i}={stacks_to(i)}" for i in ids if stacks_to(i) != 64) + " "
+    main = tmp_path / "src/main.py"
+    main.write_text(main.read_text(encoding="utf-8").replace("mod = Mod()\n", f"mod = Mod()\nSTACKS = {others!r}\n"), encoding="utf-8")
+    (tmp_path / "pythonite.toml").write_text(f'id = "doc"\nname = "Doc"\nminecraft = "{mc}"\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "write_stubs", lambda *a, **k: None)
     assert cli.main(["test"]) == 0
 

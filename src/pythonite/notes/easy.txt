@@ -153,6 +153,16 @@ loot: Adds an item to what the game already drops or hides in chests.
   item: what to add
   chance: how often it is there, from 0 to 1
   count: how many
+trade: Something a villager or the wandering trader buys or sells: mod.trade("farmer", wants=(Items.EMERALD, 3), gives=RUBY). A villager picks 2 of the trades of each level.
+  villager: a job such as "farmer" or "librarian", or "wandering_trader"
+  wants: the price: an item, (item, how many), or a list of two of these
+  gives: what the player gets: an item or (item, how many)
+  level: how far the villager must be, from 1 (novice) to 5 (master)
+  rare: only for the wandering trader: True puts it among the few special things
+  uses: how often it can be traded before the villager has to restock
+  xp: how much the villager learns from it
+  discount: how much a good reputation lowers the price
+  id: a name for the trade, used in the file the game reads
 tag: A named group. Test it with stack.is_(TAG) or state.is_(TAG).
   id: its id, such as "gems"
   values: what is in it

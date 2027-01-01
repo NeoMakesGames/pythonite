@@ -15,6 +15,8 @@ CASES = {
     "not every entity has health": ("@mod.item()\ndef a(player):\n    t = player.looking_at_entity()\n    t.health = 3", 6, "Entity has no `health`", ""),
     "unknown parameter": ("@mod.item()\ndef a(player, wrld):\n    pass", 4, "`wrld` is not available here", "world"),
     "missing type": ("def f(x):\n    return x\nprint(f(1))", 3, "parameter `x` needs a type hint", "x: int"),
+    "storage data without a size": ("BAG = mod.data('bag', type=Storage)", 3, "how many slots", "Storage(27)"),
+    "storage field without a size": ("class E(BlockEntity):\n    items: saved[Storage]", 4, "how many slots", "Storage(27)"),
     "empty list": ("NAMES = []", 3, "`NAMES` needs a type hint", "list[str]"),
     "text plus number": ("@mod.item()\ndef a(player):\n    player.tell('n: ' + 3)", 5, "can't add str and int", "f-string"),
     "wrong argument": ("@mod.item()\ndef a(player):\n    player.launch('up')", 5, "", ""),

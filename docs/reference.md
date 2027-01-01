@@ -218,7 +218,7 @@ Any event of the Fabric API: `@mod.on(ServerTickEvents.END_SERVER_TICK)`. There 
 
 ## mod.data
 
-`MANA = mod.data("mana", 100, saved=True, synced=False, keep_on_death=True)` or `mod.data("home", type=BlockPos)`. Without a value, a list or dict starts empty and `BlockPos` and other objects start as `None`.
+`MANA = mod.data("mana", 100, saved=True, synced=False, keep_on_death=True)` or `mod.data("home", type=BlockPos)`. Without a value it starts as `0`, `0.0`, `False`, `""` or an empty list or dict. `BlockPos`, `ItemStack` and other objects start as `None`, as does any `type=X | None`. `Storage` needs a value.
 
 `MANA[x]` reads and writes it, and `MANA.reset(x)` forgets it. `x` is a player, entity, world, chunk or block entity. It can hold `int`, `long`, `float`, `str`, `bool`, `BlockPos`, `ItemStack`, `Storage`, any game class that has a `CODEC`, and lists and dicts (with `str` keys) of them.
 
@@ -226,7 +226,7 @@ When you change something *inside* a list or dict (`FRIENDS[p].append("Ann")`), 
 
 ## Block entities
 
-`class XEntity(BlockEntity):` with `name: saved[type] = value` fields, used with `mod.block(entity=XEntity)`. A saved list or dict without a value starts empty. `def tick(self)` runs on every tick, on the server. Each class belongs to one block.
+`class XEntity(BlockEntity):` with `name: saved[type] = value` fields, used with `mod.block(entity=XEntity)`. A saved field without a value starts like `mod.data` does. `def tick(self)` runs on every tick, on the server. Each class belongs to one block.
 
 `Storage(27)` has slots for items. With 9, 18, 27, 36, 45 or 54 of them `open(player, title)` shows it as a chest; any other number is for a [container](#modcontainer). It has `open(player, title)`, `get_item(i)`, `set_item(i, stack)`, `add_item(stack)`, `count_item(item)`, `is_empty()`, `clear_content()`.
 

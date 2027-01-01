@@ -15,7 +15,7 @@ from .errors import CompileError, suggest
 from .exprs import (BLOCK, BLOCKPOS, Ctx, ENTITYTYPE, HOLDER, IDENT, ITEM, ITEMSTACK, PY, RESULT, STATE, EFFECT, Holder, guard, located)
 from .index import (ABSTRACT, BOOL, DOUBLE, FINAL, INT, LIST, LONG, MAP, NULL, OBJECT, PRIVATE, PUBLIC, STATIC, STRING, UNKNOWN, VOID,
                     ClassInfo, Method, T, box, cls, descriptor, erase, java, show, simple)
-from .program import (E, Func, Global, Module, Program, TASK, UClass, camel, erase_var, ident, q, sig, widen_local, listing, empty)
+from .program import (E, Func, Global, Module, Program, TASK, UClass, camel, erase_var, ident, q, sig, widen_local, listing, empty, optional)
 from .scope import analyse
 
 RT, MC = N.RT, N.MC
@@ -965,7 +965,14 @@ class Decls:
         saved, synced, keep = a.const("saved", "bool", True), a.const("synced", "bool", False), a.const("keep_on_death", "bool", True)
         a.done()
         self.claim("data value", n, node)
-        d = ctx.coerce(ctx.expr(dn, t), box(t), dn) if dn is not None else empty(t) or "null"
+        if dn is not None:
+            d = ctx.coerce(ctx.expr(dn, t), box(t), dn)
+        elif optional(tn):
+            d = "null"
+        elif t.name == RT + "Storage":
+            raise CompileError("say how many slots it has", node, f'for example mod.data("{n}", Storage(27))')
+        else:
+            d = empty(box(t)) or "null"
         return E(f"new pythonite.rt.Data<{java(box(t))}>({q(n)}, () -> {d}, {self.codec(t, node) if saved or synced else 'null'}, {str(saved).lower()}, {str(synced).lower()}, {str(keep).lower()})", cls(RT + "Data", box(t)))
 
     # ================================================================== decorators on functions

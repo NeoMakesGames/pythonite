@@ -284,7 +284,7 @@ class Compiler:
         else:
             jf.add(f"public class {me}{'' if info.super == OBJECT else ' extends ' + java(info.super)}{' implements ' + ifs if ifs else ''} {{", line)
         for n, (t, v, static, saved) in c.fields.items():
-            code = empty(t) if v is None and saved else None
+            code = empty(t) if v is None and saved and n not in c.nullable else None
             if v is not None and not (c.dataclass and not static):
                 ctx = Ctx(self.prog, c.module)
                 code = ctx.coerce(ctx.expr(v, t), t, v, f"`{n}`")

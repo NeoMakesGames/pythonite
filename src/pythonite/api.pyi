@@ -62,6 +62,32 @@ class SimpleBlock(Block):
     on_shot: _Deco
     """@BLOCK.on_shot  def f(#EasyBlock.on_shot#)"""
 
+from net.minecraft.core import Holder as _Holder
+from net.minecraft.world.item.enchantment import Enchantment as _Enchantment
+
+class SimpleEnchantment:
+    """What mod.enchantment makes."""
+    def __call__(self, f: _F) -> SimpleEnchantment: ...
+    id: str
+    def holder(self) -> _Holder[_Enchantment]:
+        """The enchantment as the game knows it, while a world is running."""
+    def level_of(self, x: ItemStack | LivingEntity) -> int:
+        """Its level on a stack, or on what a creature holds and wears; 0 if it has none."""
+    def put_on(self, stack: ItemStack, level: int) -> ItemStack:
+        """Enchants the stack and returns it."""
+    def book(self, level: int) -> ItemStack:
+        """An enchanted book with it."""
+    on_hit: _Deco
+    """@NAME.on_hit  def f(#EasyEnchantment.on_hit#)"""
+    on_hurt: _Deco
+    """@NAME.on_hurt  def f(#EasyEnchantment.on_hurt#): after the wearer took damage"""
+    on_kill: _Deco
+    """@NAME.on_kill  def f(#EasyEnchantment.on_kill#)"""
+    on_mine: _Deco
+    """@NAME.on_mine  def f(#EasyEnchantment.on_mine#)"""
+    on_tick: _Deco
+    """@NAME.on_tick  def f(#EasyEnchantment.on_tick#): while it is held or worn"""
+
 class Data(_t.Generic[T]):
     """A value stored on each player, entity, world, chunk or block entity: MANA[player] = 5"""
     def __getitem__(self, target: object) -> T: ...
@@ -86,6 +112,8 @@ class _On:
 
 _Ingredient: _t.TypeAlias = _t.Union[Item, Block, _ids.ItemId]
 _Where: _t.TypeAlias = _t.Union[str, ResourceKey[Biome], ResourceKey[World], list[_t.Union[str, ResourceKey[Biome], ResourceKey[World]]]]
+_Price: _t.TypeAlias = _t.Union[_Ingredient, tuple[_Ingredient, int]]
+_Villager: _t.TypeAlias = _t.Literal["armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "shepherd", "toolsmith", "weaponsmith", "wandering_trader"]
 _Text: _t.TypeAlias = _t.Union[str, Text]
 
 class Mod:
@@ -130,6 +158,9 @@ class Mod:
         """A crafting recipe where the order does not matter."""
     def smelt(self, ingredient: _Ingredient, result: _Ingredient, *, seconds: float = 10, xp: float = 0.1, blasting: bool = False, id: str = ...) -> None:
         """A furnace recipe; blasting=True adds the blast furnace too."""
+    def trade(self, villager: _Villager, wants: _Price | list[_Price], gives: _Price, *, level: int = 1, rare: bool = False,
+              uses: int | None = None, xp: int | None = None, discount: float = 0.05, id: str | None = None) -> None:
+        """Something a villager ("farmer", "librarian"... or "wandering_trader") buys or sells. A price is an item or (item, count)."""
     def loot(self, table: str, item: _Ingredient, *, chance: float = 1, count: int = 1) -> None:
         """Adds an item to a loot table of the game, such as "chests/simple_dungeon" or "entities/zombie"."""
     def advancement(self, id: str = ..., *, title: str = ..., description: str = ..., icon: _Ingredient = ..., after: Advancement | str = ..., get: _Ingredient | list[_Ingredient] = ..., eat: _Ingredient | list[_Ingredient] = ..., place: _Ingredient | list[_Ingredient] = ..., kill: str | type[Entity] | list[str | type[Entity]] = ..., visit: str | ResourceKey[Biome] | list[str | ResourceKey[Biome]] = ..., enter: str | ResourceKey[World] | list[str | ResourceKey[World]] = ..., any: bool = False, always: bool = False, frame: _t.Literal["task", "goal", "challenge"] = "task", hidden: bool = False, toast: bool = True, announce: bool = True, background: str = "stone", xp: int = 0) -> _AdvancementDeco:
@@ -177,6 +208,8 @@ class Mod:
         """Runs a function again and again."""
     def effect(self, id: str = ..., *, name: str = ..., kind: _t.Literal["beneficial", "harmful", "neutral"] = "neutral", color: int = ..., every: float = 1) -> _Deco:
         """A potion effect; the function (entity, level) runs while it lasts."""
+    def enchantment(self, id: str = ..., *, on: _Ingredient | str | list[_Ingredient | str], name: str = ..., max_level: int = 1, weight: int = 5, treasure: bool = False, curse: bool = False, excludes: list[object] = ..., damage: float = ..., protection: float = ..., attributes: dict[str, float] = ..., every: float = 1, slot: _t.Literal["mainhand", "offhand", "hand", "head", "chest", "legs", "feet", "armor", "any"] = ...) -> SimpleEnchantment:
+        """An enchantment of your own. Also a decorator: @mod.enchantment(on="sword") above a function that runs on every hit."""
     def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ..., boss_bar: _t.Literal["pink", "blue", "red", "green", "yellow", "purple", "white"] = ...) -> _Deco:
         """A creature, or a thing in the world. Goes on a class that extends Monster, Zombie, Animal, Pig..., or Entity or Projectile.
         models/<id>.bbmodel from Blockbench is its look; model= names another one. gravity= and item= are for projectiles. boss_bar="red" gives a creature a health bar at the top of the screen."""

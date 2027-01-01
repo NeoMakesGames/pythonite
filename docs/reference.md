@@ -1,7 +1,7 @@
 # Reference
 
 - [Commands](#commands) · [pythonite.toml](#pythonitetoml)
-- [Content: `mod.item`](#moditem), [tools and armor](#tools-and-armor), [`mod.block`](#modblock), [`mod.entity`](#modentity), [`mod.effect`](#modeffect), [recipes, loot, tags](#recipes-loot-and-tags), [sounds, tabs, ids](#sounds-tabs-and-ids)
+- [Content: `mod.item`](#moditem), [tools and armor](#tools-and-armor), [`mod.block`](#modblock), [`mod.entity`](#modentity), [`mod.effect`](#modeffect), [`mod.enchantment`](#modenchantment), [recipes, loot, trades, tags](#recipes-loot-trades-and-tags), [sounds, tabs, ids](#sounds-tabs-and-ids)
 - [Behaviour: handlers](#handlers), [events](#events), [`mod.every`](#timers), [`mod.command`](#modcommand), [`mod.data`](#moddata), [`mod.container`](#modcontainer), [block entities](#block-entities), [`mod.config`](#modconfig)
 - [The client: HUD, keys, screens, calls](#the-client)
 - [Helpers on Minecraft's classes](#helpers), [functions](#functions), [conversions](#conversions)
@@ -13,7 +13,7 @@
 | | |
 |---|---|
 | `pythonite new NAME` | makes an empty mod. It asks for the Minecraft versions; `--mc 26.1,26.4` answers beforehand |
-| `pythonite template [WHICH] [NAME]` | makes a mod from a ready-made one: "Magic Wands", "Gem Tools", "Creatures", "Spell Book", "Meteor Wand", "Rune Forge" or "Crystal Boss". Alone, lists them in groups |
+| `pythonite template [WHICH] [NAME]` | makes a mod from a ready-made one: "Magic Wands", "Gem Tools", "Creatures", "Spell Book", "Meteor Wand", "Rune Forge", "Enchanted Gear" or "Crystal Boss". Alone, lists them in groups |
 | `pythonite run` | builds it and starts Minecraft with it (`--name Alex` changes the player's name) |
 | `pythonite build` | makes the jar in `build/`, or one for each Minecraft version |
 | `pythonite test` | runs the `@mod.test` functions in the game |
@@ -123,7 +123,44 @@ It is drawn like its parent. For another model or renderer, write the renderer c
 
 `@mod.effect(name=..., kind="neutral", color=0xAA0000, every=1)` above `def f(entity, level)`. `kind` is `"beneficial"`, `"harmful"` or `"neutral"`, and `every` is in seconds. The function can receive `entity`, `world` and `level`.
 
-## Recipes, loot and tags
+## mod.enchantment
+
+`@mod.enchantment(on="sword")` above a function that runs on every hit, or `NAME = mod.enchantment(on="sword")` without one.
+
+| | |
+|---|---|
+| `on` | what it can go on: `"sword"`, `"axe"`, `"pickaxe"`, `"shovel"`, `"hoe"`, `"spear"`, `"melee"`, `"tool"`, `"bow"`, `"crossbow"`, `"trident"`, `"mace"`, `"fishing_rod"`, `"armor"`, `"helmet"`, `"chestplate"`, `"leggings"`, `"boots"`, `"anything"`, an item, a `"#tag"`, or a list of these |
+| `name`, `max_level=1` | |
+| `weight=5` | how often it comes up: Sharpness has 10, Mending 2 |
+| `treasure`, `curse` | not in the enchanting table, only in loot and from librarians; a curse is also red and can't be removed with a grindstone |
+| `excludes` | enchantments it can't be together with: `["sharpness"]`, or your own |
+| `damage`, `protection` | per level: extra damage with it (Sharpness has about 0.5), or less damage taken (each point is 4%) |
+| `attributes` | per level: `{"max_health": 4, "movement_speed": 0.02}` |
+| `every=1` | seconds between two calls of `on_tick` |
+| `slot` | where it has to be to work, if `on` doesn't say it: `"mainhand"`, `"offhand"`, `"hand"`, `"head"`, `"chest"`, `"legs"`, `"feet"`, `"armor"` or `"any"` |
+
+An item of your own can only be enchanted in the table if it has an `enchantability`. Swords, tools and armor from `mod.` have one.
+
+<!-- ENCHANTMENT_HANDLERS -->
+| | Values |
+|---|---|
+| `on_hit` | `attacker`, `world`, `stack`, `target`, `level` |
+| `on_hurt` | `entity`, `world`, `stack`, `source`, `attacker`, `amount`, `level` |
+| `on_kill` | `attacker`, `world`, `stack`, `target`, `level` |
+| `on_mine` | `player`, `world`, `stack`, `pos`, `state`, `level` |
+| `on_tick` | `entity`, `world`, `stack`, `slot`, `level` |
+<!-- /ENCHANTMENT_HANDLERS -->
+
+`level` is the enchantment's level. `on_hurt` runs after the wearer took damage, `on_kill` and `on_hit` for the weapon that did it, also a bow.
+
+| | |
+|---|---|
+| `NAME.put_on(stack, level)` | enchants a stack and returns it |
+| `NAME.level_of(x)` | the level on a stack, or on what a creature holds and wears; 0 if it has none |
+| `NAME.book(level)` | an enchanted book |
+| `NAME.id` | `"<mod id>:<name>"` |
+
+## Recipes, loot, trades and tags
 
 | | |
 |---|---|
@@ -131,6 +168,7 @@ It is drawn like its parent. For another model or renderer, write the renderer c
 | `mod.shapeless(result, ingredients, count=1, id=...)` | |
 | `mod.smelt(ingredient, result, seconds=10, xp=0.1, blasting=False, id=...)` | |
 | `mod.loot(table, item, chance=1, count=1)` | `"chests/simple_dungeon"`, `"entities/zombie"`, `"blocks/grass_block"`... |
+| `mod.trade(villager, wants, gives, level=1, rare=False, uses=..., xp=..., discount=0.05, id=...)` | `"farmer"`, `"librarian"`... or `"wandering_trader"`. A price is `item`, `(item, count)` or a list of two. [More](guide/04-recipes.md#villager-trades) |
 | `mod.tag(id, values, kind="item")` | `kind` can be `"block"` or `"entity_type"`. Test with `stack.is_(TAG)`, `state.is_(TAG)` or `is_("#planks")` |
 
 ## mod.advancement

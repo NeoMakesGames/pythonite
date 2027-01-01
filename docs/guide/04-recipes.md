@@ -66,6 +66,23 @@ mod.loot("entities/zombie", RUBY, chance=0.05)
 
 The first one puts rubies in half of the dungeon chests. The second one makes one in 20 zombies drop one.
 
+## Villager trades
+
+```python
+# a farmer sells a ruby for 3 emeralds
+mod.trade("farmer", wants=(Items.EMERALD, 3), gives=RUBY)
+# and later buys rubies back
+mod.trade("farmer", wants=(RUBY, 4), gives=Items.EMERALD, level=2)
+# two things as the price
+mod.trade("toolsmith", wants=[(RUBY, 5), Items.STICK], gives=RUBY_SWORD, level=4, uses=3)
+# the wandering trader
+mod.trade("wandering_trader", wants=(Items.EMERALD, 8), gives=RUBY_TORCH, rare=True)
+```
+
+`wants` is what the player pays and `gives` is what they get. Write `(item, 5)` for more than one. `level` goes from 1, a new villager, to 5, a master.
+
+A villager doesn't offer everything: it picks 2 of all the trades of its job and level, the game's and yours together. So break its workstation and place it again (before you trade with it) until yours comes up, or try another villager. A villager who already has a level keeps the trades it picked then.
+
 ## Advancements
 
 ```python
@@ -99,6 +116,6 @@ def secret_word(player: Player, message: str):
 
 ## Anything else in JSON
 
-Structures, biomes, enchantments, trades and special kinds of advancements are JSON files in Minecraft, with or without a mod. (For dimensions and biomes there are [`mod.dimension`](../cookbook.md#your-own-dimension) and [`mod.biome`](../cookbook.md#your-own-biome).) Put them in `resources/data/<your mod>/...` just like in a data pack, and they become part of your jar. The [Minecraft Wiki](https://minecraft.wiki/w/Data_pack) describes every kind, and sites such as [misode.github.io](https://misode.github.io) make them for you.
+Structures and special kinds of advancements are JSON files in Minecraft, with or without a mod. (For enchantments there is [`mod.enchantment`](../cookbook.md#your-own-enchantment). For dimensions and biomes there are [`mod.dimension`](../cookbook.md#your-own-dimension) and [`mod.biome`](../cookbook.md#your-own-biome).) Put them in `resources/data/<your mod>/...` just like in a data pack, and they become part of your jar. The [Minecraft Wiki](https://minecraft.wiki/w/Data_pack) describes every kind, and sites such as [misode.github.io](https://misode.github.io) make them for you.
 
 Next: [Events and commands](05-events-commands.md)

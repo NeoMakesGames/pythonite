@@ -17,7 +17,7 @@ TYPES = {
     "Item": MC + "world/item/Item", "ItemStack": MC + "world/item/ItemStack", "Block": MC + "world/level/block/Block",
     "BlockState": MC + "world/level/block/state/BlockState", "BlockEntity": MC + "world/level/block/entity/BlockEntity",
     "BlockPos": MC + "core/BlockPos", "Vec3": MC + "world/phys/Vec3", "Direction": MC + "core/Direction",
-    "Text": MC + "network/chat/Component", "Identifier": MC + "resources/Identifier", "ResourceKey": MC + "resources/ResourceKey", "Biome": MC + "world/level/biome/Biome",
+    "Text": MC + "network/chat/Component", "Identifier": MC + "resources/Identifier", "ResourceKey": MC + "resources/ResourceKey", "Biome": MC + "world/level/biome/Biome", "PlacedFeature": MC + "world/level/levelgen/placement/PlacedFeature", "Structure": MC + "world/level/levelgen/structure/Structure",
     "Server": MC + "server/MinecraftServer", "Screen": MC + "client/gui/screens/Screen", "Gui": MC + "client/gui/GuiGraphicsExtractor",
     "Test": MC + "gametest/framework/GameTestHelper", "CommandSource": MC + "commands/CommandSourceStack",
     "DamageSource": MC + "world/damagesource/DamageSource", "Task": RT + "Task", "Storage": RT + "Storage", "Menu": RT + "Menu", "Pen": RT + "Pen", "Column": RT + "Column", "Place": RT + "Place", "Advancement": RT + "Advancement", "Projectile": MC + "world/entity/projectile/Projectile", "Sound": MC + "sounds/SoundEvent",

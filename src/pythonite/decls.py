@@ -5,7 +5,9 @@ Each `mod.x(...)` becomes one line of Java that registers something, plus the JS
 from __future__ import annotations
 
 import ast
+import json
 import re
+import struct
 
 from . import names as N
 from .assets import png, Assets, color_for, cube, icon, swirl
@@ -123,6 +125,12 @@ class Decls:
         self.dimensions: set = set()  # and of each mod.dimension
         self.advancements: set = set()  # and of each mod.advancement
         self.entities: dict = {}      # class -> "mod:name" of each @mod.entity
+        self.homes: dict = {}          # "mod:dimension" -> the biomes of that dimension
+        self.copies: dict = {}         # "mod:biome" -> the copies of it that dimensions made
+        self.patches: set = set()      # "mod:name" of each mod.scatter
+        self.structures: set = set()   # and of each mod.structure
+        self.placed: dict = {}         # name -> ("structure" or "scatter", its where=, or None) of what grows somewhere
+        self.listed: dict = {}         # name -> the biomes that list it
         self.active: list[Ctx] = []
 
     # ================================================================== reading files
@@ -355,7 +363,7 @@ class Decls:
     # ================================================================== mod.x
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
-             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal", "advancement")
+             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal", "advancement", "plant", "scatter", "structure")
     DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "on", "advancement")
 
     def mod_attr(self, ctx, name, n) -> E:
@@ -604,13 +612,13 @@ class Decls:
 
     # ------------------------------------------------------------------ blocks
 
-    def m_block(self, ctx, node, kw, cname=None):
+    def m_block(self, ctx, node, kw, cname=None, plant=False):
         a = Args(self, ctx, node, kw, ["id"], "mod.block")
         n = self.path_name(a, node) if cname is None else cname[0]
         self.claim("block", n, node)
         self.claim("item", n, node)
         rid = f"{self.modid}:{n}"
-        hard = float(a.const("hardness", "float", 1.5))
+        hard = float(a.const("hardness", "float", 0 if plant else 1.5))
         p = [f"p.strength({hard}f, {float(a.const('resistance', 'float', hard))}f);"]
         tool, level = a.const("tool", "str"), a.const("level", "str")
         if tool:
@@ -625,17 +633,17 @@ class Decls:
             p.append("p.requiresCorrectToolForDrops();")
         if (v := a.const("light", "int")) is not None:
             p.append(f"p.lightLevel(s -> {v});")
-        snd = a.const("sound", "str", "stone")
+        snd = a.const("sound", "str", "grass" if plant else "stone")
         if snd not in SOUNDS:
             raise CompileError(f"no block sound \"{snd}\"", a.kw["sound"], "use " + ", ".join(SOUNDS))
         if self.before("26.4"):
             p.append(f"p.sound(net.minecraft.world.level.block.SoundType.{SOUNDS[snd]});")
         else:
             p.append(f"p.sound(net.minecraft.world.level.block.sounds.BlockSoundSets.{SOUNDS[snd].replace('AMETHYST', 'AMETHYST_BLOCK')});")
-        glass = a.const("transparent", "bool", False)
-        if glass:
+        glass = False if plant else a.const("transparent", "bool", False)
+        if glass or plant:
             p.append("p.noOcclusion();")
-        if not a.const("solid", "bool", True):
+        if plant or not a.const("solid", "bool", True):
             p.append("p.noCollision();")
         var = next((g.name for g in ctx.mod.globals.values() if g.node is not None and getattr(g.node, "value", None) is node), None) or (cname[1] if cname else None)
         if (var, "on_random_tick") in self.handlers:
@@ -647,8 +655,13 @@ class Decls:
         color, ore, tex = a.const("color", "int", color_for(n)), "ore" in n.split("_"), a.node_of("texture")
         pic = lambda name: self.a.texture("block", name, lambda: cube(name, color, ore, glass))
         force = lambda t: {"force_translucent": True, "sprite": t} if glass else t
-        model = self.a.own_model(a.const("model", "str"), n)
-        if model is None:
+        model = None if plant else self.a.own_model(a.const("model", "str"), n)
+        if plant:
+            name = self.const(ctx, tex, "str", "texture") if tex is not None else n
+            picture = self.a.texture("block", name, lambda: icon(name, color, "flower"))
+            self.a.asset(f"models/block/{n}", {"parent": "minecraft:block/cross", "textures": {"cross": picture}})
+            model = f"{self.modid}:block/{n}"
+        elif model is None:
             if isinstance(tex, ast.Dict):
                 d = {k.value: self.const(ctx, v, "str", "texture") for k, v in zip(tex.keys, tex.values)}
                 if "side" not in d or set(d) - {"side", "top", "bottom"}:
@@ -658,7 +671,10 @@ class Decls:
                 self.a.asset(f"models/block/{n}", {"parent": "minecraft:block/cube_all", "textures": {"all": force(pic(self.const(ctx, tex, "str", "texture") if tex is not None else n))}})
             model = f"{self.modid}:block/{n}"
         self.a.asset(f"blockstates/{n}", {"variants": {"": {"model": model}}})
-        self.a.item_model(n, None, model=model)
+        if plant:
+            self.a.item_model(n, picture)      # flat in the hand, as flowers are
+        else:
+            self.a.item_model(n, None, model=model)
         # drops
         d = a.node_of("drops")
         if isinstance(d, ast.Constant) and d.value is None:
@@ -681,14 +697,20 @@ class Decls:
         tab = a.const("tab", "str", "main")
         if ":" not in tab:
             self.tabs.setdefault(tab, None)
-        ent, t = a.node_of("entity"), cls(RT + "EasyBlock")
-        make = "pythonite.rt.EasyBlock::new"
+        soil = None
+        if plant:
+            on = a.node_of("on")
+            soil = ["#minecraft:supports_vegetation"] if on is None else self.grounds(ctx, on)
+        ent, t = None if plant else a.node_of("entity"), cls(RT + "EasyBlock")
+        make = "pythonite.rt.EasyPlant::new" if plant else "pythonite.rt.EasyBlock::new"
         if cname:
             make, t = cname[2], cname[3]
         if ent is not None:
             make = self.block_entity(ctx, n, ent, node)
         a.done()
         code = f"pythonite.rt.Mods.block({q(n)}, {q(tab)}, p -> {{ {' '.join(p)} }}, {make})"
+        if soil is not None:
+            code = f"pythonite.rt.EasyPlant.on({code}, {', '.join(map(q, soil))})"
         self.ids[code] = rid
         if ent is not None:
             be = java(T("class", ctx.expr(ent).data))
@@ -696,6 +718,164 @@ class Decls:
                     f"{be}.TYPE = pythonite.rt.Mods.blockEntity({q(n)}, {be}::new, b_); return b_; }})")
             self.ids[code] = rid
         return E(code, t)
+
+    def m_plant(self, ctx, node, kw, cname=None):
+        return self.m_block(ctx, node, kw, cname, plant=True)
+
+    def grounds(self, ctx, n) -> list[str]:
+        """on=: a block or "#tag", or a list of them."""
+        return [self.ref(ctx, x, "`on`") for x in (n.elts if isinstance(n, (ast.List, ast.Tuple)) else [n])]
+
+    # ------------------------------------------------------------------ what grows and stands in the world
+    def places(self, ctx, n) -> list:
+        """where=: "overworld", "nether", "end", a biome, your dimension, or a list of them."""
+        if n is None or isinstance(n, ast.Constant) and n.value is None:
+            return None
+        out = []
+        for x in n.elts if isinstance(n, (ast.List, ast.Tuple)) else [n]:
+            if isinstance(x, ast.Constant) and isinstance(x.value, str):
+                v = x.value
+                if v in ("overworld", "nether", "end"):
+                    out.append(v)
+                    continue
+                if v.startswith("#"):
+                    out.append("#" + (v[1:] if ":" in v else "minecraft:" + v[1:]))
+                    continue
+                full = v if ":" in v else (f"{self.modid}:{v}" if f"{self.modid}:{v}" in self.biomes | self.dimensions else f"minecraft:{v}")
+                if full.startswith("minecraft:") and full[10:] not in self.game_files().list("worldgen/biome"):
+                    raise CompileError(f"there is no place \"{v}\"", x, suggest(v, [*self.game_files().list("worldgen/biome"), "overworld", "nether", "end"]) or "use overworld, nether, end, a biome or your dimension")
+            else:
+                full = self.ids.get(ctx.value(x).code)
+                if full not in self.biomes | self.dimensions:
+                    raise CompileError("`where` takes \"overworld\", \"nether\", \"end\", a biome or a dimension of yours", x)
+            if full in self.dimensions:
+                home = self.homes.get(full, [])
+                if not home or not all(b.startswith(f"{self.modid}:") for b in home):
+                    raise CompileError("give that dimension biomes of its own, so that this only appears there", x,
+                                       'for example GROVE = mod.biome(like="plains") and mod.dimension(biome=GROVE)')
+            out.append(full)
+        return out
+
+    def game_files(self):
+        if self.game is None:
+            from . import worldgen
+            self.game = worldgen.Game(self.a.game_jar)
+        return self.game
+
+    def write_places(self):
+        """The list of biomes for each thing that grows or stands somewhere (a dimension made later can add to it)."""
+        for name, (what, places) in self.placed.items():
+            values = []
+            listed = self.listed.get(name, [])
+            for p in [*(places or []), *listed] or ["overworld"]:
+                if p in ("overworld", "nether", "end"):
+                    values.append(f"#minecraft:is_{p}")
+                elif p in self.dimensions:
+                    values += self.homes[p]
+                    path = f"data/{self.modid}/dimension/{p.split(':')[1]}.json"
+                    world = json.loads(self.a.files[path])
+                    generator = world["generator"]
+                    if generator["type"] == "minecraft:flat":      # a flat world has neither unless asked to
+                        settings = generator["settings"]
+                        if what == "scatter":
+                            settings["features"] = True
+                        elif f"{self.modid}:{name}" not in settings["structure_overrides"]:
+                            settings["structure_overrides"].append(f"{self.modid}:{name}")
+                        self.a.json(path, world)
+                else:
+                    values += [p, *self.copies.get(p, [])]
+            self.a.data(f"tags/worldgen/biome/grows/{name}", {"values": list(dict.fromkeys(values))})
+
+    def height_range(self, ctx, a, places):
+        """y= as (low, high), or None for on the ground."""
+        y = [self.const(ctx, x, "int", "y") for x in a.const("y", "list", ())]
+        if y and (len(y) != 2 or y[0] > y[1]):
+            raise CompileError("`y` is two heights, the lower first", a.kw["y"], "for example y=(20, 60)")
+        if not y and places == ["nether"]:
+            y = [32, 100]      # the ground there is under a roof
+        return tuple(y) or None
+
+    def m_scatter(self, ctx, node, kw):
+        from . import worldgen
+        a = Args(self, ctx, node, kw, ["block"], "mod.scatter")
+        rid = self.ref(ctx, self.must(a, "block"), "what to scatter", False)
+        n = a.const("id", "str") or rid.split(":")[1] + "_patch"
+        self.check_id(n, node)
+        self.claim("patch", n, node)
+        places = self.places(ctx, a.node_of("where"))
+        every, size = a.const("every", "int", 4), a.const("size", "int", 24)
+        if not 1 <= every <= 10000 or not 1 <= size <= 256:
+            raise CompileError("`every` goes from 1 to 10000 chunks, and `size` from 1 to 256 blocks", node)
+        on = a.node_of("on")
+        y = self.height_range(ctx, a, places)
+        worldgen.scatter(self.a, n, rid, every, size, None if on is None else self.grounds(ctx, on), y, self.before("26.3"), not self.before("26.3"))
+        a.done()
+        self.placed[n] = ("scatter", places)
+        self.write_places()
+        code = f"pythonite.rt.Mods.scatter({q(n)})"
+        self.ids[code] = f"{self.modid}:{n}"
+        self.patches.add(self.ids[code])
+        return E(code, cls(MC + "resources/ResourceKey", cls(MC + "world/level/levelgen/placement/PlacedFeature")))
+
+    def m_structure(self, ctx, node, kw):
+        from . import worldgen
+        a = Args(self, ctx, node, kw, ["id"], "mod.structure")
+        n = self.path_name(a, node)
+        self.claim("structure", n, node)
+        places = self.places(ctx, a.node_of("where"))
+        spacing = a.const("spacing", "int", 24)
+        if not 2 <= spacing <= 4096:
+            raise CompileError("`spacing` goes from 2 to 4096 chunks", a.kw["spacing"])
+        y = self.height_range(ctx, a, places)
+        loot = a.const("loot", "str")
+        if loot is not None and ":" not in loot:
+            loot = "minecraft:" + loot
+        layers, file = a.node_of("layers"), self.a.root / f"structures/{n}.nbt"
+        version = json.loads(self.game_files().jar.read("version.json"))["world_version"]
+        if layers is None:
+            if not file.is_file():
+                raise CompileError(f"what does \"{n}\" look like?", node, f"save it with a structure block and copy the file to structures/{n}.nbt")
+            if "key" in a.kw:
+                raise CompileError("`key` goes with `layers`", a.kw["key"])
+            try:
+                data = worldgen.saved_structure(file.read_bytes(), version, loot, self.before("26.3"))
+            except (OSError, ValueError, KeyError, IndexError, struct.error):
+                raise CompileError(f"structures/{n}.nbt is not a structure file", node, "save it again with a structure block") from None
+        else:
+            shape = []
+            for layer in a.const("layers", "list"):
+                if not isinstance(layer, (ast.List, ast.Tuple)):
+                    raise CompileError("`layers` is a list of layers, bottom first, each a list of rows of text", layer, 'for example layers=[["###", "###"], ["#.#", "###"]]')
+                shape.append([self.const(ctx, row, "str", "layers") for row in layer.elts])
+            if not shape or not any(row for rows in shape for row in rows):
+                raise CompileError("`layers` is empty", a.kw["layers"])
+            width, deep = max(len(r) for rows in shape for r in rows), max(map(len, shape))
+            if width > 48 or deep > 48 or len(shape) > 48:
+                raise CompileError("a structure is at most 48 blocks each way", a.kw["layers"])
+            key = {}
+            if (k := a.node_of("key")) is not None:
+                for letter, block in zip(*(lambda x: (x.keys, x.values))(self.const(ctx, k, "dict", "key"))):
+                    c = self.const(ctx, letter, "str", "key")
+                    if len(c) != 1 or c in ". ":
+                        raise CompileError("a key is one letter, other than a dot or a space", letter)
+                    state = {}
+                    if isinstance(block, ast.Constant) and isinstance(block.value, str) and block.value.endswith("]"):
+                        name, _, inner = block.value[:-1].partition("[")
+                        state = dict(s.split("=", 1) for s in inner.replace(" ", "").split(",") if "=" in s)
+                        block = ast.copy_location(ast.Constant(name), block)
+                    key[c] = (self.ref(ctx, block, "a block of the structure", False), state)
+            for ch in sorted({ch for rows in shape for row in rows for ch in row} - {".", " "} - key.keys()):
+                raise CompileError(f"which block is \"{ch}\" in `layers`?", a.kw["layers"], f'add key={{"{ch}": Blocks.STONE_BRICKS}}')
+            data = worldgen.structure_file(version, shape, key, loot, self.before("26.3"))
+        a.done()
+        self.a.files[f"data/{self.modid}/structure/{n}.nbt"] = data
+        worldgen.structure(self.a, n, spacing, y)
+        self.placed[n] = ("structure", places)
+        self.write_places()
+        code = f"pythonite.rt.Mods.structure({q(n)})"
+        self.ids[code] = f"{self.modid}:{n}"
+        self.structures.add(self.ids[code])
+        return E(code, cls(MC + "resources/ResourceKey", cls(MC + "world/level/levelgen/structure/Structure")))
 
     def block_entity(self, ctx, n, ent, node):
         e = ctx.expr(ent)
@@ -838,8 +1018,15 @@ class Decls:
         shape = self.biome_terrain(ctx, a)
         layers = self.biome_layers(ctx, a)
         ores = self.biome_ores(ctx, a)
+        plants = a.const("vegetation", "bool", True)
+        patches, games = self.biome_decorations(ctx, a)
+        built = [self.made(ctx, x, self.structures, "`structures` takes what you made with mod.structure") for x in self.listed_nodes(a, "structures")]
         a.done()
         worldgen.biome(self.a, self.the_game(), n, like, looks, mobs, node)
+        if games or not plants:
+            worldgen.biome_decorations(self.a, self.the_game(), n, games, plants)
+        for rid in patches + built:
+            self.listed.setdefault(rid.split(":")[1], []).append(f"{self.modid}:{n}")
         if ores:
             worldgen.biome_ores(self.a, n, ores, [b for b, _ in layers or []], self.before("26.3"))
         if shape or layers:
@@ -847,6 +1034,7 @@ class Decls:
         code = f"pythonite.rt.Mods.biome({q(n)})"
         self.ids[code] = f"{self.modid}:{n}"
         self.biomes.add(self.ids[code])
+        self.write_places()
         return E(code, cls(MC + "resources/ResourceKey", cls(MC + "world/level/biome/Biome")))
 
     def layout_plan(self, ctx, a) -> str | None:
@@ -877,6 +1065,32 @@ class Decls:
                 raise CompileError(f"`{name}` is from {low} to {high} {what}", a.kw[name])
             out.append(v)
         return f"new pythonite.rt.Regions.Plan({out[0]}, {out[1]}, {out[2]}, {layout})"
+
+    def listed_nodes(self, a, name) -> list:
+        x = a.node_of(name)
+        if x is None or isinstance(x, ast.Constant) and x.value is None:
+            return []
+        return a.const(name, "list")
+
+    def made(self, ctx, n, known: set, what: str) -> str:
+        rid = None if isinstance(n, ast.Constant) else self.ids.get(ctx.value(n).code)
+        if rid not in known:
+            raise CompileError(what, n)
+        return rid
+
+    def biome_decorations(self, ctx, a):
+        """decorations=[FLOWERS, "patch_pumpkin"] -> (your patches, the game's placed features)"""
+        patches, games = [], []
+        for x in self.listed_nodes(a, "decorations"):
+            if isinstance(x, ast.Constant) and isinstance(x.value, str):
+                v = x.value.removeprefix("minecraft:")
+                if not self.game_files().has("worldgen/placed_feature", v):
+                    known = self.game_files().list("worldgen/placed_feature")
+                    raise CompileError(f"the game has no decoration \"{x.value}\"", x, suggest(v, known) or "for example patch_pumpkin or flower_plains")
+                games.append(v)
+            else:
+                patches.append(self.made(ctx, x, self.patches, "`decorations` takes what you made with mod.scatter, or a name of the game's such as \"patch_pumpkin\""))
+        return patches, games
 
     def is_name(self, ctx, n) -> bool:
         """A text, or a variable that holds one, rather than a function."""
@@ -1053,6 +1267,16 @@ class Decls:
             code = f"pythonite.rt.Sky.picture({q(picture)}, {code})"
         self.ids[code] = f"{self.modid}:{n}"
         self.dimensions.add(self.ids[code])
+        source = json.loads(self.a.files[f"data/{self.modid}/dimension/{n}.json"])["generator"]
+        inner = source.get("biome_source") or source.get("settings") or source      # or the list of lands
+        home = [inner["biome"]] if "biome" in inner else [x["biome"] for x in inner.get("biomes", []) if isinstance(x, dict)] or \
+            [x for x in inner.get("biomes", []) if isinstance(x, str)]
+        self.homes[self.ids[code]] = home
+        for mine in self.biomes:
+            copy = f"{self.modid}:{n}/{mine.split(':')[1]}"
+            if copy in home:
+                self.copies.setdefault(mine, []).append(copy)
+        self.write_places()
         return E(code, cls(MC + "resources/ResourceKey", cls(MC + "world/level/Level")))
 
     def skybox(self, name, node) -> str:

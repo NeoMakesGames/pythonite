@@ -95,6 +95,16 @@ ore: Makes a block appear underground in new chunks.
   per_chunk: how many groups there are in each chunk (16 x 16 blocks)
   y: the lowest and the highest place
   where: "overworld", "nether" or "end"
+biome: A biome of your own: one of the game's with other colors. Use it with mod.dimension(biome=RUBY_GROVE).
+  > RUBY_GROVE = mod.biome(like="cherry_grove", grass="#d0364a")
+  id: Its id, such as "ruby_grove"; made from the variable if you leave it out
+  like: the biome of the game it starts from, such as "forest": its trees, plants, animals and sounds
+  sky: color of the sky, such as "#ff8800"
+  fog: color of the far distance
+  water: color of water
+  grass: color of grass
+  leaves: color of leaves; some trees keep their own
+  mobs: False, and no animals or monsters appear by themselves
 dimension: A world of your own, with its own sky, land and biomes. Take a player there with player.go_to(RUBY_WORLD).
   > RUBY_WORLD = mod.dimension("ruby_world", biome="cherry_grove", sky="#ff6a6a")
   id: Its id, such as "ruby_world"; made from the variable if you leave it out
@@ -108,6 +118,17 @@ dimension: A world of your own, with its own sky, land and biomes. Take a player
   light: how bright dark places are, from 0 to 1
   scale: one block here is this many blocks in the overworld; the nether has 8
   mobs: False, and no animals or monsters appear by themselves
+portal: A portal to a dimension. Players build the frame, light it and walk in; in the dimension it leads back to the overworld.
+  > mod.portal(RUBY_WORLD, frame=RUBY_BLOCK)
+  to: your dimension, "nether" or "end"
+  frame: the block the frame is built of
+  light: the item that lights it when used on the frame
+  shape: the frame as rows of text, top first: # the frame block, a dot where the portal is, a space for anything. Without it, any upright rectangle like the nether's
+  key: other letters in shape, such as {"G": Blocks.GLOWSTONE}
+  flat: True, and the shape lies on the ground, as the end's portal does
+  color: color of the portal, such as "#ff2040"
+  id: its id; made from the dimension's if you leave it out
+  name: what players see
 shaped: A crafting recipe with a shape.
   > mod.shaped(SWORD, ["r", "r", "s"], {"r": RUBY, "s": "stick"})
   result: what you get

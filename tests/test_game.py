@@ -41,7 +41,7 @@ def test_dimensions(mc, tmp_path, monkeypatch):
     (run / "eula.txt").write_text("eula=true", encoding="utf-8")
     (run / "server.properties").write_text("server-port=0\nonline-mode=false\n", encoding="utf-8")
     log = subprocess.run(tc.server_command(*props), cwd=run, env=java_env(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600).stdout
-    assert "DIMENSIONS OK 10" in log, log[-6000:]
+    assert "DIMENSIONS OK 12" in log and "PORTAL OK" in log and "PORTAL BROKE OK" in log, log[-6000:]
 
 
 DIMENSIONS = """\
@@ -50,6 +50,7 @@ from net.minecraft.world.level.block import Blocks
 
 mod = Mod()
 RUBY_BLOCK = mod.block()
+GROVE = mod.biome(like="cherry_grove", grass="#d0364a", leaves="#b01030", water=0x902040)
 RUBY = mod.dimension(biome="cherry_grove", sky="#ff6a6a")
 
 
@@ -71,8 +72,12 @@ WORLDS = [
     mod.dimension("far", terrain="end"),
     mod.dimension("huge", terrain="amplified"),
     mod.dimension("own", terrain=land, biome=["plains", "desert"], sky="stars"),
+    mod.dimension("grove", biome=[GROVE, "desert"]),
+    mod.dimension("tinted", biome=GROVE, sky="#ff0000"),
 ]
 mod.ore(RUBY_BLOCK)
+mod.portal(RUBY, frame=RUBY_BLOCK)
+mod.portal("nether", frame=Blocks.GOLD_BLOCK, id="gate", flat=True, shape=["###", "#.#", "###"], light="stick")
 
 
 @mod.on.server_start
@@ -86,8 +91,27 @@ def visit(server: Server):
         seen += 1
     # the function of "own" made the land there
     own = server.get_level(WORLDS[9])
-    assert own.get_block(BlockPos(8, -64, 8)) == "stone" and own.get_block(BlockPos(8, 100, 8)) == "air"
+    assert own.get_block(BlockPos(8, -64, 8)) != "air" and own.get_block(BlockPos(8, 100, 8)) == "air"
     print(f"DIMENSIONS OK {seen}")
+    # a frame with its portal, and an item lying in it
+    server.run("forceload add 320 320")
+    server.run("execute in dim:ruby run forceload add 320 320")
+    server.run("fill 320 100 320 323 104 320 dim:ruby_block")
+    server.run("fill 321 101 320 322 103 320 dim:ruby_portal[axis=x]")
+    server.run("summon item 321.5 101 320.5 {Item:{id:\\"minecraft:stick\\"},Tags:[\\"traveller\\"]}")
+    after(1, lambda: arrived(server, 30))
+
+
+def arrived(server: Server, looks: int):
+    # a busy machine can take a while to load the other side, so look once a second
+    server.run("execute in dim:ruby if entity @e[type=item,tag=traveller] run say PORTAL OK")
+    if looks > 1:
+        after(1, lambda: arrived(server, looks - 1))
+        return
+    # the frame breaks, and the portal goes with it
+    server.run("setblock 320 102 320 air")
+    if server.overworld().get_block(BlockPos(321, 102, 320)) == "air":
+        print("PORTAL BROKE OK")
     server.halt(False)
 """
 

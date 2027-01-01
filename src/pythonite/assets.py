@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import colorsys
 import json
+import math
 import struct
 import zlib
 from pathlib import Path
@@ -56,6 +57,24 @@ def color_for(name: str) -> int:
 def icon(name, color, shape="gem") -> bytes:
     s = shades(color)
     return png([[s[c] for c in row] for row in SHAPES[shape]])
+
+
+def swirl(color: int, frames=32) -> bytes:
+    """A see-through, moving picture for a portal: 16 x 16, the frames below each other."""
+    r, g, b = (color >> 16) & 255, (color >> 8) & 255, color & 255
+    rows = []
+    for f in range(frames):
+        t = 2 * math.pi * f / frames
+        for y in range(16):
+            row = []
+            for x in range(16):
+                a = 2 * math.pi / 16
+                v = (math.sin(a * x + math.sin(a * y + t) * 2 + t) + math.sin(a * (x + 2 * y) - t) + math.sin(a * y * 2 + math.cos(a * x - t) * 2)) / 3
+                k = .35 + .55 * max(0, v) ** .8 if v > 0 else .35 * (1 + v)
+                mix = lambda c: round(c * (.45 + .55 * min(1, k * 1.4)) + (255 - c) * max(0, k - .6) * 1.5)
+                row.append((min(255, mix(r)), min(255, mix(g)), min(255, mix(b)), round(150 + 90 * k)))
+            rows.append(row)
+    return png(rows)
 
 
 def cube(name, color, ore=False, glass=False) -> bytes:

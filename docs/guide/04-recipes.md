@@ -68,6 +68,6 @@ The first one puts rubies in half of the dungeon chests. The second one makes on
 
 ## Anything else in JSON
 
-Advancements, structures, biomes, enchantments and trades are JSON files in Minecraft, with or without a mod. (For a dimension there is [`mod.dimension`](../cookbook.md#your-own-dimension).) Put them in `resources/data/<your mod>/...` just like in a data pack, and they become part of your jar. The [Minecraft Wiki](https://minecraft.wiki/w/Data_pack) describes every kind, and sites such as [misode.github.io](https://misode.github.io) make them for you.
+Advancements, structures, biomes, enchantments and trades are JSON files in Minecraft, with or without a mod. (For dimensions and biomes there are [`mod.dimension`](../cookbook.md#your-own-dimension) and [`mod.biome`](../cookbook.md#your-own-biome).) Put them in `resources/data/<your mod>/...` just like in a data pack, and they become part of your jar. The [Minecraft Wiki](https://minecraft.wiki/w/Data_pack) describes every kind, and sites such as [misode.github.io](https://misode.github.io) make them for you.
 
 Next: [Events and commands](05-events-commands.md)

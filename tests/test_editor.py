@@ -78,6 +78,7 @@ def test_template(name, mc, tmp_path, monkeypatch):
     from pythonite.project import Project
     p = Project.load(tmp_path / "other_name")
     c = Compiler(tc.index, p.id, p.name, p.root, True, mc)
+    c.assets.game_jar = tc.client_jar
     c.compile(p.sources)
     assert [a.arg for m in c.prog.modules.values() for a, _, _ in missing(c.prog, m)] == []
 

@@ -46,6 +46,28 @@ mod.shaped(CHESTPLATE, ["r r", "rrr", "rrr"], {"r": RUBY})
 mod.shaped(LEGGINGS, ["rrr", "r r", "r r"], {"r": RUBY})
 mod.shaped(BOOTS, ["r r", "r r"], {"r": RUBY})
 
+# The ruby world: its own biome, its own land and a portal to it.
+RUBY_GROVE = mod.biome(like="cherry_grove", grass="#b8324a", leaves="#9c1730", water="#a0203c")
+
+
+def ruby_land(column: Column):
+    """Builds one column of the ruby world: hills, lakes and a ruby pillar here and there."""
+    top = 70 + int(column.noise(scale=80) * 20 + column.noise(scale=20, layer=1) * 3)
+    column.fill(column.bottom, top - 4, "stone")
+    column.fill(top - 3, top - 1, "dirt")
+    column.set(top, "grass_block")
+    if top < 64:
+        column.fill(top + 1, 64, "water")
+    elif column.random() < 0.002:
+        height = 3 + int(column.random() * 5)
+        column.fill(top + 1, top + height, RUBY_BLOCK)
+        column.set(top + height + 1, RUBY_LAMP)
+
+
+RUBY_WORLD = mod.dimension("ruby_world", biome=RUBY_GROVE, terrain=ruby_land, sky="#ff8a8a")
+# Build a frame of ruby blocks like a nether portal's and use a ruby on it.
+mod.portal(RUBY_WORLD, frame=RUBY_BLOCK, light=RUBY, color="#e0204a")
+
 
 @mod.test
 def sword_burns(test: Test):

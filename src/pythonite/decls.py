@@ -31,6 +31,26 @@ KEYS = {"SPACE": "SPACE", "SHIFT": "LSHIFT", "CTRL": "LCONTROL", "ALT": "LALT", 
 SILK = {"condition": "minecraft:match_tool", "predicate": {"predicates": {"minecraft:enchantments": [{"enchantments": "minecraft:silk_touch", "levels": {"min": 1}}]}}}
 
 
+# what `on=` of an enchantment can be called: the items, and the slot where it works
+ENCHANTABLE = {
+    "sword": ("#minecraft:swords", "mainhand"), "axe": ("#minecraft:axes", "mainhand"), "pickaxe": ("#minecraft:pickaxes", "mainhand"),
+    "shovel": ("#minecraft:shovels", "mainhand"), "hoe": ("#minecraft:hoes", "mainhand"), "spear": ("#minecraft:spears", "mainhand"),
+    "melee": ("#minecraft:enchantable/melee_weapon", "mainhand"), "tool": ("#minecraft:enchantable/mining", "mainhand"),
+    "bow": ("#minecraft:enchantable/bow", "mainhand"), "crossbow": ("#minecraft:enchantable/crossbow", "mainhand"),
+    "trident": ("#minecraft:enchantable/trident", "mainhand"), "mace": ("#minecraft:enchantable/mace", "mainhand"),
+    "fishing_rod": ("#minecraft:enchantable/fishing", "mainhand"),
+    "armor": ("#minecraft:enchantable/armor", "armor"), "helmet": ("#minecraft:enchantable/head_armor", "head"),
+    "chestplate": ("#minecraft:enchantable/chest_armor", "chest"), "leggings": ("#minecraft:enchantable/leg_armor", "legs"),
+    "boots": ("#minecraft:enchantable/foot_armor", "feet"), "anything": ("#minecraft:enchantable/durability", "any"),
+}
+SLOTS = ["mainhand", "offhand", "hand", "head", "chest", "legs", "feet", "armor", "any"]
+
+
+def per_level(x) -> dict:
+    """x at level 1, twice x at level 2, and so on."""
+    return {"type": "minecraft:linear", "base": float(x), "per_level_above_first": float(x)}
+
+
 def old_loot(x):
     """A piece of a loot table, written the way Minecraft wanted it before 26.3."""
     if isinstance(x, list):
@@ -157,7 +177,7 @@ class Decls:
                     f.remote = k
                 if k.startswith("on_") and isinstance(getattr(d.func if isinstance(d, ast.Call) else d, "value", None), ast.Name):
                     self.handlers.add((d.value.id if not isinstance(d, ast.Call) else d.func.value.id, k))
-                if self.mod_part(m, d)[0] in ("item", "block", "effect", "key", "container"):
+                if self.mod_part(m, d)[0] in ("item", "block", "effect", "enchantment", "key", "container"):
                     del m.funcs[s.name]     # the name now means the item, not the function
                     g = m.globals[s.name] = Global(s.name, s, m, jname=m.unique(s.name))
                     g.func = f
@@ -314,8 +334,8 @@ class Decls:
         try:
             s = g.node
             if hasattr(g, "func"):
-                k, call = next(x for x in (self.mod_part(g.module, d) for d in s.decorator_list) if x[0] in ("item", "block", "effect", "key", "container"))
-                g.type = {"item": cls(RT + "EasyItem"), "block": cls(RT + "EasyBlock"), "effect": cls(HOLDER, cls(EFFECT)), "key": cls(MC + "client/KeyMapping"), "container": cls(RT + "EasyContainer$Kind")}[k]
+                k, call = next(x for x in (self.mod_part(g.module, d) for d in s.decorator_list) if x[0] in ("item", "block", "effect", "enchantment", "key", "container"))
+                g.type = {"item": cls(RT + "EasyItem"), "block": cls(RT + "EasyBlock"), "effect": cls(HOLDER, cls(EFFECT)), "enchantment": cls(RT + "EasyEnchantment"), "key": cls(MC + "client/KeyMapping"), "container": cls(RT + "EasyContainer$Kind")}[k]
                 if k == "container":
                     return
                 self.ids[f"\x03{g.module.name}:{g.jname}\x04"] = f"{self.modid}:{call.args[0].value if isinstance(call, ast.Call) and call.args and isinstance(call.args[0], ast.Constant) else g.name.lower()}"
@@ -352,8 +372,8 @@ class Decls:
     # ================================================================== mod.x
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
-             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal")
-    DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "on")
+             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal", "enchantment")
+    DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "enchantment", "entity", "container", "on")
 
     def mod_attr(self, ctx, name, n) -> E:
         if name in self.CALLS:
@@ -831,8 +851,7 @@ class Decls:
         looks = self.looks(ctx, a, ("sky", "fog", "water", "grass", "leaves"))
         mobs = a.const("mobs", "bool", True)
         a.done()
-        if self.game is None:
-            self.game = worldgen.Game(self.a.game_jar)
+        self.game_data()
         worldgen.biome(self.a, self.game, n, like, looks, mobs, node)
         code = f"pythonite.rt.Mods.biome({q(n)})"
         self.ids[code] = f"{self.modid}:{n}"
@@ -918,8 +937,7 @@ class Decls:
             raise CompileError("`scale` is how many overworld blocks one block here is worth", a.kw["scale"], "the nether has 8")
         mobs = a.const("mobs", "bool", True)
         a.done()
-        if self.game is None:
-            self.game = worldgen.Game(self.a.game_jar)
+        self.game_data()
         made = worldgen.dimension(self.a, self.game, n, terrain, biomes, layers, time and worldgen.TIMES[time], looks, light, scale, mobs, node)
         extra = "".join(f", {q(x)}" for x in made)
         code = f"pythonite.rt.Mods.dimension({q(n)}, {worldgen.TIMES[time] if time else -1}L{extra})"
@@ -1001,6 +1019,122 @@ class Decls:
         if n is None:
             raise CompileError(f"{a.what} needs `{k}`", a.node)
         return n
+
+    # ------------------------------------------------------------------ enchantments
+
+    def m_enchantment(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["id"], "mod.enchantment")
+        n = self.path_name(a, node)
+        self.claim("enchantment", n, node)
+        items, slots = self.enchanted_items(ctx, a, n)
+        top = a.const("max_level", "int", 1)
+        if not 1 <= top <= 255:
+            raise CompileError("`max_level` must be from 1 to 255", a.kw["max_level"])
+        weight = a.const("weight", "int", 5)
+        if not 1 <= weight <= 1024:
+            raise CompileError("`weight` must be from 1 (very rare) to 1024", a.kw["weight"])
+        curse, treasure = a.const("curse", "bool", False), a.const("treasure", "bool", False)
+        every = float(a.const("every", "float", 1))
+        where = a.const("slot", "str")
+        if where is not None:
+            if where not in SLOTS:
+                raise CompileError(f"no slot \"{where}\"", a.kw["slot"], "use " + ", ".join(SLOTS))
+            slots = [where]
+        effects = {}
+        if (d := a.const("damage", "float")) is not None:
+            effects["minecraft:damage"] = [{"effect": {"type": "minecraft:add", "value": per_level(d)}}]
+        if (d := a.const("protection", "float")) is not None:
+            # not against /kill and the void; before 26.3 this was written differently
+            key, tag = ("condition", "") if self.before("26.3") else ("type", "#")
+            normal = {key: "minecraft:damage_source_properties",
+                      "predicate": {"tags": [{"expected": False, "id": f"{tag}minecraft:bypasses_invulnerability"}]}}
+            effects["minecraft:damage_protection"] = [{"effect": {"type": "minecraft:add", "value": per_level(d)}, "requirements": normal}]
+        if (d := a.node_of("attributes")) is not None:
+            d = self.const(ctx, d, "dict", "attributes")
+            effects["minecraft:attributes"] = [self.bonus(ctx, n, k, v) for k, v in zip(d.keys, d.values)]
+        call = lambda event: {"type": f"{self.modid}:pythonite", "enchantment": f"{self.modid}:{n}", "event": event}
+        effects["minecraft:post_attack"] = [{"enchanted": "attacker", "affected": "victim", "effect": call("hit")}]
+        effects["minecraft:tick"] = [{"effect": call("tick")}]
+        excludes = [self.enchantment_id(ctx, x) for x in a.const("excludes", "list", ())]
+        title = a.const("name", "str") or self.title(n)
+        a.done()
+        anvil = 1 if weight >= 10 else 2 if weight >= 5 else 4 if weight >= 2 else 8
+        self.a.lang[f"enchantment.{self.modid}.{n}"] = title
+        self.a.data(f"enchantment/{n}", {
+            "description": {"translate": f"enchantment.{self.modid}.{n}"}, "supported_items": items, "weight": weight, "max_level": top,
+            "min_cost": {"base": 5, "per_level_above_first": 10}, "max_cost": {"base": 35, "per_level_above_first": 10},
+            "anvil_cost": anvil, "slots": slots, "effects": effects, **({"exclusive_set": excludes} if excludes else {})})
+        me = f"{self.modid}:{n}"
+        if curse:
+            self.a.tag("minecraft:enchantment/curse", me)
+        if curse or treasure:
+            # treasure is not in the enchanting table: it comes from chests, fishing and librarians
+            for t in ("treasure", "tradeable", "on_random_loot"):
+                self.a.tag(f"minecraft:enchantment/{t}", me)
+        else:
+            self.a.tag("minecraft:enchantment/non_treasure", me)
+        code = f"pythonite.rt.EasyEnchantment.create({q(n)}, {max(1, round(every * 20))})"
+        self.ids[code] = me
+        return E(code, cls(RT + "EasyEnchantment"))
+
+    def enchanted_items(self, ctx, a, n):
+        """What `on=` means: the items for the JSON file, and the slots where it works."""
+        node = a.node_of("on")
+        if node is None:
+            raise CompileError("mod.enchantment needs `on`, the items it can go on", a.node, 'for example on="sword", on="boots" or on=RUBY_STAFF')
+        if isinstance(node, ast.Name) and node.id in ctx.mod.globals and isinstance(s := ctx.mod.globals[node.id].node, ast.Assign) and isinstance(s.value, (ast.List, ast.Constant)):
+            node = s.value
+        values, slots = [], []
+        for x in node.elts if isinstance(node, (ast.List, ast.Tuple)) else [node]:
+            word = x.value if isinstance(x, ast.Constant) and isinstance(x.value, str) else None
+            if word in ENCHANTABLE:
+                tag, slot = ENCHANTABLE[word]
+                values.append(tag)
+            elif word is not None and not word.startswith("#") and ":" not in word and word not in self.ix.ids["item"] | self.ix.ids["block"]:
+                raise CompileError(f"`on` does not know \"{word}\"", x, suggest(word, [*ENCHANTABLE, *self.ix.ids["item"]]) or "use " + ", ".join(ENCHANTABLE) + ", or items")
+            else:
+                ref = self.ref(ctx, x, "`on`")
+                values.append(ref)
+                end = ref.rsplit("_", 1)[-1]
+                slot = {"helmet": "head", "chestplate": "chest", "leggings": "legs", "boots": "feet"}.get(end, "mainhand")
+            if slot not in slots:
+                slots.append(slot)
+        if not values:
+            raise CompileError("`on` is empty", node)
+        if len(values) == 1:
+            return values[0], slots
+        self.a.tag(f"item/enchantable/{n}", *values)    # a list in the file can't mix items and tags; a tag can
+        return f"#{self.modid}:enchantable/{n}", slots
+
+    def bonus(self, ctx, n, key, value):
+        """One entry of `attributes=`: so much more of an attribute for each level."""
+        name = self.const(ctx, key, "str", "attributes")
+        known = self.ix.get(ATTR.replace(".", "/")).fields
+        path = name.removeprefix("minecraft:")
+        if ":" not in path and path.upper() not in known:
+            raise CompileError(f"there is no attribute \"{name}\"", key, suggest(path, [x.lower() for x in known]))
+        amount = float(self.const(ctx, value, "float", "attributes"))
+        full = name if ":" in name else f"minecraft:{name}"
+        return {"attribute": full, "id": f"{self.modid}:enchantment.{n}.{full.split(':')[1]}", "amount": per_level(amount), "operation": "add_value"}
+
+    def game_data(self):
+        if self.game is None and self.a.game_jar is not None:
+            self.game = worldgen.Game(self.a.game_jar)
+        return self.game
+
+    def enchantment_id(self, ctx, x) -> str:
+        """SHARPNESS_OF_MINE, Enchantments.SHARPNESS or "sharpness"."""
+        if isinstance(x, ast.Constant) and isinstance(x.value, str):
+            v = x.value if ":" in x.value else f"minecraft:{x.value}"
+            if v.startswith("minecraft:") and self.game_data() is not None and not self.game_data().has("enchantment", v[10:]):
+                raise CompileError(f"there is no enchantment \"{x.value}\"", x, suggest(v[10:], self.game_data().list("enchantment")))
+            return v
+        e = ctx.value(x)
+        if self.ids.get(e.code):
+            return self.ids[e.code]
+        if r := re.fullmatch(r"net\.minecraft\.world\.item\.enchantment\.Enchantments\.(\w+)", e.code):
+            return "minecraft:" + r[1].lower()
+        raise CompileError("`excludes` takes enchantments", x, 'for example ["sharpness"]')
 
     def m_tag(self, ctx, node, kw):
         a = Args(self, ctx, node, kw, ["id", "values"], "mod.tag")
@@ -1229,6 +1363,11 @@ class Decls:
         e = E(f"pythonite.rt.Mods.effect({q(n)}, new pythonite.rt.EasyEffect(net.minecraft.world.effect.MobEffectCategory.{kind.upper()}, {color}, {max(1, round(every * 20))}))", cls(HOLDER, cls(EFFECT)))
         code = self.assign_global(m, s, e, st)
         st.lines.append((0, f"((pythonite.rt.EasyEffect) {code}.value()).on_tick = {self.handler(c, f, cls(RT + 'EasyEffect$Tick'), s)};", s.lineno))
+
+    def d_enchantment(self, m, f, s, node, kw):
+        st, c = self.step(m, s, "an enchantment")
+        code = self.assign_global(m, s, self.m_enchantment(c, node, self.named(s, node, kw)), st)
+        st.lines.append((0, f"{code}.on_hit = {self.handler(c, f, cls(RT + 'EasyEnchantment$Hit'), s)};", s.lineno))
 
     def d_event(self, m, f, s, name, node):
         ms = [x for x in self.ix.get(RT + "Events").methods.items() if x[0] == name]

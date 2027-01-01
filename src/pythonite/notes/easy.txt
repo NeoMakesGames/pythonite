@@ -190,6 +190,21 @@ effect: A potion effect; the function (entity, level) runs while it lasts.
   kind: decides the color of its name and where it is shown
   color: color of its particles and of the stand-in picture
   every: how many seconds are between two runs of the function
+enchantment: An enchantment of your own. Also a decorator: @mod.enchantment(on="sword") above a function that runs on every hit.
+  > @mod.enchantment(on="sword", max_level=3)
+  id: its id, normally the function's or variable's name
+  on: what it can go on, such as "sword", "axe", "bow", "boots", "armor", "anything", an item, or a list
+  name: what players see
+  max_level: the highest level
+  weight: how often it comes up; Sharpness has 10, Mending 2
+  treasure: True means it is not in the enchanting table, only in loot and from librarians
+  curse: True means it is a curse
+  excludes: enchantments it can't be together with, such as ["sharpness"]
+  damage: extra damage for each level
+  protection: less damage taken for each level; one point is 4%
+  attributes: more of an attribute for each level, such as {"max_health": 4}
+  every: how many seconds are between two runs of on_tick
+  slot: where it has to be to work, if `on` doesn't say it
 entity: A creature, above a class that extends Monster, Zombie, Animal, Pig... Or something else in the world, above a class that extends Entity and has def draw(self, pen).
   id: its id, normally the name of the class
   name: what players see

@@ -5,6 +5,9 @@ from net.minecraft.world.entity.ai.goal import FloatGoal, MeleeAttackGoal, Water
 from net.minecraft.world.entity.ai.goal.target import NearestAttackableTargetGoal
 from net.minecraft.world.entity.item import ItemEntity
 from net.minecraft.world.item.enchantment import Enchantments
+from net.minecraft.world.entity import EquipmentSlot
+from net.minecraft.world.entity.projectile.arrow import Arrow
+from net.minecraft.tags import EnchantmentTags
 from net.minecraft.world.level.block.state.properties import BooleanProperty
 from net.fabricmc.fabric.api.event.lifecycle.v1 import ServerTickEvents
 if MINECRAFT >= "26.4":
@@ -571,3 +574,91 @@ def a_drawn_block_entity_tells_the_players(test):
     assert isinstance(again, ShelfEntity)
     assert again.item.item == Items.DIAMOND, str(again.item)
     assert again.spot is None, f"None was saved, but {again.spot} came back"
+
+
+# enchantments
+ENCHANTED: list[str] = []
+
+
+@mod.enchantment(on="sword", max_level=3, excludes=["sharpness"])
+def vampire(attacker: LivingEntity, target: LivingEntity, level: int):
+    attacker.heal(level)
+    ENCHANTED.append(f"hit {level}")
+
+
+TOUGH = mod.enchantment(on=["boots", RUBY], protection=2, damage=1.5, attributes={"max_health": 4})
+HEX = mod.enchantment(on="anything", curse=True, excludes=[TOUGH, vampire, Enchantments.MENDING])
+MARKING = mod.enchantment(on="bow")
+
+
+@vampire.on_kill
+def vampire_kill(attacker, target):
+    ENCHANTED.append("kill")
+
+
+@TOUGH.on_hurt
+def tough_hurt(entity, amount, level):
+    ENCHANTED.append(f"hurt {level}")
+
+
+@TOUGH.on_tick
+def tough_tick(entity):
+    if "tick" not in ENCHANTED:
+        ENCHANTED.append("tick")
+
+
+@HEX.on_mine
+def hex_mine(player, pos):
+    ENCHANTED.append("mine")
+
+
+@MARKING.on_hit
+def mark(attacker, target):
+    target.add_effect("glowing", 5)
+
+
+@mod.test
+async def enchantments(test):
+    p = test_player(test)
+    sword = vampire.put_on(ItemStack(Items.DIAMOND_SWORD), 2)
+    assert vampire.level_of(sword) == 2 and vampire.id == "game:vampire"
+    p.set_item_slot(EquipmentSlot.MAINHAND, sword)
+    assert vampire.level_of(p) == 2
+    cow = test.world.spawn("minecraft:cow", p.pos + (1, 0, 0))
+    p.health = 5
+    p.attack(cow)
+    assert "hit 2" in ENCHANTED and p.health >= 7, f"{ENCHANTED} {p.health}"
+    cow.health = 0.1
+    await sleep(1.5)
+    p.attack(cow)
+    assert "kill" in ENCHANTED, str(ENCHANTED)
+
+    other = test.world.spawn("minecraft:cow", p.pos + (2, 0, 0))
+    other.set_item_slot(EquipmentSlot.FEET, TOUGH.put_on(ItemStack(Items.IRON_BOOTS), 1))
+    await sleep(2)
+    assert "tick" in ENCHANTED and other.max_health == 14, f"{ENCHANTED} {other.max_health}"
+    other.hurt_server(test.world, test.world.damage_sources().generic(), 4)
+    assert "hurt 1" in ENCHANTED, str(ENCHANTED)
+
+    p.set_item_slot(EquipmentSlot.MAINHAND, HEX.put_on(ItemStack(Items.DIAMOND_PICKAXE), 1))
+    test.world.set_block(test.at(1, 1, 1), Blocks.STONE)
+    p.game_mode.destroy_block(test.at(1, 1, 1))
+    assert "mine" in ENCHANTED, str(ENCHANTED)
+
+    target = test.world.spawn("minecraft:cow", p.pos + (0, 0, 3))
+    arrow = Arrow(test.world, p, ItemStack(Items.ARROW), MARKING.put_on(ItemStack(Items.BOW), 1))
+    arrow.set_pos(target.x, target.y + 0.5, target.z - 1)
+    arrow.shoot(0, 0, 1, 1.5, 0)
+    test.world.add_fresh_entity(arrow)
+    await sleep(1)
+    assert target.has_effect("glowing")
+
+
+@mod.test
+def enchantment_rules(test):
+    assert vampire.holder().is_(EnchantmentTags.IN_ENCHANTING_TABLE) and HEX.holder().is_(EnchantmentTags.CURSE)
+    assert not HEX.holder().is_(EnchantmentTags.IN_ENCHANTING_TABLE)
+    assert vampire.holder().value().can_enchant(ItemStack(Items.IRON_SWORD))
+    assert not vampire.holder().value().can_enchant(ItemStack(Items.IRON_AXE))
+    assert TOUGH.holder().value().can_enchant(ItemStack(RUBY))
+    assert TOUGH.book(1).item == Items.ENCHANTED_BOOK

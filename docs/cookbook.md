@@ -99,6 +99,36 @@ def fire_starter(player: Player, world: World, stack: ItemStack):
         stack.wear(player)
 ```
 
+### Your own enchantment
+
+```python
+@mod.enchantment(on="sword", max_level=3)
+def life_steal(attacker: LivingEntity, target: LivingEntity, level: int):
+    attacker.heal(level)
+```
+
+The function runs on every hit with an enchanted sword, also when a mob holds it. The enchantment is in the enchanting table, in librarians' books, in loot chests and in `/enchant` like any other, and its book is in the creative inventory.
+
+Some only change numbers and need no function:
+
+```python
+HEAVY_BLADE = mod.enchantment(on=["sword", "axe"], max_level=3, damage=1, excludes=["sharpness"])
+GIANT = mod.enchantment(on="chestplate", max_level=2, attributes={"max_health": 4})
+```
+
+For other moments, make the enchantment first and add functions to it:
+
+```python
+MOON_BOOTS = mod.enchantment(on="boots")
+
+
+@MOON_BOOTS.on_tick
+def light_feet(entity: LivingEntity):
+    entity.add_effect("jump_boost", 2)
+```
+
+There are `on_hit`, `on_hurt`, `on_kill`, `on_mine` and `on_tick`; see the [reference](reference.md#modenchantment) and `pythonite template "Enchanted Gear"`.
+
 ## Blocks
 
 ### A landmine

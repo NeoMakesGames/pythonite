@@ -89,6 +89,8 @@ public final class Mods {
         Predicate<BiomeSelectionContext> sel = switch (where) { case "nether" -> BiomeSelectors.foundInTheNether(); case "end" -> BiomeSelectors.foundInTheEnd(); default -> BiomeSelectors.foundInOverworld(); };
         return sel.or(c -> copies.getOrDefault(where, Set.of()).contains(c.getBiomeKey().identifier()));
     }
+    /** A biome of this mod: its file is in data/. */
+    public static ResourceKey<net.minecraft.world.level.biome.Biome> biome(String name) { return key(Registries.BIOME, name); }
     /**
      * A dimension of this mod: its files are in data/. A time of 0 or more stops its own clock there.
      * Each biome is "+overworld mod:name"; "-" instead of "+" means that no creatures come by themselves.

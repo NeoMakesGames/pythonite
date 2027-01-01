@@ -76,10 +76,20 @@ def color(c: int) -> str:
 def paint(biome: dict, looks: dict, mobs: bool) -> dict:
     """A copy of a biome with other colors. The biome's own colors win over the dimension's, so they go here."""
     attributes = biome.setdefault("attributes", {})
+    effects = biome.setdefault("effects", {})
     if "sky" in looks:
         attributes["minecraft:visual/sky_color"] = color(looks["sky"])
     if "fog" in looks:
         attributes["minecraft:visual/fog_color"] = color(looks["fog"])
+    if "water" in looks:
+        effects["water_color"] = color(looks["water"])
+        dark = sum(int((looks["water"] >> s & 255) * .4) << s for s in (0, 8, 16))
+        attributes["minecraft:visual/water_fog_color"] = color(dark)
+    if "grass" in looks:
+        effects["grass_color"] = color(looks["grass"])
+        effects.pop("grass_color_modifier", None)
+    if "leaves" in looks:
+        effects["foliage_color"] = effects["dry_foliage_color"] = color(looks["leaves"])
     if not mobs:
         if "spawners" in biome:             # before 26.3
             biome["spawners"] = {k: [] for k in biome["spawners"]}
@@ -94,6 +104,20 @@ def spread(biomes: list[str]) -> list[dict]:
     any_ = [-1.0, 1.0]
     return [{"biome": b, "parameters": {"temperature": [cuts[i], cuts[i + 1]], "humidity": any_, "continentalness": any_, "erosion": any_,
                                         "weirdness": any_, "depth": 0.0, "offset": 0.0}} for i, b in enumerate(biomes)]
+
+
+def biome(assets, game: Game, name: str, like: str, looks: dict, mobs: bool, node):
+    """Writes a biome of one's own: one of the game's (or one in resources/) with other colors."""
+    ns, _, path = like.rpartition(":")
+    ns = ns or "minecraft"
+    own = assets.root / f"resources/data/{ns}/worldgen/biome/{path}.json"
+    if own.exists():
+        data = json.loads(own.read_text(encoding="utf-8-sig"))
+    elif ns == "minecraft" and game.has("worldgen/biome", path):
+        data = game.read("worldgen/biome", path)
+    else:
+        raise CompileError(f"there is no biome \"{like}\"", node, suggest(path, game.list("worldgen/biome")) or "for example plains, desert, cherry_grove or snowy_taiga")
+    assets.data(f"worldgen/biome/{name}", {**paint(data, looks, mobs), **({} if mobs else {"pythonite_mobs": False})})
 
 
 def dimension(assets, game: Game, name: str, terrain: str, biomes: list[str] | None, layers: list[tuple[str, int]] | None,
@@ -114,20 +138,23 @@ def dimension(assets, game: Game, name: str, terrain: str, biomes: list[str] | N
         ns, _, path = b.rpartition(":")
         ns = ns or ("minecraft" if game.has("worldgen/biome", path) else modid)
         own = assets.root / f"resources/data/{ns}/worldgen/biome/{path}.json"
-        if not own.exists() and not (ns == "minecraft" and game.has("worldgen/biome", path)):
+        mine = assets.files.get(f"data/{ns}/worldgen/biome/{path}.json")    # from mod.biome
+        if mine is None and not own.exists() and not (ns == "minecraft" and game.has("worldgen/biome", path)):
             if ns not in ("minecraft", modid) and not copy:
                 ids.append(f"{ns}:{path}")      # from another mod: the game will say if it is not there
                 continue
             raise CompileError(f"there is no biome \"{b}\"", node, suggest(path, game.list("worldgen/biome")) or "for example plains, desert, cherry_grove or snowy_taiga")
+        # ores and creatures that the mod adds to a kind of world belong in its own biomes and in the copies too
+        where = "nether" if terrain == "nether" else "end" if terrain == "end" else "overworld"
         if not copy:
             ids.append(f"{ns}:{path}")
+            if mine is not None:
+                made.append(f"{'+' if json.loads(mine).get('pythonite_mobs', True) else '-'}{where} {ns}:{path}")
             continue
-        data = json.loads(own.read_text(encoding="utf-8-sig")) if own.exists() else game.read("worldgen/biome", path)
+        data = json.loads(mine if mine is not None else own.read_text(encoding="utf-8-sig")) if mine is not None or own.exists() else game.read("worldgen/biome", path)
         new = f"{name}/{path}"
         assets.data(f"worldgen/biome/{new}", paint(data, looks, mobs))
         ids.append(f"{modid}:{new}")
-        # ores and creatures that the mod adds to a kind of world belong in the copies too
-        where = "nether" if terrain == "nether" else "end" if terrain == "end" else "overworld"
         made.append(f"{'+' if mobs else '-'}{where} {modid}:{new}")
 
     # the shape of the land

@@ -8,7 +8,7 @@ import ast
 import re
 
 from . import names as N
-from .assets import png, Assets, color_for, cube, icon
+from .assets import png, Assets, color_for, cube, icon, swirl
 from .versions import compare
 from . import worldgen
 from .errors import CompileError, suggest
@@ -118,6 +118,8 @@ class Decls:
         self.fields: dict = {}        # extra static fields: (module, name) -> T
         self.client_steps: list = []
         self.game = None              # the game's JSON files, read when needed
+        self.biomes: set = set()      # "mod:name" of each mod.biome
+        self.dimensions: set = set()  # and of each mod.dimension
         self.active: list[Ctx] = []
 
     # ================================================================== reading files
@@ -350,7 +352,7 @@ class Decls:
     # ================================================================== mod.x
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
-             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension")
+             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal")
     DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "on")
 
     def mod_attr(self, ctx, name, n) -> E:
@@ -746,6 +748,116 @@ class Decls:
         a.done()
         return E(f"pythonite.rt.Mods.ore({q(n)}, {q(where)})", VOID)
 
+    def m_portal(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["to"], "mod.portal")
+        to = self.must(a, "to")
+        target = self.destination(ctx, to)
+        n = a.const("id", "str") or target.split(":")[1].removeprefix("the_") + "_portal"
+        self.check_id(n, node)
+        self.claim("block", n, node)
+        frame = self.ref(ctx, self.must(a, "frame"), "`frame`", False)
+        light = a.node_of("light")
+        light = "minecraft:flint_and_steel" if light is None else self.ref(ctx, light, "`light`", False)
+        letters, rows = {"#": frame}, []
+        if (key := a.node_of("key")) is not None:
+            d = self.const(ctx, key, "dict", "key")
+            for k, v in zip(d.keys, d.values):
+                c = self.const(ctx, k, "str", "key")
+                if len(c) != 1 or c in ". ":
+                    raise CompileError("a key is one letter, other than a dot or a space", k)
+                letters[c] = self.ref(ctx, v, "a block of the frame", False)
+        shape = a.node_of("shape")
+        if shape is not None and not (isinstance(shape, ast.Constant) and shape.value is None):
+            rows = [self.const(ctx, x, "str", "shape") for x in a.const("shape", "list")]
+            width = max(map(len, rows), default=0)
+            rows = [r.ljust(width) for r in rows]
+            cell = lambda r, c: rows[r][c] if 0 <= r < len(rows) and 0 <= c < width else " "
+            if not any("." in r for r in rows):
+                raise CompileError("`shape` needs a dot where the portal is", shape, 'for example shape=["####", "#..#", "#..#", "####"]')
+            for r, row in enumerate(rows):
+                for c, ch in enumerate(row):
+                    if ch not in ". " and ch not in letters:
+                        raise CompileError(f"which block is \"{ch}\" in `shape`?", shape, f'add key={{"{ch}": Blocks.GLOWSTONE}}, or write # for the frame block')
+                    if ch == "." and any(cell(r + i, c + j) == " " for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                        raise CompileError("the portal in `shape` must have frame or portal on all four sides", shape, "put # around the dots")
+        elif len(letters) > 1:
+            raise CompileError("`key` goes with `shape`", a.kw["key"])
+        flat = a.const("flat", "bool", False)
+        if flat and not rows:
+            raise CompileError("a flat portal needs a `shape`", a.kw["flat"], 'for example shape=["###", "#.#", "###"]')
+        x = a.node_of("color")
+        color = color_for(n) if x is None else self.color(ctx, x, "color")
+        self.a.lang[f"block.{self.modid}.{n}"] = a.const("name", "str") or self.title(n)
+        a.done()
+        self.portal_files(n, color)
+        keys = "".join(letters)
+        texts = lambda xs: ", ".join(q(x) for x in xs)
+        return E(f"pythonite.rt.Portals.add({q(n)}, {q(target)}, {q(light)}, {str(flat).lower()}, new String[]{{{texts(rows)}}}, {q(keys)}, {texts(letters.values())})", VOID)
+
+    def destination(self, ctx, n) -> str:
+        """Where a portal leads: RUBY_WORLD, "nether", "end" or "othermod:their_world"."""
+        if isinstance(n, ast.Constant) and isinstance(n.value, str):
+            v = {"nether": "minecraft:the_nether", "end": "minecraft:the_end", "overworld": ""}.get(n.value, n.value)
+            if v == "":
+                raise CompileError("a portal already leads back to the overworld", n, "name the other side: your dimension, \"nether\" or \"end\"")
+            v = v if ":" in v else f"{self.modid}:{v}"
+            if v.startswith(f"{self.modid}:") and v not in self.dimensions:
+                raise CompileError(f"there is no dimension \"{n.value}\"", n, "make it with mod.dimension above this line, or write nether or end")
+            return v
+        rid = self.ids.get(ctx.value(n).code)
+        if rid not in self.dimensions:
+            raise CompileError("`to` takes a dimension of yours, \"nether\" or \"end\"", n, "for example mod.portal(RUBY_WORLD, frame=RUBY_BLOCK)")
+        return rid
+
+    def portal_files(self, n, color):
+        tex = f"{self.modid}:block/{n}"
+        if self.a.find("block", n) is None:
+            self.a.files[f"assets/{self.modid}/textures/block/{n}.png"] = swirl(color)
+            self.a.asset_meta(f"textures/block/{n}.png", {"animation": {"frametime": 2}})
+        else:
+            self.a.texture("block", n, None)
+        variants = {}
+        for axis, lo, hi, faces in (("x", [0, 0, 6], [16, 16, 10], ("north", "south")), ("z", [6, 0, 0], [10, 16, 16], ("east", "west")), ("y", [0, 6, 0], [16, 10, 16], ("up", "down"))):
+            self.a.asset(f"models/block/{n}_{axis}", {"textures": {"particle": tex, "portal": {"force_translucent": True, "sprite": tex}},
+                                                        "elements": [{"from": lo, "to": hi, "faces": {f: {"uv": [0, 0, 16, 16], "texture": "#portal"} for f in faces}}]})
+            variants[f"axis={axis}"] = {"model": f"{self.modid}:block/{n}_{axis}"}
+        self.a.asset(f"blockstates/{n}", {"variants": variants})
+
+    def m_biome(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["id"], "mod.biome")
+        n = self.path_name(a, node)
+        self.claim("biome", n, node)
+        like = a.const("like", "str", "plains")
+        looks = self.looks(ctx, a, ("sky", "fog", "water", "grass", "leaves"))
+        mobs = a.const("mobs", "bool", True)
+        a.done()
+        if self.game is None:
+            self.game = worldgen.Game(self.a.game_jar)
+        worldgen.biome(self.a, self.game, n, like, looks, mobs, node)
+        code = f"pythonite.rt.Mods.biome({q(n)})"
+        self.ids[code] = f"{self.modid}:{n}"
+        self.biomes.add(self.ids[code])
+        return E(code, cls(MC + "resources/ResourceKey", cls(MC + "world/level/biome/Biome")))
+
+    def looks(self, ctx, a, names) -> dict:
+        """The colors given to a dimension or a biome."""
+        out = {}
+        for k in names:
+            x = a.node_of(k)
+            if not (x is None or isinstance(x, ast.Constant) and x.value is None):
+                out[k] = self.color(ctx, x, k)
+        return out
+
+    def biome_name(self, ctx, n) -> str:
+        """"desert", or one of yours: RUBY_GROVE."""
+        g = ctx.mod.globals.get(n.id) if isinstance(n, ast.Name) else None
+        if isinstance(n, ast.Constant) or g and isinstance(g.node, ast.Assign) and isinstance(g.node.value, ast.Constant):
+            return self.const(ctx, n, "str", "biome")
+        rid = self.ids.get(ctx.value(n).code)
+        if rid not in self.biomes:
+            raise CompileError("`biome` takes a biome's name, or one you made with mod.biome", n, 'for example biome="desert", or RUBY_GROVE = mod.biome(...) above this line')
+        return rid
+
     def m_dimension(self, ctx, node, kw):
         a = Args(self, ctx, node, kw, ["id"], "mod.dimension")
         n = self.path_name(a, node)
@@ -767,9 +879,9 @@ class Decls:
             g = ctx.mod.globals.get(b.id) if isinstance(b, ast.Name) else None
             listed = g.node.value if g and isinstance(g.node, ast.Assign) else b
             if isinstance(listed, (ast.List, ast.Tuple)):
-                biomes = [self.const(ctx, x, "str", "biome") for x in listed.elts]
-            elif (one := a.const("biome", "str")) is not None:
-                biomes = [one]
+                biomes = [self.biome_name(ctx, x) for x in listed.elts]
+            elif not (isinstance(b, ast.Constant) and b.value is None):
+                biomes = [self.biome_name(ctx, b)]
             if biomes == []:
                 raise CompileError("`biome` is an empty list", b, 'for example biome=["plains", "desert"]')
         layers = None
@@ -815,6 +927,8 @@ class Decls:
             code = f"pythonite.rt.Terrain.register({q(n)}, {shape}, {code})"
         if picture:
             code = f"pythonite.rt.Sky.picture({q(picture)}, {code})"
+        self.ids[code] = f"{self.modid}:{n}"
+        self.dimensions.add(self.ids[code])
         return E(code, cls(MC + "resources/ResourceKey", cls(MC + "world/level/Level")))
 
     def skybox(self, name, node) -> str:

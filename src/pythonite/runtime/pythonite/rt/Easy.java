@@ -141,7 +141,7 @@ public final class Easy {
         go_to(e, ResourceKey.create(Registries.DIMENSION, known));
     }
     /** The nearest free place with something to stand on. */
-    private static BlockPos ground(ServerLevel l, int x, int z) {
+    static BlockPos ground(ServerLevel l, int x, int z) {
         for (int ring = 0; ring <= 6; ring++)
             for (int dx = -ring; dx <= ring; dx++)
                 for (int dz = -ring; dz <= ring; dz++) {

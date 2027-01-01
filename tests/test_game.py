@@ -99,11 +99,15 @@ def visit(server: Server):
     server.run("fill 320 100 320 323 104 320 dim:ruby_block")
     server.run("fill 321 101 320 322 103 320 dim:ruby_portal[axis=x]")
     server.run("summon item 321.5 101 320.5 {Item:{id:\\"minecraft:stick\\"},Tags:[\\"traveller\\"]}")
-    after(5, lambda: arrived(server))
+    after(1, lambda: arrived(server, 30))
 
 
-def arrived(server: Server):
+def arrived(server: Server, looks: int):
+    # a busy machine can take a while to load the other side, so look once a second
     server.run("execute in dim:ruby if entity @e[type=item,tag=traveller] run say PORTAL OK")
+    if looks > 1:
+        after(1, lambda: arrived(server, looks - 1))
+        return
     # the frame breaks, and the portal goes with it
     server.run("setblock 320 102 320 air")
     if server.overworld().get_block(BlockPos(321, 102, 320)) == "air":

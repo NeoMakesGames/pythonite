@@ -292,6 +292,9 @@ It takes `sky=`, `fog=`, `water=`, `grass=`, `leaves=` and `mobs=False`. A dimen
 A portal takes players into a dimension without a command:
 
 ```python
+RUBY = mod.item()
+RUBY_BLOCK = mod.block()
+
 mod.portal(GROVES, frame=RUBY_BLOCK)
 ```
 

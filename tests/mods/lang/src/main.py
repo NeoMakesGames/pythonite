@@ -322,6 +322,25 @@ async def asyncs(test):
     assert done
 
 
+def same(n: int) -> int:
+    return n
+
+
+@mod.test
+async def chains_after_await(test):
+    assert await later(1) == 2
+    assert 1 <= same(2) <= 3
+    assert same(1000) == same(1000) == same(1000)
+    assert str(1) < str(2) < str(3)
+    assert (str("") or str("b")) == "b"
+    assert 1 <= await later(1) <= 3
+    i = 0
+    while 0 <= same(i) < 3:
+        await ticks(1)
+        i += 1
+    assert i == 3
+
+
 from java.io import StringReader, BufferedReader
 
 STASH = mod.data("stash", type=ItemStack)

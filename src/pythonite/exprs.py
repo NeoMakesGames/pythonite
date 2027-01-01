@@ -1327,8 +1327,16 @@ class Ctx:
         while not isinstance(c, self.prog.Body) and c.parent:
             c = c.parent
         x = self.fresh(base)
-        c.pro.append(f"{java(t)} {x};")
-        return x
+        if not getattr(c, "is_async", False):
+            c.pro.append(f"{java(t)} {x};")
+            return x
+        # After an await the code runs in a Java lambda, which may not assign an outer variable:
+        # keep the value inside an object that never changes.
+        if t.kind == "prim":
+            c.pro.append(f"final {java(t)}[] {x} = new {java(t)}[1];")
+            return f"{x}[0]"
+        c.pro.append(f"final {PY}.Ref<{java(t, True)}> {x} = new {PY}.Ref<>(null);")
+        return f"{x}.v"
 
     def x_IfExp(self, n, want):
         c, saved = self.cond(n.test), dict(self.narrow)

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from docs_code import DOCS, mods
 
+from pythonite import worldgen
 from pythonite import cli
 from pythonite.assets import png
 from pythonite.project import Project
@@ -60,6 +61,9 @@ def test_dimensions(mc, tmp_path, monkeypatch):
     (tmp_path / "pythonite.toml").write_text(f'id = "dim"\nname = "Dim"\nminecraft = "{mc}"\n', encoding="utf-8")
     (tmp_path / "textures/sky").mkdir(parents=True)
     (tmp_path / "textures/sky/stars.png").write_bytes(png([[(20, 0, 60, 255)] * 2]))
+    (tmp_path / "structures").mkdir()      # as a structure block saves it
+    gold = [["###", "###", "###"], ["#.#", "...", "#.#"]]
+    (tmp_path / "structures/shrine.nbt").write_bytes(worldgen.structure_file(99999, gold, {"#": ("minecraft:gold_block", {})}, None, False))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "write_stubs", lambda *a, **k: None)
     p = Project.load(tmp_path).pick(mc)
@@ -69,7 +73,7 @@ def test_dimensions(mc, tmp_path, monkeypatch):
     (run / "eula.txt").write_text("eula=true", encoding="utf-8")
     (run / "server.properties").write_text("server-port=0\nonline-mode=false\n", encoding="utf-8")
     log = subprocess.run(tc.server_command(*props), cwd=run, env=java_env(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600).stdout
-    assert "DIMENSIONS OK 12" in log and "LANDS OK" in log and "PORTAL OK" in log and "PORTAL BROKE OK" in log, log[-6000:]
+    assert "DIMENSIONS OK 12" in log and "LANDS OK" in log and "PORTAL OK" in log and "PORTAL BROKE OK" in log and "GARDEN OK" in log, log[-6000:]
 
 
 DIMENSIONS = """\
@@ -115,6 +119,12 @@ def middle(place: Place):
 
 LAID = mod.dimension("laid", layout=middle, biome=[PEAKS, SANDS], sea=63)
 ISLES = mod.dimension("archipelago", layout="archipelago", biome=[PEAKS, SANDS], island_size=120, blend=0)
+FLOWER = mod.plant()
+FLOWERS = mod.scatter(FLOWER, every=1, size=40)
+HUT = mod.structure("hut", layers=[["###", "###", "###"]], key={"#": RUBY_BLOCK}, spacing=2)
+SHRINE = mod.structure(spacing=2)
+MEADOW = mod.biome(terrain="flat", vegetation=False, decorations=[FLOWERS, "patch_pumpkin"], structures=[HUT, SHRINE])
+GARDEN = mod.dimension("garden", biome=MEADOW)
 mod.ore(RUBY_BLOCK)
 mod.portal(RUBY, frame=RUBY_BLOCK)
 mod.portal("nether", frame=Blocks.GOLD_BLOCK, id="gate", flat=True, shape=["###", "#.#", "###"], light="stick")
@@ -142,6 +152,22 @@ def visit(server: Server):
     assert laid.get_block(BlockPos(-300, top, 0)) in (Blocks.RED_SAND, Blocks.DEAD_BUSH, Blocks.CACTUS, Blocks.SHORT_DRY_GRASS, Blocks.TALL_DRY_GRASS, Blocks.CACTUS_FLOWER)
     server.get_level(ISLES).get_block(BlockPos(0, 0, 0))
     print("LANDS OK")
+    # what a biome lists stands on its ground
+    garden = server.get_level(GARDEN)
+    found: set[str] = set()
+    for x in range(0, 96):
+        for z in range(0, 96):
+            for y in range(55, 90):
+                block = garden.get_block(BlockPos(x, y, z))
+                if block == RUBY_BLOCK:
+                    found.add("hut")
+                elif block == Blocks.GOLD_BLOCK:
+                    found.add("shrine")
+                elif block == FLOWER:
+                    found.add("flower")
+    print(f"GARDEN found {found}")
+    if len(found) == 3:
+        print("GARDEN OK")
     print(f"DIMENSIONS OK {seen}")
     # a frame with its portal, and an item lying in it
     server.run("forceload add 320 320")

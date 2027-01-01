@@ -367,6 +367,40 @@ RINGS = mod.dimension("rings", layout=rings, biome=[MEADOW, PEAKS, DUNES, SEA], 
 
 `place.x`, `place.z`, `place.noise(scale, octaves, layer)`, `place.nearest(spacing, layer)` and `place.random()` are there to work with. With a layout, an `"ocean"` biome is used where the ground is under water, and the others on land. In a biome's own function, the height you build is counted from 66: build there for level ground, higher for hills.
 
+### Plants and buildings
+
+A biome lists what grows and stands in it. `decorations=` takes your own patches and the game's decorations by name, and `structures=` takes your buildings:
+
+```python
+RUBY_FLOWER = mod.plant()
+FLOWERS = mod.scatter(RUBY_FLOWER, every=2, size=40)
+HUT = mod.structure("hut", spacing=8, loot="chests/simple_dungeon",
+                    layers=[["#####", "#####", "#####"],
+                            ["#. .#", "#  C#", "#####"]],
+                    key={"#": Blocks.OAK_PLANKS, "C": Blocks.CHEST})
+
+FIELDS = mod.biome(like="plains", vegetation=False,
+                   decorations=[FLOWERS, "patch_pumpkin"], structures=[HUT])
+```
+
+In `layers=` the bottom layer comes first, a dot is air and a space keeps what was there.
+
+`vegetation=False` leaves out the trees and plants that `like=` would bring. Without a biome, say where with `where="overworld"`, `"nether"`, `"end"` or a biome of the game.
+
+The easiest way to make a building is to build it in the game:
+
+1. Start the game with `pythonite run`, open a creative world and build it.
+2. Give yourself a structure block with `/give @s structure_block`, and place it at a low corner of the building.
+3. In its screen, choose **Save**, name it `ruby_shrine`, set the size so that the box holds the building, and press **SAVE**.
+4. Copy `run/<version>/saves/<world>/generated/minecraft/structure/ruby_shrine.nbt` to `structures/ruby_shrine.nbt` in your mod.
+
+<!-- plain -->
+```python
+SHRINE = mod.structure("ruby_shrine", loot="chests/simple_dungeon", where="overworld")
+```
+
+New land gets it; land you have already walked through stays as it is. `/locate structure <mod id>:ruby_shrine` finds the nearest one.
+
 ### Your own portal
 
 A portal takes players into a dimension without a command:

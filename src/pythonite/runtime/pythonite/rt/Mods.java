@@ -115,6 +115,14 @@ public final class Mods {
         var sel = biomes(where, ORE_COPIES);
         BiomeModifications.addFeature(sel, GenerationStep.Decoration.UNDERGROUND_ORES, key(Registries.PLACED_FEATURE, name));
     }
+    /** Patches of a block: its files are in data/, with a tag of the biomes it grows in. */
+    public static ResourceKey<net.minecraft.world.level.levelgen.placement.PlacedFeature> scatter(String name) {
+        BiomeModifications.addFeature(BiomeSelectors.tag(net.minecraft.tags.TagKey.create(Registries.BIOME, id("grows/" + name))),
+            GenerationStep.Decoration.VEGETAL_DECORATION, key(Registries.PLACED_FEATURE, name));
+        return key(Registries.PLACED_FEATURE, name);
+    }
+    /** A structure of this mod: its files are in data/. */
+    public static ResourceKey<net.minecraft.world.level.levelgen.structure.Structure> structure(String name) { return key(Registries.STRUCTURE, name); }
     public static void naturalSpawn(EntityType<?> t, MobCategory cat, int weight, int min, int max, String where) {
         var sel = biomes(where, SPAWN_COPIES);
         BiomeModifications.addSpawn(sel, cat, t, weight, min, max);

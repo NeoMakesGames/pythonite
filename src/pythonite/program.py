@@ -232,6 +232,7 @@ class UClass:
     ctor: str | None = None                         # generated constructor when there is no __init__
     config: bool = False
     shown: bool = False                             # a block entity that players see: its saved fields are sent to them
+    goals: list = field(default_factory=list)       # @mod.goal methods: (func, the decorator, func that says when)
     uses: list = field(default_factory=list)
 
     @property
@@ -547,7 +548,8 @@ class Program:
     def add_method(self, c: UClass, s):
         mod, info = c.module, c.info
         deco = {d.id for d in s.decorator_list if isinstance(d, ast.Name)}
-        bad = [d for d in s.decorator_list if not (isinstance(d, ast.Name) and d.id in ("staticmethod", "property", "override"))]
+        goals = [d for d in s.decorator_list if self.decls and self.decls.mod_part(mod, d)[0] == "goal"]
+        bad = [d for d in s.decorator_list if d not in goals and not (isinstance(d, ast.Name) and d.id in ("staticmethod", "property", "override"))]
         if bad:
             raise CompileError("this decorator is not supported on methods", bad[0])
         f = Func(s.name, s, mod, c, static="staticmethod" in deco, is_async=isinstance(s, ast.AsyncFunctionDef))
@@ -573,6 +575,37 @@ class Program:
                     names=tuple(p[0] for p in ps), defaults=mdefaults(f), owner=c.jname)
         for k in dict.fromkeys((f.jname, s.name)):
             info.methods.setdefault(k, []).append(m)
+        if goals:
+            self.add_goal(c, f, goals)
+
+    def add_goal(self, c: UClass, f: Func, decorators):
+        """Remembers a @mod.goal method. Its when= becomes a method of its own, which says True or False."""
+        if len(decorators) > 1:
+            raise CompileError("a method can be only one goal", decorators[1])
+        d, s = decorators[0], f.node
+        if f.static or len(s.args.args) != 1:
+            raise CompileError("a goal takes only `self`", s, f"write def {s.name}(self):   and use self.target and other things of the creature")
+        when = next((k.value for k in d.keywords if k.arg == "when"), None) if isinstance(d, ast.Call) else None
+        check = None
+        if when is not None and not (isinstance(when, ast.Constant) and when.value is None):
+            if isinstance(when, ast.Lambda) and len(when.args.args) == 1:
+                me, test = when.args.args[0].arg, when.body
+            elif isinstance(when, ast.Name):
+                me = "self"
+                test = ast.Call(ast.Attribute(ast.Name(me, ast.Load()), when.id, ast.Load()), [], [])
+            else:
+                raise CompileError("`when` is a lambda or the name of a method", when, "for example when=lambda self: self.target is not None")
+            name = s.name + "_when"
+            fn = ast.parse(f"def {name}({me}) -> bool:\n return True if x else False").body[0]
+            for x in ast.walk(fn):
+                ast.copy_location(x, when)
+            if isinstance(when, ast.Name):
+                for x in ast.walk(test):
+                    ast.copy_location(x, when)
+            fn.body[0].value.test = test
+            self.add_method(c, fn)
+            check = c.funcs[name]
+        c.goals.append((f, d, check))
 
     def add_field(self, c, n, t, value, static, saved, node):
         old = self.index.find_field(c.info.super, n) if c.info.super else None

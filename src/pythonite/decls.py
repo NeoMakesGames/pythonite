@@ -351,7 +351,7 @@ class Decls:
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
              "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension")
-    DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "on")
+    DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "goal", "on")
 
     def mod_attr(self, ctx, name, n) -> E:
         if name in self.CALLS:
@@ -1083,6 +1083,9 @@ class Decls:
         st.lines.append((0, f"{code} = {e.code};", s.lineno))
         return code
 
+    def d_goal(self, m, f, s, node, kw):
+        raise CompileError("@mod.goal goes on a method of a creature", node, "write it inside the creature's class: def name(self):")
+
     def d_item(self, m, f, s, node, kw):
         st, c = self.step(m, s, "an item")
         code = self.assign_global(m, s, self.m_item(c, node, self.named(s, node, kw)), st)
@@ -1375,6 +1378,8 @@ class Decls:
                 st.lines.append((0, f"pythonite.rt.ConfigIO.load({java(T('class', c.jname))}.class);", s.lineno))
             elif not (getattr(d, "id", getattr(getattr(d, "func", None), "id", "")) == "dataclass"):
                 raise CompileError("this decorator can't be used on a class", d, "on classes you can use @mod.item, @mod.block, @mod.entity, @mod.config and @dataclass")
+        if c.goals and not any(self.mod_part(m, d)[0] == "entity" for d in s.decorator_list):
+            self.guarded(m, c.goals[0][1], lambda: self.goals_elsewhere(c))
         for f in ([c.init] if c.init else []) + list(c.funcs.values()):
             self.guarded(m, f.node, lambda: self.p.compile_func(f))
         self.check_abstract(c)
@@ -1389,6 +1394,53 @@ class Decls:
             c.extra.append(f"@Override public void extractRenderState({G} g_{more}) {{ super.extractRenderState(g_{give}); this.{f.jname}(g_); }}")
         if any(v[3] for v in c.fields.values()):
             self.saved_fields(c, s)
+
+    def goals_elsewhere(self, c: UClass):
+        raise CompileError("only creatures have goals", c.goals[0][1], "put @mod.entity() above the class")
+
+    # ------------------------------------------------------------------ goals
+
+    READY_GOALS = {  # name: (priority, which selector, needs to walk, the Java)
+        "swim": (0, "goalSelector", False, "ai.goal.FloatGoal(this)"),
+        "flee_players": (1, "goalSelector", True, "ai.goal.AvoidEntityGoal<>(this, net.minecraft.world.entity.player.Player.class, 8.0f, 1.0, 1.3)"),
+        "melee": (3, "goalSelector", True, "ai.goal.MeleeAttackGoal(this, 1.2, false)"),
+        "wander": (6, "goalSelector", True, "ai.goal.WaterAvoidingRandomStrollGoal(this, 1.0)"),
+        "watch_players": (7, "goalSelector", False, "ai.goal.LookAtPlayerGoal(this, net.minecraft.world.entity.player.Player.class, 8.0f)"),
+        "look_around": (8, "goalSelector", False, "ai.goal.RandomLookAroundGoal(this)"),
+        "fight_back": (1, "targetSelector", True, "ai.goal.target.HurtByTargetGoal(this)"),
+        "target_players": (2, "targetSelector", False, "ai.goal.target.NearestAttackableTargetGoal<>(this, net.minecraft.world.entity.player.Player.class, true)"),
+    }
+
+    def goals(self, c: UClass, t: T, ready, x, node, damage) -> list[str]:
+        """The Java that gives a new creature its goals: the ready ones of goals= and its @mod.goal methods."""
+        if not ready and not c.goals:
+            return []
+        walks = self.ix.is_sub(t, MC + "world/entity/PathfinderMob")
+        if not self.ix.is_sub(t, MC + "world/entity/Mob"):
+            raise CompileError(f"{c.name} can't have goals", node, "extend Monster, Animal, PathfinderMob or a creature that has them")
+        lines = []
+        for y in ready:
+            name = self.const(x, y, "str", "goals")
+            if name not in self.READY_GOALS:
+                raise CompileError(f'there is no goal "{name}"', y, suggest(name, self.READY_GOALS) or "there are: " + ", ".join(self.READY_GOALS) + ". Others you write with @mod.goal.")
+            priority, selector, legs, java_goal = self.READY_GOALS[name]
+            if legs and not walks:
+                raise CompileError(f'"{name}" is for creatures that walk to places', y, "extend Monster, Animal or PathfinderMob")
+            if name == "melee" and damage is None and not self.ix.is_sub(t, MC + "world/entity/monster/Monster"):
+                raise CompileError('say how hard it hits for "melee"', y, "add damage=3 to @mod.entity(...)")
+            lines.append(f"this.{selector}.addGoal({priority}, new net.minecraft.world.entity.{java_goal});")
+        for f, d, check in c.goals:
+            call = d if isinstance(d, ast.Call) else located(ast.Call(d, [], []), d)
+            a = Args(self, x, call, {k.arg: k.value for k in call.keywords}, ["priority"], "mod.goal")
+            priority = a.const("priority", "int", 2)
+            cooldown = a.const("cooldown", "float", 0)
+            moves = a.const("moves", "bool", True)
+            a.node_of("when")
+            a.done()
+            run = f"() -> this.{f.jname}()" if f.is_async else f"() -> {{ this.{f.jname}(); return null; }}"
+            when = f"() -> this.{check.jname}()" if check else "null"
+            lines.append(f"pythonite.rt.Goals.add(this, this.goalSelector, {priority}, {float(cooldown)}, {str(moves and f.is_async).lower()}, {when}, {run});")
+        return lines
 
     def check_abstract(self, c: UClass):
         """Methods the parent leaves for you to write."""
@@ -1473,6 +1525,8 @@ class Decls:
             model = n
         if model is not None and not self.a.blockbench(model):
             raise CompileError(f"there is no models/{model}.bbmodel", a.kw["model"], "save your Blockbench project there with File > Save Project As")
+        if thing and c.goals:
+            raise CompileError("only creatures have goals", c.goals[0][1], "write def tick(self) instead")
         if "draw" in c.funcs and not thing and model is None:
             raise CompileError("a creature needs a model from Blockbench before it can draw more", c.funcs["draw"].node, f"save one as models/{n}.bbmodel, or extend Entity if it is not alive")
         body = self.a.blockbench(model) if model else None
@@ -1538,6 +1592,9 @@ class Decls:
             st.lines.append((0, f"pythonite.rt.Mods.naturalSpawn({code}, net.minecraft.world.entity.MobCategory.{cat}, {weight}, {group[0]}, {group[1]}, {q(where)});", s.lineno))
             if self.ix.is_sub(t, MC + "world/entity/Mob"):
                 st.lines.append((0, f"pythonite.rt.Mods.<{me}>spawnRule({code}, {str(monster).lower()});", s.lineno))
+        goals = self.goals(c, t, a.const("goals", "list", ()), x, node, a.const("damage", "float"))
+        if goals:
+            c.ctor = c.ctor.removesuffix(" }") + f" if (!level.isClientSide()) {{ {' '.join(goals)} }} }}"
         tex = a.const("texture", "str", n)
         has = self.a.find("entity", tex)
         a.done()

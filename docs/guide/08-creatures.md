@@ -67,30 +67,90 @@ You get a spawn egg, and `spawns_in="overworld"` makes them appear at night by t
 
 ## Deciding what it does
 
-A creature's behaviour is a list of *goals*. Smaller numbers are more important:
+A creature's behaviour is a list of *goals*. Name the ready-made ones it should have:
 
+<!-- alone -->
 ```python
 from net.minecraft.world.entity.monster import Monster
-from net.minecraft.world.entity.ai.goal import FloatGoal, MeleeAttackGoal, RandomLookAroundGoal, WaterAvoidingRandomStrollGoal
-from net.minecraft.world.entity.ai.goal.target import NearestAttackableTargetGoal
 
 
-@mod.entity(health=30, damage=4, size=(0.6, 1.4))
+@mod.entity(health=30, damage=4, size=(0.6, 1.4),
+            goals=["swim", "melee", "wander", "look_around", "target_players"])
 class Goblin(Monster):
-    def register_goals(self):
-        self.goal_selector.add_goal(0, FloatGoal(self))
-        self.goal_selector.add_goal(2, MeleeAttackGoal(self, 1.2, False))
-        self.goal_selector.add_goal(5, WaterAvoidingRandomStrollGoal(self, 1.0))
-        self.goal_selector.add_goal(6, RandomLookAroundGoal(self))
-        self.target_selector.add_goal(1, NearestAttackableTargetGoal(self, Player, True))
+    pass
 ```
+
+| Goal | What it does | Number |
+|---|---|---|
+| `swim` | keeps its head above water | 0 |
+| `flee_players` | runs away from players who come close | 1 |
+| `melee` | walks to its target and hits it (needs `damage=`) | 3 |
+| `wander` | walks around | 6 |
+| `watch_players` | looks at a player nearby | 7 |
+| `look_around` | looks here and there | 8 |
+| `fight_back` | makes whoever hurts it its target | 1 |
+| `target_players` | makes a player it sees its target | 2 |
+
+The smaller number wins when two goals want to walk or look. `fight_back` and `target_players` only choose the target, and their numbers count between the two of them. A creature also keeps the goals of what it extends, so a `Zombie` already hunts without any of these.
 
 A creature that is not based on one with its own look is drawn as a person, with the picture `textures/goblin.png` laid out like the zombie's.
 
-You can write goals too:
+## Goals of your own
+
+Put `@mod.goal` above a method. A `def` happens at once:
+
+<!-- alone -->
+```python
+from net.minecraft.world.entity.monster import Monster
+
+
+@mod.entity(health=30, damage=4, goals=["melee", "wander", "target_players"])
+class Goblin(Monster):
+    @mod.goal(cooldown=5, when=lambda self: self.target is not None)
+    def shout(self):
+        self.world.sound("entity.goat.screaming.ambient", self, volume=2)
+```
+
+An `async def` goes on until it returns, so it can take its time:
+
+<!-- alone -->
+```python
+from net.minecraft.world.entity.monster import Monster
+
+
+@mod.entity(health=30, damage=4, goals=["melee", "wander", "target_players"])
+class Goblin(Monster):
+    @mod.goal(2, cooldown=4, when=lambda self: self.target is not None and self.distance(self.target) > 5)
+    async def pounce(self):
+        self.navigation.stop()
+        self.world.particles("angry_villager", self, count=5)
+        await sleep(0.5)
+        if self.target:
+            way = (self.target.pos - self.pos).normalize()
+            self.launch(way.x, 0.5, way.z)
+        await sleep(1)
+```
+
+- The first number says how important it is. It is 2 if you leave it out, which comes before `melee` and `wander`.
+- `when=` says when it may start: a `lambda self: ...`, or the name of a method above. It is not asked again while the goal goes on.
+- `cooldown=` is how many seconds it waits after the end before it can start again.
+- While an `async` goal goes on, goals with a bigger number don't walk or look around. A goal with a smaller number takes over, and the rest of the function is dropped. With `moves=False` it takes nothing over, and everything else goes on.
+- A goal also ends when the creature dies.
+
+## Goals of Minecraft
+
+Everything Minecraft's creatures do can be added in `register_goals`, and you can write a `Goal` class with all its methods:
 
 ```python
-from net.minecraft.world.entity.ai.goal import Goal
+from net.minecraft.world.entity.monster import Monster
+from net.minecraft.world.entity.ai.goal import Goal, LeapAtTargetGoal
+
+
+@mod.entity(health=30, damage=4)
+class Goblin(Monster):
+    def register_goals(self):
+        self.goal_selector.add_goal(2, LeapAtTargetGoal(self, 0.4))
+        self.goal_selector.add_goal(3, JumpGoal(self))
 
 
 class JumpGoal(Goal):
@@ -104,8 +164,6 @@ class JumpGoal(Goal):
     def start(self):
         self.goblin.launch(0, 0.6, 0)
 ```
-
-and add it with `self.goal_selector.add_goal(3, JumpGoal(self))`.
 
 ## Your own model and animations
 

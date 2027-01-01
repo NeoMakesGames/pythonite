@@ -139,7 +139,7 @@ class Mod:
         """Runs a function again and again."""
     def effect(self, id: str = ..., *, name: str = ..., kind: _t.Literal["beneficial", "harmful", "neutral"] = "neutral", color: int = ..., every: float = 1) -> _Deco:
         """A potion effect; the function (entity, level) runs while it lasts."""
-    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ..., boss_bar: _t.Literal["pink", "blue", "red", "green", "yellow", "purple", "white"] = ...) -> _Deco:
+    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ..., boss_bar: _t.Literal["pink", "blue", "red", "green", "yellow", "purple", "white"] = ..., goals: list[_t.Literal["swim", "flee_players", "melee", "wander", "watch_players", "look_around", "fight_back", "target_players"]] = ...) -> _Deco:
         """A creature, or a thing in the world. Goes on a class that extends Monster, Zombie, Animal, Pig..., or Entity or Projectile.
         models/<id>.bbmodel from Blockbench is its look; model= names another one. gravity= and item= are for projectiles. boss_bar="red" gives a creature a health bar at the top of the screen."""
     def key(self, key: str, *, name: str = ..., hold: bool = False) -> _Deco:
@@ -155,6 +155,11 @@ class Mod:
         """Called on the player's computer, runs on the server: def f(player, ...)"""
     def client_call(self, f: _F) -> _F:
         """Called on the server, runs on that player's computer: def f(player, ...)"""
+    @_t.overload
+    def goal(self, f: _F) -> _F: ...
+    @_t.overload
+    def goal(self, priority: int = 2, *, when: _t.Callable[[_t.Any], object] = ..., cooldown: float = 0, moves: bool = True) -> _Deco:
+        """Something your creature does, on a method of its class: def f(self)"""
     def config(self, c: type) -> _t.Any:
         """Settings that players can change in config/yourmod.json."""
     def test(self, f: _t.Any = ..., *, seconds: float = 5) -> _t.Any:

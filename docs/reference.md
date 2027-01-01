@@ -114,10 +114,13 @@ Goes above a class that extends a creature (`Monster`, `Zombie`, `Animal`, `Pig`
 | `name`, `texture`, `fireproof` | |
 | `spawns_in`, `spawn_weight`, `group` | `"overworld"`, `"nether"` or `"end"`; how common (20); how many together (`(1, 3)`) |
 | `boss_bar` | a health bar at the top of the screen for players nearby, in `"pink"`, `"blue"`, `"red"`, `"green"`, `"yellow"`, `"purple"` or `"white"`. A boss never despawns |
+| `goals` | ready-made [goals](guide/08-creatures.md#deciding-what-it-does): `"swim"`, `"flee_players"`, `"melee"`, `"wander"`, `"watch_players"`, `"look_around"`, `"fight_back"`, `"target_players"` |
 | `spawn_egg`, `color`, `tab` | an egg is made unless `spawn_egg=False` |
 | `category` | `"monster"`, `"creature"`, `"ambient"`, `"water_creature"` or `"misc"` |
 
 It is drawn like its parent. For another model or renderer, write the renderer class and register it with `entity_renderer(TYPE, RendererClass)`.
+
+`@mod.goal(priority=2, when=None, cooldown=0, moves=True)` goes on a method `def f(self)` of a creature and makes it [a goal of your own](guide/08-creatures.md#goals-of-your-own).
 
 ## mod.effect
 

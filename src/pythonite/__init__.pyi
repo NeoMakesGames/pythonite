@@ -493,7 +493,7 @@ class Mod:
             color: color of its particles and of the stand-in picture
             every: how many seconds are between two runs of the function
         """
-    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ..., boss_bar: _t.Literal["pink", "blue", "red", "green", "yellow", "purple", "white"] = ...) -> _Deco:
+    def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ..., boss_bar: _t.Literal["pink", "blue", "red", "green", "yellow", "purple", "white"] = ..., goals: list[_t.Literal["swim", "flee_players", "melee", "wander", "watch_players", "look_around", "fight_back", "target_players"]] = ...) -> _Deco:
         """A creature, above a class that extends Monster, Zombie, Animal, Pig... Or something else in the world, above a class that extends Entity and has def draw(self, pen).
 
         Args:
@@ -516,6 +516,7 @@ class Mod:
             spawn_weight: how often, compared with others. Zombies have 95 and endermen 10.
             group: the fewest and the most that appear together
             tab: the creative tab of the egg
+            goals: ready-made things it does, such as ["swim", "wander", "look_around"]. Your own you write with @mod.goal.
         """
     def key(self, key: str, *, name: str = ..., hold: bool = False) -> _Deco:
         """Runs a function (player) on the player's own computer when a key is pressed.
@@ -550,6 +551,28 @@ class Mod:
         """Called on the player's computer, runs on the server: def f(player, ...)"""
     def client_call(self, f: _F) -> _F:
         """Called on the server, runs on that player's computer: def f(player, ...)"""
+    @_t.overload
+    def goal(self, f: _F) -> _F:
+        """Something your creature does, above a method of its class. A def happens at once, and an async def goes on until it returns.
+
+        ```python
+        @mod.goal(cooldown=5, when=lambda self: self.target is not None)
+        ```
+        """
+    @_t.overload
+    def goal(self, priority: int = 2, *, when: _t.Callable[[_t.Any], object] = ..., cooldown: float = 0, moves: bool = True) -> _Deco:
+        """Something your creature does, above a method of its class. A def happens at once, and an async def goes on until it returns.
+
+        Args:
+            priority: Smaller is more important. melee is 3 and wander is 6.
+            when: it starts only while this is True: a lambda self: ..., or the name of a method
+            cooldown: seconds after it ends before it can start again
+            moves: False means that an async goal leaves walking and looking to the other goals
+
+        ```python
+        @mod.goal(cooldown=5, when=lambda self: self.target is not None)
+        ```
+        """
     def config(self, c: type) -> _t.Any:
         """Settings that players can change in config/yourmod.json. Goes above a class with values."""
     def test(self, f: _t.Any = ..., *, seconds: float = 5) -> _t.Any:

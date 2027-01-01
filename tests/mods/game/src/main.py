@@ -159,6 +159,80 @@ class Goblin(Monster):
         self.world.drop(RUBY, self, count=self.gold)
 
 
+@mod.entity(health=30, damage=4, goals=["swim", "flee_players", "melee", "wander", "watch_players", "look_around", "fight_back", "target_players"])
+class Busy(Monster):
+    hops: int = 0
+    asked: int = 0
+    runs: int = 0
+    finished: int = 0
+    allowed: bool = False
+    patrols: int = 0
+    stop_patrol: bool = False
+
+    @mod.goal(cooldown=1)
+    def hop(self):
+        self.hops += 1
+
+    @mod.goal(1, when=lambda me: me.allowed)
+    async def count(self):
+        self.runs += 1
+        await sleep(1)
+        self.finished += 1
+        self.allowed = False
+
+    @mod.goal(5)
+    async def patrol(self):
+        self.patrols += 1
+        while not self.stop_patrol:
+            await ticks(1)
+
+    def was_asked(self):
+        return self.asked > 0
+
+    @mod.goal(when=was_asked, moves=False)
+    async def answer(self):
+        await ticks(1)
+        self.asked = 0
+
+
+@mod.entity(goals=["wander", "look_around"])
+class Quiet(Pig):
+    seen: int = 0
+
+    @mod.goal
+    def look(self):
+        self.seen += 1
+
+
+@mod.test(seconds=10)
+async def goals_of_your_own(test: Test):
+    busy = test.world.spawn(Busy, test.at(3, 1, 3))
+    await ticks(70)
+    assert 2 <= busy.hops <= 5, f"a cooldown of 1 second: {busy.hops} hops"
+    assert busy.runs == 0 and busy.patrols == 1
+    busy.asked = 1          # it doesn't walk, so the patrol goes on
+    await ticks(10)
+    assert busy.asked == 0 and busy.patrols == 1
+    busy.allowed = True     # more important: the patrol is dropped
+    await ticks(10)
+    assert busy.runs == 1 and busy.finished == 0
+    await ticks(30)
+    assert busy.finished == 1 and busy.runs == 1 and busy.patrols == 2, f"{busy.runs} {busy.finished} {busy.patrols}"
+    busy.allowed = True
+    await ticks(6)
+    busy.kill()             # a dying creature stops what it does
+    await ticks(30)
+    assert busy.runs == 2 and busy.finished == 1
+
+
+@mod.test
+async def a_pig_takes_goals(test: Test):
+    pig = test.world.spawn(Quiet, test.at(3, 1, 3))
+    await ticks(10)
+    assert pig.seen > 0
+    pig.discard()
+
+
 @mod.entity(health=12)
 class RubyPig(Pig):
     def tick(self):

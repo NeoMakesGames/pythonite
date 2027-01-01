@@ -39,6 +39,12 @@ CASES = {
     "color by name": ("W = mod.dimension(fog='red')", 3, "is a color", "#ff8800"),
     "missing sky picture": ("W = mod.dimension(sky='stars')", 3, "there is no textures/sky/stars.png", "#ff8800"),
     "grass belongs to biomes": ("W = mod.dimension(grass='#ff0000')", 3, "no option `grass`", ""),
+    "unknown goal": ("from net.minecraft.world.entity.monster import Monster\n@mod.entity(goals=['wandr'])\nclass G(Monster):\n    pass", 4, 'no goal "wandr"', "wander"),
+    "melee without damage": ("from net.minecraft.world.entity.animal.pig import Pig\n@mod.entity(goals=['melee'])\nclass G(Pig):\n    pass", 4, "how hard it hits", "damage="),
+    "goal outside a creature": ("@mod.goal\ndef a(self):\n    pass", 3, "method of a creature", "def name(self)"),
+    "goal on a thing": ("@mod.entity()\nclass G(Entity):\n    def draw(self, pen):\n        pass\n    @mod.goal\n    def a(self):\n        pass", 7, "only creatures have goals", "tick"),
+    "goal with arguments": ("from net.minecraft.world.entity.monster import Monster\n@mod.entity()\nclass G(Monster):\n    @mod.goal\n    def a(self, player):\n        pass", 7, "only `self`", "self.target"),
+    "wrong goal option": ("from net.minecraft.world.entity.monster import Monster\n@mod.entity()\nclass G(Monster):\n    @mod.goal(every=2)\n    def a(self):\n        pass", 6, "no option `every`", "cooldown"),
     "python syntax": ("def f(:\n    pass", 3, "", ""),
 }
 

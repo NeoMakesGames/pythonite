@@ -136,6 +136,26 @@ It is drawn like its parent. For another model or renderer, write the renderer c
 | `mod.loot(table, item, chance=1, count=1)` | `"chests/simple_dungeon"`, `"entities/zombie"`, `"blocks/grass_block"`... |
 | `mod.tag(id, values, kind="item")` | `kind` can be `"block"` or `"entity_type"`. Test with `stack.is_(TAG)`, `state.is_(TAG)` or `is_("#planks")` |
 
+## mod.advancement
+
+`mod.advancement(id, title=..., description=..., icon=ITEM, after=PARENT)`. Without `after` it starts a new tab, with `background="stone"` (or `"adventure"`, `"husbandry"`, `"nether"`, `"end"`, or a picture in `textures/`). It also takes `frame="task"` (`"goal"`, `"challenge"`), `hidden=False`, `toast=True`, `announce=True` and `xp=0`.
+
+What earns it (each takes one thing or a list):
+
+| | |
+|---|---|
+| `get=ITEM` | has it in the inventory; `"#planks"` works |
+| `eat=ITEM` | eats or drinks it |
+| `place=BLOCK` | places it |
+| `kill="zombie"` | kills it; `"#undead"` or a class of yours works |
+| `visit="desert"` | is in that biome; `"#is_forest"` or a biome of yours works |
+| `enter="nether"` | goes there; `"end"`, `"overworld"` or a dimension of yours |
+| `always=True` | every player has it from the start |
+
+All of what is listed is needed, or one of it with `any=True`. With none of them, only your code gives it.
+
+`@mod.advancement(...)` above `def name(player):` runs the function when a player earns it. `NAME.give(player)`, `NAME.take(player)` and `NAME.has(player)` work with all of them.
+
 ## Sounds, tabs and ids
 
 `mod.sound("roar")` uses `sounds/roar.ogg`; `files=["roar1", "roar2"]` picks one at random, and `subtitle="A roar"` is for players who can't hear it. Play it with `world.sound(ROAR, pos)`.

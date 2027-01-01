@@ -10,7 +10,7 @@ import re
 from . import names as N
 from .assets import png, Assets, color_for, cube, icon, swirl
 from .versions import compare
-from . import worldgen
+from . import advancements, worldgen
 from .errors import CompileError, suggest
 from .exprs import (BLOCK, BLOCKPOS, Ctx, ENTITYTYPE, HOLDER, IDENT, ITEM, ITEMSTACK, PY, RESULT, STATE, EFFECT, Holder, guard, located)
 from .index import (ABSTRACT, BOOL, DOUBLE, FINAL, INT, LIST, LONG, MAP, NULL, OBJECT, PRIVATE, PUBLIC, STATIC, STRING, UNKNOWN, VOID,
@@ -120,6 +120,8 @@ class Decls:
         self.game = None              # the game's JSON files, read when needed
         self.biomes: set = set()      # "mod:name" of each mod.biome
         self.dimensions: set = set()  # and of each mod.dimension
+        self.advancements: set = set()  # and of each mod.advancement
+        self.entities: dict = {}      # class -> "mod:name" of each @mod.entity
         self.active: list[Ctx] = []
 
     # ================================================================== reading files
@@ -157,7 +159,7 @@ class Decls:
                     f.remote = k
                 if k.startswith("on_") and isinstance(getattr(d.func if isinstance(d, ast.Call) else d, "value", None), ast.Name):
                     self.handlers.add((d.value.id if not isinstance(d, ast.Call) else d.func.value.id, k))
-                if self.mod_part(m, d)[0] in ("item", "block", "effect", "key", "container"):
+                if self.mod_part(m, d)[0] in ("item", "block", "effect", "key", "container", "advancement"):
                     del m.funcs[s.name]     # the name now means the item, not the function
                     g = m.globals[s.name] = Global(s.name, s, m, jname=m.unique(s.name))
                     g.func = f
@@ -314,8 +316,8 @@ class Decls:
         try:
             s = g.node
             if hasattr(g, "func"):
-                k, call = next(x for x in (self.mod_part(g.module, d) for d in s.decorator_list) if x[0] in ("item", "block", "effect", "key", "container"))
-                g.type = {"item": cls(RT + "EasyItem"), "block": cls(RT + "EasyBlock"), "effect": cls(HOLDER, cls(EFFECT)), "key": cls(MC + "client/KeyMapping"), "container": cls(RT + "EasyContainer$Kind")}[k]
+                k, call = next(x for x in (self.mod_part(g.module, d) for d in s.decorator_list) if x[0] in ("item", "block", "effect", "key", "container", "advancement"))
+                g.type = {"item": cls(RT + "EasyItem"), "block": cls(RT + "EasyBlock"), "effect": cls(HOLDER, cls(EFFECT)), "key": cls(MC + "client/KeyMapping"), "container": cls(RT + "EasyContainer$Kind"), "advancement": cls(advancements.KIND)}[k]
                 if k == "container":
                     return
                 self.ids[f"\x03{g.module.name}:{g.jname}\x04"] = f"{self.modid}:{call.args[0].value if isinstance(call, ast.Call) and call.args and isinstance(call.args[0], ast.Constant) else g.name.lower()}"
@@ -352,8 +354,8 @@ class Decls:
     # ================================================================== mod.x
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
-             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal")
-    DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "goal", "on")
+             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal", "advancement")
+    DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "goal", "on", "advancement")
 
     def mod_attr(self, ctx, name, n) -> E:
         if name in self.CALLS:
@@ -434,6 +436,8 @@ class Decls:
                 raise CompileError(f"there is no item \"{v}\"", n, suggest(v[10:], self.ix.ids["item"]))
             return v
         e = ctx.value(n)
+        if self.ids.get(e.code) in self.advancements and e.type.name == advancements.KIND:
+            raise CompileError(f"{what} should be an item or block, not an advancement", n)
         if self.ids.get(e.code):
             return self.ids[e.code]
         r = re.fullmatch(r"net\.minecraft\.world\.(?:item\.Items|level\.block\.Blocks)\.(\w+)", e.code)
@@ -831,9 +835,7 @@ class Decls:
         looks = self.looks(ctx, a, ("sky", "fog", "water", "grass", "leaves"))
         mobs = a.const("mobs", "bool", True)
         a.done()
-        if self.game is None:
-            self.game = worldgen.Game(self.a.game_jar)
-        worldgen.biome(self.a, self.game, n, like, looks, mobs, node)
+        worldgen.biome(self.a, self.the_game(), n, like, looks, mobs, node)
         code = f"pythonite.rt.Mods.biome({q(n)})"
         self.ids[code] = f"{self.modid}:{n}"
         self.biomes.add(self.ids[code])
@@ -950,6 +952,18 @@ class Decls:
                 raise CompileError(f"`{what}` is a color such as \"#ff8800\" or 0xFF8800", n)
             return int(v.lstrip("#"), 16)
         return v
+
+    def the_game(self) -> worldgen.Game:
+        """The game's own JSON files."""
+        if self.game is None:
+            self.game = worldgen.Game(self.a.game_jar)
+        return self.game
+
+    def m_advancement(self, ctx, node, kw):
+        n = advancements.create(self, ctx, node, kw, Args)
+        code = f"pythonite.rt.Advancement.of({q(n)})"
+        self.ids[code] = f"{self.modid}:{n}"
+        return E(code, cls(advancements.KIND))
 
     # ------------------------------------------------------------------ recipes and other data
 
@@ -1218,6 +1232,12 @@ class Decls:
         n = self.path_name(Args(self, c, node, kw, ["id"], "mod.block"), node)
         code = self.assign_global(m, s, self.m_block(c, node, kw, (n, s.name, "pythonite.rt.EasyBlock::new", cls(RT + "EasyBlock"))), st)
         st.lines.append((0, f"{code}.on_use = {self.handler(c, f, cls(RT + 'EasyBlock$Use'), s, 'net.minecraft.world.InteractionResult.SUCCESS')};", s.lineno))
+
+    def d_advancement(self, m, f, s, node, kw):
+        st, c = self.step(m, s, "an advancement")
+        code = self.assign_global(m, s, self.m_advancement(c, node, self.named(s, node, kw)), st)
+        st.lines.append((0, f"{code}.on_earned = {self.handler(c, f, cls(advancements.KIND + '$Earned'), s)};", s.lineno))
+        advancements.earned_hook(self, m, f, s)
 
     def d_effect(self, m, f, s, node, kw):
         st, c = self.step(m, s, "an effect")
@@ -1640,6 +1660,7 @@ class Decls:
         n = a.const("id", "str") or snake(c.name)
         self.check_id(n, node)
         self.claim("entity", n, node)
+        self.entities[c.jname] = f"{self.modid}:{n}"
         monster = self.ix.is_sub(t, MC + "world/entity/monster/Enemy")
         model = a.const("model", "str")
         if model is None and self.a.blockbench(n):

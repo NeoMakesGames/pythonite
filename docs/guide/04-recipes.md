@@ -116,6 +116,6 @@ def secret_word(player: Player, message: str):
 
 ## Anything else in JSON
 
-Structures, biomes, enchantments and special kinds of advancements are JSON files in Minecraft, with or without a mod. (For dimensions and biomes there are [`mod.dimension`](../cookbook.md#your-own-dimension) and [`mod.biome`](../cookbook.md#your-own-biome).) Put them in `resources/data/<your mod>/...` just like in a data pack, and they become part of your jar. The [Minecraft Wiki](https://minecraft.wiki/w/Data_pack) describes every kind, and sites such as [misode.github.io](https://misode.github.io) make them for you.
+Structures and special kinds of advancements are JSON files in Minecraft, with or without a mod. (For enchantments there is [`mod.enchantment`](../cookbook.md#your-own-enchantment). For dimensions and biomes there are [`mod.dimension`](../cookbook.md#your-own-dimension) and [`mod.biome`](../cookbook.md#your-own-biome).) Put them in `resources/data/<your mod>/...` just like in a data pack, and they become part of your jar. The [Minecraft Wiki](https://minecraft.wiki/w/Data_pack) describes every kind, and sites such as [misode.github.io](https://misode.github.io) make them for you.
 
 Next: [Events and commands](05-events-commands.md)

@@ -142,6 +142,32 @@ class SimpleBlock(Block):
     on_shot: _Deco
     """@BLOCK.on_shot  def f(projectile: Projectile, world: World, pos: BlockPos, state: BlockState)"""
 
+from net.minecraft.core import Holder as _Holder
+from net.minecraft.world.item.enchantment import Enchantment as _Enchantment
+
+class SimpleEnchantment:
+    """What mod.enchantment makes."""
+    def __call__(self, f: _F) -> SimpleEnchantment: ...
+    id: str
+    def holder(self) -> _Holder[_Enchantment]:
+        """The enchantment as the game knows it, while a world is running."""
+    def level_of(self, x: ItemStack | LivingEntity) -> int:
+        """Its level on a stack, or on what a creature holds and wears; 0 if it has none."""
+    def put_on(self, stack: ItemStack, level: int) -> ItemStack:
+        """Enchants the stack and returns it."""
+    def book(self, level: int) -> ItemStack:
+        """An enchanted book with it."""
+    on_hit: _Deco
+    """@NAME.on_hit  def f(attacker: LivingEntity, world: World, stack: ItemStack, target: LivingEntity, level: int)"""
+    on_hurt: _Deco
+    """@NAME.on_hurt  def f(entity: LivingEntity, world: World, stack: ItemStack, source: DamageSource, attacker: Entity, amount: float, level: int): after the wearer took damage"""
+    on_kill: _Deco
+    """@NAME.on_kill  def f(attacker: LivingEntity, world: World, stack: ItemStack, target: LivingEntity, level: int)"""
+    on_mine: _Deco
+    """@NAME.on_mine  def f(player: Player, world: World, stack: ItemStack, pos: BlockPos, state: BlockState, level: int)"""
+    on_tick: _Deco
+    """@NAME.on_tick  def f(entity: LivingEntity, world: World, stack: ItemStack, slot: EquipmentSlot, level: int): while it is held or worn"""
+
 class Data(_t.Generic[T]):
     """A value stored on each player, entity, world, chunk or block entity: MANA[player] = 5"""
     def __getitem__(self, target: object) -> T: ...
@@ -583,6 +609,28 @@ class Mod:
             kind: decides the color of its name and where it is shown
             color: color of its particles and of the stand-in picture
             every: how many seconds are between two runs of the function
+        """
+    def enchantment(self, id: str = ..., *, on: _Ingredient | str | list[_Ingredient | str], name: str = ..., max_level: int = 1, weight: int = 5, treasure: bool = False, curse: bool = False, excludes: list[object] = ..., damage: float = ..., protection: float = ..., attributes: dict[str, float] = ..., every: float = 1, slot: _t.Literal["mainhand", "offhand", "hand", "head", "chest", "legs", "feet", "armor", "any"] = ...) -> SimpleEnchantment:
+        """An enchantment of your own. Also a decorator: @mod.enchantment(on="sword") above a function that runs on every hit.
+
+        Args:
+            id: its id, normally the function's or variable's name
+            on: what it can go on, such as "sword", "axe", "bow", "boots", "armor", "anything", an item, or a list
+            name: what players see
+            max_level: the highest level
+            weight: how often it comes up; Sharpness has 10, Mending 2
+            treasure: True means it is not in the enchanting table, only in loot and from librarians
+            curse: True means it is a curse
+            excludes: enchantments it can't be together with, such as ["sharpness"]
+            damage: extra damage for each level
+            protection: less damage taken for each level; one point is 4%
+            attributes: more of an attribute for each level, such as {"max_health": 4}
+            every: how many seconds are between two runs of on_tick
+            slot: where it has to be to work, if `on` doesn't say it
+
+        ```python
+        @mod.enchantment(on="sword", max_level=3)
+        ```
         """
     def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ..., boss_bar: _t.Literal["pink", "blue", "red", "green", "yellow", "purple", "white"] = ...) -> _Deco:
         """A creature, above a class that extends Monster, Zombie, Animal, Pig... Or something else in the world, above a class that extends Entity and has def draw(self, pen).

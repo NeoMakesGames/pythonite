@@ -91,6 +91,7 @@ def pen(ix):
 
 def fill(text, ix):
     for k, v in {"SOUNDS": ", ".join(f'`"{s}"`' for s in SOUNDS), "ITEM_HANDLERS": handlers(ix, "EasyItem"), "BLOCK_HANDLERS": handlers(ix, "EasyBlock"),
+                 "ENCHANTMENT_HANDLERS": handlers(ix, "EasyEnchantment"),
                  "EVENTS": events(ix), "HELPERS": helper_tables(ix), "PEN": pen(ix), "MENU": menu(ix)}.items():
         nl = "" if k == "SOUNDS" else "\n"
         text = re.sub(rf"#{k}#|<!-- {k} -->.*?<!-- /{k} -->", lambda m: f"<!-- {k} -->{nl}{v}{nl}<!-- /{k} -->", text, flags=re.S)

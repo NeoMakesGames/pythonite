@@ -14,15 +14,17 @@ def bleeding(entity: LivingEntity, level: int):
     entity.world.particles("damage_indicator", entity, count=3)
 
 
+@mod.goal(cooldown=2, moves=False, when=lambda mob: mob.on_ground())
+def jump_for_joy(mob: Mob):
+    """A goal of your own. Put it in goals= of any creature, or give it to one with jump_for_joy.give(mob)."""
+    if random.random() < 0.5:
+        mob.launch(0, 0.5, 0)
+
+
 @mod.entity(health=30, damage=4, speed=0.3, size=(0.6, 1.4), spawns_in="overworld",
-            goals=["swim", "melee", "wander", "look_around", "fight_back", "target_players"])
+            goals=["swim", "melee", "wander", "look_around", "fight_back", "target_players", jump_for_joy])
 class Goblin(Monster):
     """Small, fast and always jumping."""
-
-    @mod.goal(cooldown=2, moves=False, when=lambda self: self.on_ground())
-    def jump_for_joy(self):
-        if random.random() < 0.5:
-            self.launch(0, 0.5, 0)
 
     def do_hurt_target(self, level: ServerWorld, target: Entity):
         hit = super().do_hurt_target(level, target)

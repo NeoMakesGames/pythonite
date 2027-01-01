@@ -24,7 +24,7 @@ TYPES = {
     "Items": MC + "world/item/Items", "Blocks": MC + "world/level/block/Blocks",
 }
 # Parameters with these names need no type hint in your own functions.
-USUAL = {"player": "Player", "world": "World", "entity": "Entity", "stack": "ItemStack", "server": "Server", "gui": "Gui", "pen": "Pen", "menu": "Menu", "column": "Column"}
+USUAL = {"player": "Player", "world": "World", "entity": "Entity", "stack": "ItemStack", "server": "Server", "gui": "Gui", "pen": "Pen", "menu": "Menu", "column": "Column", "mob": "Mob"}
 FUNCTIONS = {
     "sleep": (RT + "Task", "sleep"), "ticks": (RT + "Task", "ticks"), "background": (RT + "Task", "background"),
     "after": (RT + "Clock", "later"), "server": (RT + "Clock", "server"), "clamp": (RT + "Py", "clamp"),

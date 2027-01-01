@@ -120,7 +120,7 @@ Goes above a class that extends a creature (`Monster`, `Zombie`, `Animal`, `Pig`
 
 It is drawn like its parent. For another model or renderer, write the renderer class and register it with `entity_renderer(TYPE, RendererClass)`.
 
-`@mod.goal(priority=2, when=None, cooldown=0, moves=True)` goes on a method `def f(self)` of a creature and makes it [a goal of your own](guide/08-creatures.md#goals-of-your-own).
+`@mod.goal(priority=2, when=None, cooldown=0, moves=True, mobs=[])` above `def f(mob)` makes [a goal of your own](guide/08-creatures.md#goals-of-your-own). Put `f` in `goals=`, or call `f.give(mob)` and `f.take(mob)`. It can also go on a method `def f(self)` of one creature, without `mobs`.
 
 ## mod.effect
 

@@ -615,26 +615,11 @@ class Program:
         d, s = decorators[0], f.node
         if f.static or len(s.args.args) != 1:
             raise CompileError("a goal takes only `self`", s, f"write def {s.name}(self):   and use self.target and other things of the creature")
-        when = next((k.value for k in d.keywords if k.arg == "when"), None) if isinstance(d, ast.Call) else None
         check = None
-        if when is not None and not (isinstance(when, ast.Constant) and when.value is None):
-            if isinstance(when, ast.Lambda) and len(when.args.args) == 1:
-                me, test = when.args.args[0].arg, when.body
-            elif isinstance(when, ast.Name):
-                me = "self"
-                test = ast.Call(ast.Attribute(ast.Name(me, ast.Load()), when.id, ast.Load()), [], [])
-            else:
-                raise CompileError("`when` is a lambda or the name of a method", when, "for example when=lambda self: self.target is not None")
-            name = s.name + "_when"
-            fn = ast.parse(f"def {name}({me}) -> bool:\n return True if x else False").body[0]
-            for x in ast.walk(fn):
-                ast.copy_location(x, when)
-            if isinstance(when, ast.Name):
-                for x in ast.walk(test):
-                    ast.copy_location(x, when)
-            fn.body[0].value.test = test
+        fn = when_function(s.name, d, "self", method=True)
+        if fn is not None:
             self.add_method(c, fn)
-            check = c.funcs[name]
+            check = c.funcs[fn.name]
         c.goals.append((f, d, check))
 
     def add_field(self, c, n, t, value, static, saved, node):
@@ -674,6 +659,28 @@ class Program:
         if name.startswith(("java/", "javax/")):
             raise CompileError(f"{simple(name)} can't be changed; it belongs to Java itself", node)
         self.wideners.add(f"{how} class {name}")
+
+
+def when_function(name, d, me, method):
+    """The when= of @mod.goal as a function of its own, which says True or False. `me` is what the creature is called in it."""
+    when = next((k.value for k in d.keywords if k.arg == "when"), None) if isinstance(d, ast.Call) else None
+    if when is None or isinstance(when, ast.Constant) and when.value is None:
+        return None
+    if isinstance(when, ast.Lambda) and len(when.args.args) == 1:
+        me, test = when.args.args[0].arg, when.body
+    elif isinstance(when, ast.Name):
+        f = ast.Attribute(ast.Name(me, ast.Load()), when.id, ast.Load()) if method else ast.Name(when.id, ast.Load())
+        test = ast.Call(f, [] if method else [ast.Name(me, ast.Load())], [])
+    else:
+        raise CompileError("`when` is a lambda or the name of a " + ("method" if method else "function"), when, f"for example when=lambda {me}: {me}.target is not None")
+    fn = ast.parse(f"def {name}_when({me}) -> bool:\n return True if x else False").body[0]
+    for x in ast.walk(fn):
+        ast.copy_location(x, when)
+    if isinstance(when, ast.Name):
+        for x in ast.walk(test):
+            ast.copy_location(x, when)
+    fn.body[0].value.test = test
+    return fn
 
 
 def mdefaults(f):

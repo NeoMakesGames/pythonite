@@ -97,45 +97,99 @@ A creature that is not based on one with its own look is drawn as a person, with
 
 ## Goals of your own
 
-Put `@mod.goal` above a method. A `def` happens at once:
+Put `@mod.goal` above a function that takes the creature. Then give it to as many creatures as you like, in `goals=`:
 
 <!-- alone -->
 ```python
 from net.minecraft.world.entity.monster import Monster
+from net.minecraft.world.entity.animal.pig import Pig
 
 
-@mod.entity(health=30, damage=4, goals=["melee", "wander", "target_players"])
+@mod.goal(cooldown=5, when=lambda mob: mob.target is not None)
+def shout(mob):
+    mob.world.sound("entity.goat.screaming.ambient", mob, volume=2)
+
+
+@mod.entity(health=30, damage=4, goals=["melee", "wander", "target_players", shout])
 class Goblin(Monster):
-    @mod.goal(cooldown=5, when=lambda self: self.target is not None)
-    def shout(self):
-        self.world.sound("entity.goat.screaming.ambient", self, volume=2)
+    pass
+
+
+@mod.entity(goals=["wander", "fight_back", shout])
+class LoudPig(Pig):
+    pass
 ```
 
-An `async def` goes on until it returns, so it can take its time:
+Minecraft's own creatures can have it too. `give` gives it to one creature, and `take` takes it away:
 
 <!-- alone -->
 ```python
-from net.minecraft.world.entity.monster import Monster
+from net.minecraft.world.entity.monster.zombie import Zombie
 
 
-@mod.entity(health=30, damage=4, goals=["melee", "wander", "target_players"])
-class Goblin(Monster):
-    @mod.goal(2, cooldown=4, when=lambda self: self.target is not None and self.distance(self.target) > 5)
-    async def pounce(self):
-        self.navigation.stop()
-        self.world.particles("angry_villager", self, count=5)
-        await sleep(0.5)
-        if self.target:
-            way = (self.target.pos - self.pos).normalize()
-            self.launch(way.x, 0.5, way.z)
-        await sleep(1)
+@mod.goal
+def glow_at_night(mob):
+    if mob.world.is_dark_outside():
+        mob.add_effect("glowing", 2)
+
+
+@mod.item()
+def lantern_horn(player: Player, world: World):
+    for zombie in player.nearby(16, Zombie):
+        glow_at_night.give(zombie)
 ```
 
-- The first number says how important it is. It is 2 if you leave it out, which comes before `melee` and `wander`.
-- `when=` says when it may start: a `lambda self: ...`, or the name of a method above. It is not asked again while the goal goes on.
-- `cooldown=` is how many seconds it waits after the end before it can start again.
+A creature keeps what it was given, also after the world is loaded again. With `mobs=`, every creature of those kinds has the goal from the start:
+
+<!-- alone -->
+```python
+@mod.goal(cooldown=8, mobs=["cow", "sheep"])
+def hop(mob):
+    mob.launch(0, 0.5, 0)
+```
+
+A `def` happens at once. An `async def` goes on until it returns, so it can take its time:
+
+<!-- alone -->
+```python
+from net.minecraft.world.entity import PathfinderMob
+
+
+@mod.goal(2, cooldown=4, when=lambda mob: mob.target is not None and mob.distance(mob.target) > 5)
+async def pounce(mob: PathfinderMob):
+    mob.navigation.stop()
+    mob.world.particles("angry_villager", mob, count=5)
+    await sleep(0.5)
+    if mob.target:
+        way = (mob.target.pos - mob.pos).normalize()
+        mob.launch(way.x, 0.5, way.z)
+    await sleep(1)
+```
+
+- The first number says how important it is. It is 2 if you leave it out, which comes before `melee` and `wander`. `give(mob, priority=5)` can choose another for one creature.
+- `when=` says when it may start: a lambda that gets the creature, or the name of a function above. It is not asked again while the goal goes on.
+- `cooldown=` is how many seconds it waits after the end before it can start again. Each creature waits on its own.
 - While an `async` goal goes on, goals with a bigger number don't walk or look around. A goal with a smaller number takes over, and the rest of the function is dropped. With `moves=False` it takes nothing over, and everything else goes on.
 - A goal also ends when the creature dies.
+- The creature is a `Mob`. A type hint such as `mob: PathfinderMob` or `mob: Goblin` says that the goal is only for those.
+- What each creature has to remember goes in [`mod.data`](07-saving.md), because all of them run the same function.
+
+A goal that only one creature has, and that uses its fields, can also be a method of its class. It takes only `self`:
+
+<!-- alone -->
+```python
+from net.minecraft.world.entity.monster import Monster
+
+
+@mod.entity(health=30, damage=4, goals=["melee", "target_players"])
+class Bragger(Monster):
+    boasts: int = 0
+
+    @mod.goal(cooldown=10)
+    def boast(self):
+        self.boasts += 1
+        self.name = f"Bragger, {self.boasts} times"
+```
 
 ## Goals of Minecraft
 

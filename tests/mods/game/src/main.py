@@ -1,5 +1,6 @@
 from pythonite import *
 from net.minecraft.world.entity.monster import Monster, Creeper
+from net.minecraft.world.entity import PathfinderMob
 from net.minecraft.world.entity.animal.pig import Pig
 from net.minecraft.world.entity.ai.goal import FloatGoal, MeleeAttackGoal, WaterAvoidingRandomStrollGoal
 from net.minecraft.world.entity.ai.goal.target import NearestAttackableTargetGoal
@@ -207,6 +208,72 @@ class Busy(Monster):
     async def answer(self):
         await ticks(1)
         self.asked = 0
+
+
+SHOUTS: dict[int, int] = {}
+
+
+def may_shout(mob):
+    return mob.tick_count > 2
+
+
+@mod.goal(cooldown=1, when=may_shout)
+def shout(mob):
+    SHOUTS[mob.id] = SHOUTS.get(mob.id, 0) + 1
+
+
+@mod.goal(1, when=lambda mob: mob.no_gravity)
+async def float_up(mob: PathfinderMob):
+    mob.name = "Floating"
+    while mob.no_gravity:
+        await ticks(1)
+    mob.name = "Down"
+
+
+@mod.goal(mobs=["mooshroom"], moves=False)
+def moo(mob):
+    mob.name = "Moo"
+
+
+@mod.entity(goals=["wander", shout, float_up])
+class Crier(Pig):
+    pass
+
+
+@mod.entity(damage=2, goals=[shout])
+class OtherCrier(Monster):
+    pass
+
+
+@mod.test(seconds=10)
+async def one_goal_for_many(test: Test):
+    a = test.world.spawn(Crier, test.at(1, 1, 1))
+    b = test.world.spawn(OtherCrier, test.at(3, 1, 3))
+    zombie = test.world.spawn("zombie", test.at(5, 1, 5))
+    shout.give(zombie)
+    shout.give(zombie)          # twice is still once
+    await ticks(30)
+    for m in [a, b, zombie]:
+        assert SHOUTS.get(m.id, 0) in (1, 2), f"{m.name} {SHOUTS.get(m.id, 0)}"
+    shout.take(zombie)
+    before = SHOUTS[zombie.id]
+    a.no_gravity = True
+    await ticks(30)
+    assert SHOUTS[zombie.id] == before and SHOUTS[a.id] > 1
+    assert a.name == "Floating"
+    a.no_gravity = False
+    await ticks(5)
+    assert a.name == "Down"
+    for mob in [a, b, zombie]:
+        mob.discard()
+
+
+@mod.test
+async def a_kind_of_the_game_gets_a_goal(test: Test):
+    cow = test.world.spawn("mooshroom", test.at(3, 1, 3))
+    await ticks(10)
+    assert cow.name == "Moo"
+    cow.discard()
 
 
 @mod.entity(goals=["wander", "look_around"])

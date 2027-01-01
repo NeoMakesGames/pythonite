@@ -15,7 +15,7 @@ from .errors import CompileError, suggest
 from .exprs import (BLOCK, BLOCKPOS, Ctx, ENTITYTYPE, HOLDER, IDENT, ITEM, ITEMSTACK, PY, RESULT, STATE, EFFECT, Holder, guard, located)
 from .index import (ABSTRACT, BOOL, DOUBLE, FINAL, INT, LIST, LONG, MAP, NULL, OBJECT, PRIVATE, PUBLIC, STATIC, STRING, UNKNOWN, VOID,
                     ClassInfo, Method, T, box, cls, descriptor, erase, java, show, simple)
-from .program import (E, Func, Global, Module, Program, TASK, UClass, camel, erase_var, ident, q, sig, widen_local, listing, empty, optional)
+from .program import (E, Func, Global, Module, Program, TASK, when_function, UClass, camel, erase_var, ident, q, sig, widen_local, listing, empty, optional)
 from .scope import analyse
 
 RT, MC = N.RT, N.MC
@@ -159,7 +159,7 @@ class Decls:
                     f.remote = k
                 if k.startswith("on_") and isinstance(getattr(d.func if isinstance(d, ast.Call) else d, "value", None), ast.Name):
                     self.handlers.add((d.value.id if not isinstance(d, ast.Call) else d.func.value.id, k))
-                if self.mod_part(m, d)[0] in ("item", "block", "effect", "key", "container", "advancement"):
+                if self.mod_part(m, d)[0] in ("item", "block", "effect", "key", "container", "goal", "advancement"):
                     del m.funcs[s.name]     # the name now means the item, not the function
                     g = m.globals[s.name] = Global(s.name, s, m, jname=m.unique(s.name))
                     g.func = f
@@ -316,9 +316,9 @@ class Decls:
         try:
             s = g.node
             if hasattr(g, "func"):
-                k, call = next(x for x in (self.mod_part(g.module, d) for d in s.decorator_list) if x[0] in ("item", "block", "effect", "key", "container", "advancement"))
-                g.type = {"item": cls(RT + "EasyItem"), "block": cls(RT + "EasyBlock"), "effect": cls(HOLDER, cls(EFFECT)), "key": cls(MC + "client/KeyMapping"), "container": cls(RT + "EasyContainer$Kind"), "advancement": cls(advancements.KIND)}[k]
-                if k == "container":
+                k, call = next(x for x in (self.mod_part(g.module, d) for d in s.decorator_list) if x[0] in ("item", "block", "effect", "key", "container", "goal", "advancement"))
+                g.type = {"item": cls(RT + "EasyItem"), "block": cls(RT + "EasyBlock"), "effect": cls(HOLDER, cls(EFFECT)), "key": cls(MC + "client/KeyMapping"), "container": cls(RT + "EasyContainer$Kind"), "goal": cls(RT + "Goals$Kind"), "advancement": cls(advancements.KIND)}[k]
+                if k in ("container", "goal"):
                     return
                 self.ids[f"\x03{g.module.name}:{g.jname}\x04"] = f"{self.modid}:{call.args[0].value if isinstance(call, ast.Call) and call.args and isinstance(call.args[0], ast.Constant) else g.name.lower()}"
                 return
@@ -1219,7 +1219,62 @@ class Decls:
         return code
 
     def d_goal(self, m, f, s, node, kw):
-        raise CompileError("@mod.goal goes on a method of a creature", node, "write it inside the creature's class: def name(self):")
+        """A goal on its own, which any creature can be given."""
+        st, c = self.step(m, s, "a goal")
+        a = Args(self, c, node, kw, ["priority"], "mod.goal")
+        priority, cooldown, moves = a.const("priority", "int", 2), a.const("cooldown", "float", 0), a.const("moves", "bool", True)
+        a.node_of("when")
+        everyone = [advancements.creature(self, c, y) for y in a.const("mobs", "list", ())]
+        a.done()
+        args = s.args.args
+        if len(args) != 1:
+            raise CompileError("a goal takes one thing, the creature", s, f"write def {s.name}(mob):")
+        t = self.goal_wants(m, s)
+        if not self.ix.is_sub(t, MC + "world/entity/Mob"):
+            raise CompileError("only creatures have goals", args[0], f"write def {s.name}(mob): or a creature class such as PathfinderMob")
+        n = self.check_id(s.name.lower(), s)
+        self.claim("goal", n, s)
+
+        def call(func):
+            func.hint_params = [t]
+            self.p.signature(func)
+            c.uses.append((func.key, s))
+            self.p.return_type(func)
+            return f"\x03{func.module.name}:{func.jname}\x04((({java(t)}) mob_))"
+
+        run = call(f)
+        run = f"mob_ -> {run}" if f.is_async else f"mob_ -> {{ {run}; return null; }}"
+        check = "null"
+        fn = when_function(s.name, node, args[0].arg, method=False)
+        if fn is not None:
+            fn.args.args[0].annotation = args[0].annotation
+            g = fn.func = Func(fn.name, fn, m, static=True, jname=m.unique(fn.name))
+            m.funcs[fn.name] = g
+            check = f"mob_ -> {call(g)}"
+            self.p.compile_func(g)
+        mobs = "".join(f", {q(x)}" for x in everyone)
+        e = E(f"new pythonite.rt.Goals.Kind({q(f'{self.modid}:{n}')}, {priority}, {float(cooldown)}, {str(moves and f.is_async).lower()}, {java(t)}.class, {check}, {run}{mobs})", cls(RT + "Goals$Kind"))
+        self.assign_global(m, s, e, st)
+
+    def goal_wants(self, m, s) -> T:
+        """Which creatures a goal is for: what its function's parameter says, or every Mob."""
+        note = s.args.args[0].annotation if s.args.args else None
+        return self.p.ann(note, m) if note is not None else cls(MC + "world/entity/Mob")
+
+    def shared_goal(self, c: UClass, t: T, x, y) -> str:
+        """The Java for a goal of your own in goals=[...]."""
+        v = x.value(y)
+        if v.type.name != RT + "Goals$Kind":
+            raise CompileError("goals= takes ready-made goals and your own @mod.goal functions", y, 'for example goals=["wander", shout]')
+        g = x.mod.globals.get(getattr(y, "id", ""))
+        named = x.mod.names.get(getattr(y, "id", ""))
+        if g is None and named is not None and named.kind == "from":
+            g = named.data[0].globals.get(named.data[1])
+        if g is not None and hasattr(g, "func"):
+            want = self.goal_wants(g.module, g.node)
+            if not self.ix.is_sub(t, want.name):
+                raise CompileError(f"`{g.name}` is for {show(want)}, and {c.name} is not one", y, f"give it to a class that extends {show(want)}")
+        return f"pythonite.rt.Goals.give(this, this.goalSelector, {v.code});"
 
     def d_item(self, m, f, s, node, kw):
         st, c = self.step(m, s, "an item")
@@ -1561,6 +1616,10 @@ class Decls:
             raise CompileError(f"{c.name} can't have goals", node, "extend Monster, Animal, PathfinderMob or a creature that has them")
         lines = []
         for y in ready:
+            v = None if isinstance(y, ast.Constant) else x.value(y)
+            if v is not None and not isinstance(v.const, str):
+                lines.append(self.shared_goal(c, t, x, y))
+                continue
             name = self.const(x, y, "str", "goals")
             if name not in self.READY_GOALS:
                 raise CompileError(f'there is no goal "{name}"', y, suggest(name, self.READY_GOALS) or "there are: " + ", ".join(self.READY_GOALS) + ". Others you write with @mod.goal.")

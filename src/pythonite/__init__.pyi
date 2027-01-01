@@ -695,9 +695,9 @@ class Menu:
         ```
         """
 class Pen:
-    """Draws an entity in the world. Write def draw(self, pen) in a class with @mod.entity() that extends Entity. It runs for every picture on the screen, so everything moves smoothly."""
+    """Draws in the world. Write def draw(self, pen) in an entity, a projectile, a creature with a model or a block entity. It runs for every picture on the screen, so everything moves smoothly."""
     age: float
-    """How old the entity is, in ticks, with decimals between two ticks. Use it to move and turn things."""
+    """Ticks, with decimals between two ticks. For an entity it counts from when it appears in your game, for a block it is the world's game time. Use it to move and turn things."""
     def __init__(self) -> None: ...
     def move(self, x: float = 0.0, y: float = 0.0, z: float = 0.0) -> Pen:
         """A pen that is somewhere else. This one stays where it is.

@@ -7,3 +7,8 @@ def recipes(test):
     ids = {str(r.id().identifier()) for r in server().recipe_manager.get_recipes()}
     for r in ["ruby_sword", "ruby_torch", "ruby", "ruby_from_smelting", "ruby_from_blasting"]:
         assert "doc:" + r in ids, r
+    FIRST_RUBY.take(p)
+    p.inventory.add(ItemStack(RUBY))
+    p.container_menu.broadcast_changes()
+    SECRET.give(p)
+    assert SECRET.has(p) and not zombie_slayer.has(p)

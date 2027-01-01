@@ -42,6 +42,7 @@ from net.minecraft.world.level.block import Blocks as Blocks
 import com.mojang.serialization
 import java.lang
 import java.util.concurrent
+import net.minecraft.advancements
 import net.minecraft.client
 import net.minecraft.client.gui.screens
 import net.minecraft.client.renderer.blockentity
@@ -50,6 +51,7 @@ import net.minecraft.core
 import net.minecraft.core.particles
 import net.minecraft.gametest.framework
 import net.minecraft.network.chat
+import net.minecraft.resources
 import net.minecraft.server
 import net.minecraft.server.level
 import net.minecraft.world
@@ -178,6 +180,9 @@ class _Container:
 
 class _ContainerDeco:
     def __call__(self, f: _t.Callable[..., object]) -> _Container: ...
+
+class _AdvancementDeco(Advancement):
+    def __call__(self, f: _F) -> _F: ...
 
 class _On:
     """@mod.on.player_join and the other events; @mod.on(SomeFabricEvent.EVENT) for any other one."""
@@ -474,6 +479,30 @@ class Mod:
             item: what to add
             chance: how often it is there, from 0 to 1
             count: how many
+        """
+    def advancement(self, id: str = ..., *, title: str = ..., description: str = ..., icon: _Ingredient = ..., after: Advancement | str = ..., get: _Ingredient | list[_Ingredient] = ..., eat: _Ingredient | list[_Ingredient] = ..., place: _Ingredient | list[_Ingredient] = ..., kill: str | type[Entity] | list[str | type[Entity]] = ..., visit: str | ResourceKey[Biome] | list[str | ResourceKey[Biome]] = ..., enter: str | ResourceKey[World] | list[str | ResourceKey[World]] = ..., any: bool = False, always: bool = False, frame: _t.Literal["task", "goal", "challenge"] = "task", hidden: bool = False, toast: bool = True, announce: bool = True, background: str = "stone", xp: int = 0) -> _AdvancementDeco:
+        """An advancement of your own. Also a decorator: the function runs when a player earns it.
+
+        Args:
+            id: its id; without one it is the variable's or the function's name
+            title: its name in the game
+            description: the text under the name
+            icon: the item shown for it; by default one that fits what it takes
+            after: the advancement it follows: one of yours, or one of the game's such as "story/mine_stone". Without it, it starts a new tab.
+            get: earned by having this item; a list means all of them
+            eat: earned by eating or drinking this
+            place: earned by placing this block
+            kill: earned by killing this creature: "zombie", "#undead" or a class of yours
+            visit: earned by being in this biome
+            enter: earned by going to this dimension: "nether", "end", "overworld" or one of yours
+            any: one of the things listed is enough
+            always: every player has it from the start, without a message; for the start of a tab
+            frame: the shape around the icon; "challenge" has its own sound
+            hidden: not shown until it is earned
+            toast: a notice appears in the corner
+            announce: everyone reads in the chat who earned it
+            background: for the start of a tab: "stone", "adventure", "husbandry", "nether", "end" or a picture in textures/
+            xp: experience points the player gets
         """
     def tag(self, id: str, values: list[_Ingredient] = [], *, kind: _t.Literal["item", "block", "entity_type"] = "item") -> TagKey:
         """A named group. Test it with stack.is_(TAG) or state.is_(TAG).
@@ -961,6 +990,20 @@ class Column:
         """
     def random(self) -> float:
         """A number from 0 to 1, new each time you ask, and the same again when the world is made again."""
+class Advancement:
+    id: net.minecraft.resources.Identifier
+    on_earned: _t.Any
+    @staticmethod
+    def of(name: str) -> Advancement: ...
+    def give(self, player: net.minecraft.world.entity.player.Player) -> None: ...
+    def take(self, player: net.minecraft.world.entity.player.Player) -> None: ...
+    def has(self, player: net.minecraft.world.entity.player.Player) -> bool: ...
+    @staticmethod
+    def earned(holder: net.minecraft.advancements.AdvancementHolder, player: net.minecraft.server.level.ServerPlayer) -> None:
+        """
+        Args:
+            player: the player, on the server
+        """
 def sleep(seconds: float) -> Task[None]:
     """Waits without stopping the game: await sleep(2)
 

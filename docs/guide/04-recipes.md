@@ -66,8 +66,39 @@ mod.loot("entities/zombie", RUBY, chance=0.05)
 
 The first one puts rubies in half of the dungeon chests. The second one makes one in 20 zombies drop one.
 
+## Advancements
+
+```python
+GEMS_TAB = mod.advancement(title="Gems", description="Everything that shines", icon=RUBY, always=True)
+FIRST_RUBY = mod.advancement(title="Shiny!", description="Find a ruby", get=RUBY, after=GEMS_TAB)
+
+
+@mod.advancement(description="Kill a zombie with a full set of nerve", after=FIRST_RUBY, kill="zombie", frame="challenge")
+def zombie_slayer(player):
+    player.give(RUBY, 5)
+    player.tell("Five rubies for you")
+```
+
+An advancement with no `after` starts a new tab in the advancements screen, and `always=True` gives it to everyone from the start. `after` is what it follows: one of yours, or one of the game's such as `after="story/mine_stone"`.
+
+What earns it is `get`, `eat`, `place`, `kill`, `visit` (a biome) or `enter` (a dimension). The icon is chosen to fit unless you give `icon=`, and the title comes from the name unless you give `title=`. A function under `@mod.advancement` runs when a player earns it, which is where rewards go.
+
+For anything else, leave them all out and give it from your code:
+
+```python
+SECRET = mod.advancement(title="Secret word", description="Say it in the chat", after=GEMS_TAB, hidden=True)
+
+
+@mod.on.chat
+def secret_word(player: Player, message: str):
+    if "ruby" in message and not SECRET.has(player):
+        SECRET.give(player)
+```
+
+[The reference](../reference.md#modadvancement) has every option.
+
 ## Anything else in JSON
 
-Advancements, structures and trades are JSON files in Minecraft, with or without a mod. (For enchantments there is [`mod.enchantment`](../cookbook.md#your-own-enchantment). For dimensions and biomes there are [`mod.dimension`](../cookbook.md#your-own-dimension) and [`mod.biome`](../cookbook.md#your-own-biome).) Put them in `resources/data/<your mod>/...` just like in a data pack, and they become part of your jar. The [Minecraft Wiki](https://minecraft.wiki/w/Data_pack) describes every kind, and sites such as [misode.github.io](https://misode.github.io) make them for you.
+Structures, trades and special kinds of advancements are JSON files in Minecraft, with or without a mod. (For enchantments there is [`mod.enchantment`](../cookbook.md#your-own-enchantment). For dimensions and biomes there are [`mod.dimension`](../cookbook.md#your-own-dimension) and [`mod.biome`](../cookbook.md#your-own-biome).) Put them in `resources/data/<your mod>/...` just like in a data pack, and they become part of your jar. The [Minecraft Wiki](https://minecraft.wiki/w/Data_pack) describes every kind, and sites such as [misode.github.io](https://misode.github.io) make them for you.
 
 Next: [Events and commands](05-events-commands.md)

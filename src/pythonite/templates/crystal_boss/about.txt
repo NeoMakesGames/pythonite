@@ -1,3 +1,3 @@
 Crystal Boss
-an altar that wakes a crystal golem: a Blockbench model with animations, a boss bar, a ground slam and flying crystals
+an altar that wakes a crystal golem: a Blockbench model with animations, a boss bar, a ground slam, flying crystals and no place to hide
 group: Creatures and bosses

@@ -67,30 +67,168 @@ You get a spawn egg, and `spawns_in="overworld"` makes them appear at night by t
 
 ## Deciding what it does
 
-A creature's behaviour is a list of *goals*. Smaller numbers are more important:
+A creature's behaviour is a list of *goals*. Name the ready-made ones it should have:
 
+<!-- alone -->
 ```python
 from net.minecraft.world.entity.monster import Monster
-from net.minecraft.world.entity.ai.goal import FloatGoal, MeleeAttackGoal, RandomLookAroundGoal, WaterAvoidingRandomStrollGoal
-from net.minecraft.world.entity.ai.goal.target import NearestAttackableTargetGoal
 
 
-@mod.entity(health=30, damage=4, size=(0.6, 1.4))
+@mod.entity(health=30, damage=4, size=(0.6, 1.4),
+            goals=["swim", "melee", "wander", "look_around", "target_players"])
 class Goblin(Monster):
-    def register_goals(self):
-        self.goal_selector.add_goal(0, FloatGoal(self))
-        self.goal_selector.add_goal(2, MeleeAttackGoal(self, 1.2, False))
-        self.goal_selector.add_goal(5, WaterAvoidingRandomStrollGoal(self, 1.0))
-        self.goal_selector.add_goal(6, RandomLookAroundGoal(self))
-        self.target_selector.add_goal(1, NearestAttackableTargetGoal(self, Player, True))
+    pass
 ```
+
+| Goal | What it does | Number |
+|---|---|---|
+| `swim` | keeps its head above water | 0 |
+| `flee_players` | runs away from players who come close | 1 |
+| `melee` | walks to its target and hits it (needs `damage=`) | 3 |
+| `wander` | walks around | 6 |
+| `watch_players` | looks at a player nearby | 7 |
+| `look_around` | looks here and there | 8 |
+| `fight_back` | makes whoever hurts it its target | 1 |
+| `target_players` | makes a player it sees its target | 2 |
+
+The smaller number wins when two goals want to walk or look. `fight_back` and `target_players` only choose the target, and their numbers count between the two of them. A creature also keeps the goals of what it extends, so a `Zombie` already hunts without any of these.
 
 A creature that is not based on one with its own look is drawn as a person, with the picture `textures/goblin.png` laid out like the zombie's.
 
-You can write goals too:
+## Goals of your own
+
+Put `@mod.goal` above a function that takes the creature. It is then used like Minecraft's goals, in `register_goals`:
+
+<!-- alone -->
+```python
+from net.minecraft.world.entity.monster import Monster
+from net.minecraft.world.entity.ai.goal import FloatGoal, MeleeAttackGoal
+
+
+@mod.goal(cooldown=5, when=lambda mob, words: mob.target is not None)
+def shout(mob, words: str = "Grr!"):
+    mob.name = words
+    mob.world.sound("entity.goat.screaming.ambient", mob, volume=2)
+
+
+@mod.entity(health=30, damage=4)
+class Goblin(Monster):
+    def register_goals(self):
+        self.goal_selector.add_goal(0, FloatGoal(self))
+        self.goal_selector.add_goal(1, shout(self, "Mine!"))
+        self.goal_selector.add_goal(2, MeleeAttackGoal(self, 1.2, False))
+```
+
+`shout(self, "Mine!")` does not shout. It makes the goal for this creature, the same way that `MeleeAttackGoal(self, 1.2, False)` does. What comes after the creature is up to you, and every creature can pass its own values.
+
+For a creature that needs nothing more than a list, put the function in `goals=`. It gets its default values:
+
+<!-- alone -->
+```python
+from net.minecraft.world.entity.monster import Monster
+from net.minecraft.world.entity.animal.pig import Pig
+
+
+@mod.goal(cooldown=5, when=lambda mob: mob.target is not None)
+def shout(mob):
+    mob.world.sound("entity.goat.screaming.ambient", mob, volume=2)
+
+
+@mod.entity(health=30, damage=4, goals=["melee", "wander", "target_players", shout])
+class Goblin(Monster):
+    pass
+
+
+@mod.entity(goals=["wander", "fight_back", shout])
+class LoudPig(Pig):
+    pass
+```
+
+Minecraft's own creatures can have it too. `give` gives it to one creature, and `take` takes it away:
+
+<!-- alone -->
+```python
+from net.minecraft.world.entity.monster.zombie import Zombie
+
+
+@mod.goal
+def glow_at_night(mob):
+    if mob.world.is_dark_outside():
+        mob.add_effect("glowing", 2)
+
+
+@mod.item()
+def lantern_horn(player: Player, world: World):
+    for zombie in player.nearby(16, Zombie):
+        glow_at_night.give(zombie)
+```
+
+A creature keeps what it was given, also after the world is loaded again. With `mobs=`, every creature of those kinds has the goal from the start:
+
+<!-- alone -->
+```python
+@mod.goal(cooldown=8, mobs=["cow", "sheep"])
+def hop(mob):
+    mob.launch(0, 0.5, 0)
+```
+
+A `def` happens at once. An `async def` goes on until it returns, so it can take its time:
+
+<!-- alone -->
+```python
+from net.minecraft.world.entity import PathfinderMob
+
+
+@mod.goal(2, cooldown=4, when=lambda mob: mob.target is not None and mob.distance(mob.target) > 5)
+async def pounce(mob: PathfinderMob):
+    mob.navigation.stop()
+    mob.world.particles("angry_villager", mob, count=5)
+    await sleep(0.5)
+    if mob.target:
+        way = (mob.target.pos - mob.pos).normalize()
+        mob.launch(way.x, 0.5, way.z)
+    await sleep(1)
+```
+
+- The number in `add_goal` says how important it is. For `goals=` and `give` it is the first number of `@mod.goal`, and 2 if you leave that out, which comes before `melee` and `wander`.
+- `when=` says when it may start: a lambda that gets the creature, or the creature and all your values, or the name of a function above. It is not asked again while the goal goes on.
+- `cooldown=` is how many seconds it waits after the end before it can start again. Each creature waits on its own.
+- While an `async` goal goes on, goals with a bigger number don't walk or look around. A goal with a smaller number takes over, and the rest of the function is dropped. With `moves=False` it takes nothing over, and everything else goes on.
+- A goal also ends when the creature dies.
+- The creature is a `Mob`. A type hint such as `mob: PathfinderMob` or `mob: Goblin` says that the goal is only for those.
+- What each creature has to remember goes in [`mod.data`](07-saving.md), because all of them run the same function.
+
+A goal that only one creature has, and that uses its fields, can also be a method of its class. It takes only `self`:
+
+<!-- alone -->
+```python
+from net.minecraft.world.entity.monster import Monster
+
+
+@mod.entity(health=30, damage=4, goals=["melee", "target_players"])
+class Bragger(Monster):
+    boasts: int = 0
+
+    @mod.goal(cooldown=10)
+    def boast(self):
+        self.boasts += 1
+        self.name = f"Bragger, {self.boasts} times"
+```
+
+## Goals of Minecraft
+
+Everything Minecraft's creatures do can be added in `register_goals`, and you can write a `Goal` class with all its methods:
 
 ```python
-from net.minecraft.world.entity.ai.goal import Goal
+from net.minecraft.world.entity.monster import Monster
+from net.minecraft.world.entity.ai.goal import Goal, LeapAtTargetGoal
+
+
+@mod.entity(health=30, damage=4)
+class Goblin(Monster):
+    def register_goals(self):
+        self.goal_selector.add_goal(2, LeapAtTargetGoal(self, 0.4))
+        self.goal_selector.add_goal(3, JumpGoal(self))
 
 
 class JumpGoal(Goal):
@@ -104,8 +242,6 @@ class JumpGoal(Goal):
     def start(self):
         self.goblin.launch(0, 0.6, 0)
 ```
-
-and add it with `self.goal_selector.add_goal(3, JumpGoal(self))`.
 
 ## Your own model and animations
 

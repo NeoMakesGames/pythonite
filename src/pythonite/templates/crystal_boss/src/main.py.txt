@@ -40,19 +40,21 @@ class Shard(Projectile):
         self.world.sound("block.amethyst_block.break", self, volume=1.5)
 
 
-@mod.entity(health=250, damage=10, speed=0.27, knockback_resistance=1, follow_range=48, fireproof=True, boss_bar="blue", color=0x42406A)
+@mod.entity(health=250, damage=10, speed=0.27, knockback_resistance=1, follow_range=64, fireproof=True, boss_bar="blue", color=0x42406A)
 class CrystalGolem(Monster):
     enraged: saved[bool] = False
     wait: int = 60          # ticks until the next special attack
     slamming: int = 0       # ticks until the fists land
+    away: int = 0           # ticks since somebody was close enough to hit
 
     def register_goals(self):
+        self.set_attribute("fall_damage_multiplier", 0)
         self.goal_selector.add_goal(0, FloatGoal(self))
         self.goal_selector.add_goal(2, MeleeAttackGoal(self, 1.0, True))
         self.goal_selector.add_goal(5, WaterAvoidingRandomStrollGoal(self, 0.7))
         self.goal_selector.add_goal(6, LookAtPlayerGoal(self, Player, 16))
         self.target_selector.add_goal(1, HurtByTargetGoal(self))
-        self.target_selector.add_goal(2, NearestAttackableTargetGoal(self, Player, True))
+        self.target_selector.add_goal(2, NearestAttackableTargetGoal(self, Player, False))     # it knows where you hide
 
     def tick(self):
         super().tick()
@@ -70,14 +72,19 @@ class CrystalGolem(Monster):
             if self.slamming == 0:
                 self.slam()
         elif target:
+            self.away = self.away + 1 if self.distance(target) > 5 else 0
+            if self.away > 140:         # seven seconds out of reach: no pillar or wall saves you
+                self.leap(target)
+                return
             self.wait -= 1
             if self.wait <= 0:
                 self.wait = 50 if self.enraged else 90
                 if self.distance(target) < 7:
-                    self.play("slam")
-                    self.slamming = 19          # the moment the fists hit the ground in the animation
+                    self.wind_up()
                 else:
                     self.throw_shards(target)
+        if self.slamming == 0:
+            self.no_gravity = False
 
     def enrage(self):
         self.enraged = True
@@ -96,6 +103,31 @@ class CrystalGolem(Monster):
             shard = self.world.spawn(Shard, start)
             shard.owner = self
             shard.velocity = aim.y_rot(math.radians(i * 10)) * 1.1
+
+    def wind_up(self):
+        self.play("slam")
+        self.slamming = 19          # the moment the fists hit the ground in the animation
+
+    def leap(self, target: LivingEntity):
+        """It bursts into crystals, appears where you are and slams. It hangs in the air while it swings: run!"""
+        world = self.world
+        self.away = 0
+        world.particles("end_rod", self.pos + (0, 2, 0), count=60, spread=0.8, speed=0.2)
+        self.teleport(target.pos)
+        self.no_gravity = True
+        self.velocity = (0, 0, 0)
+        self.smash()
+        world.spawn(Shockwave, self.pos)
+        world.sound("entity.warden.sonic_charge", self, volume=3, pitch=1.4)
+        self.wind_up()
+
+    def smash(self):
+        """Breaks what it would be stuck in. Chests and very hard blocks stay."""
+        world = self.world
+        for p in self.block_pos.offset(-1, 0, -1).box_to(self.block_pos.offset(1, 2, 1)):
+            hardness = world.get_state(p).get_destroy_speed(world, p)
+            if not world.is_air(p) and 0 <= hardness <= 5 and world.get_block_entity(p) is None:
+                world.break_block(p)
 
     def slam(self):
         """Everyone close is hurt and thrown away. Jumping does not help, running does."""
@@ -205,6 +237,17 @@ async def the_altar_wakes_the_golem(test: Test):
     assert golems
     for golem in golems:
         golem.discard()
+
+
+@mod.test
+async def there_is_no_hiding(test: Test):
+    golem = test.world.spawn(CrystalGolem, test.at(1, 1, 1))
+    pig = test.world.spawn("pig", test.at(6, 4, 6))
+    pig.no_gravity = True
+    golem.leap(pig)
+    await ticks(25)
+    assert not pig.is_alive()
+    golem.discard()
 
 
 @mod.test

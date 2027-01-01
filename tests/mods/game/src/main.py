@@ -571,3 +571,49 @@ def a_drawn_block_entity_tells_the_players(test):
     assert isinstance(again, ShelfEntity)
     assert again.item.item == Items.DIAMOND, str(again.item)
     assert again.spot is None, f"None was saved, but {again.spot} came back"
+
+
+# advancements
+COLLECTOR = mod.advancement(title="Collector", description="Get a ruby", get=RUBY)
+BOOKWORM = mod.advancement(after=COLLECTOR)
+REWARDED: list[str] = []
+
+
+@mod.advancement(after=COLLECTOR, kill="zombie", xp=7)
+def zombie_slayer(player):
+    REWARDED.append("zombie")
+
+
+@mod.advancement(after="story/mine_stone", get=[RUBY, "diamond"], enter="nether", any=True)
+def either(player: Player):
+    REWARDED.append("either")
+
+
+SNACK = mod.advancement(after=COLLECTOR, eat="apple")
+mod.advancement("everything_else", after=COLLECTOR, eat="bread", place="stone", visit=["desert", "#is_forest"], frame="challenge")
+mod.advancement("welcome", always=True)
+
+
+@mod.test
+async def advancements(test):
+    p = test_player(test)
+    REWARDED.clear()
+    assert not COLLECTOR.has(p) and not BOOKWORM.has(p)
+    BOOKWORM.give(p)
+    assert BOOKWORM.has(p)
+    BOOKWORM.take(p)
+    assert not BOOKWORM.has(p)
+    p.inventory.add(ItemStack(RUBY))
+    p.container_menu.broadcast_changes()
+    await ticks(2)
+    assert COLLECTOR.has(p), "getting the item did not count"
+    assert either.has(p) and REWARDED == ["either"], f"{REWARDED}"
+    zombie = test.world.spawn("zombie", test.at(1, 2, 3))
+    zombie.hurt_server(test.world, test.world.damage_sources().player_attack(p), 100)
+    await ticks(2)
+    assert zombie_slayer.has(p), "killing did not count"
+    assert REWARDED == ["either", "zombie"], f"{REWARDED}"
+    zombie_slayer.give(p)
+    assert len(REWARDED) == 2, "earned twice"
+    ItemStack("apple").finish_using_item(test.world, p)
+    assert SNACK.has(p), "eating did not count"

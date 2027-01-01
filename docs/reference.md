@@ -133,6 +133,26 @@ It is drawn like its parent. For another model or renderer, write the renderer c
 | `mod.loot(table, item, chance=1, count=1)` | `"chests/simple_dungeon"`, `"entities/zombie"`, `"blocks/grass_block"`... |
 | `mod.tag(id, values, kind="item")` | `kind` can be `"block"` or `"entity_type"`. Test with `stack.is_(TAG)`, `state.is_(TAG)` or `is_("#planks")` |
 
+## mod.advancement
+
+`mod.advancement(id, title=..., description=..., icon=ITEM, after=PARENT)`. Without `after` it starts a new tab, with `background="stone"` (or `"adventure"`, `"husbandry"`, `"nether"`, `"end"`, or a picture in `textures/`). It also takes `frame="task"` (`"goal"`, `"challenge"`), `hidden=False`, `toast=True`, `announce=True` and `xp=0`.
+
+What earns it (each takes one thing or a list):
+
+| | |
+|---|---|
+| `get=ITEM` | has it in the inventory; `"#planks"` works |
+| `eat=ITEM` | eats or drinks it |
+| `place=BLOCK` | places it |
+| `kill="zombie"` | kills it; `"#undead"` or a class of yours works |
+| `visit="desert"` | is in that biome; `"#is_forest"` or a biome of yours works |
+| `enter="nether"` | goes there; `"end"`, `"overworld"` or a dimension of yours |
+| `always=True` | every player has it from the start |
+
+All of what is listed is needed, or one of it with `any=True`. With none of them, only your code gives it.
+
+`@mod.advancement(...)` above `def name(player):` runs the function when a player earns it. `NAME.give(player)`, `NAME.take(player)` and `NAME.has(player)` work with all of them.
+
 ## Sounds, tabs and ids
 
 `mod.sound("roar")` uses `sounds/roar.ogg`; `files=["roar1", "roar2"]` picks one at random, and `subtitle="A roar"` is for players who can't hear it. Play it with `world.sound(ROAR, pos)`.
@@ -218,7 +238,7 @@ Any event of the Fabric API: `@mod.on(ServerTickEvents.END_SERVER_TICK)`. There 
 
 ## mod.data
 
-`MANA = mod.data("mana", 100, saved=True, synced=False, keep_on_death=True)` or `mod.data("home", type=BlockPos)`.
+`MANA = mod.data("mana", 100, saved=True, synced=False, keep_on_death=True)` or `mod.data("home", type=BlockPos)`. Without a value it starts as `0`, `0.0`, `False`, `""` or an empty list or dict. `BlockPos`, `ItemStack` and other objects start as `None`, as does any `type=X | None`. `Storage` needs a value.
 
 `MANA[x]` reads and writes it, and `MANA.reset(x)` forgets it. `x` is a player, entity, world, chunk or block entity. It can hold `int`, `long`, `float`, `str`, `bool`, `BlockPos`, `ItemStack`, `Storage`, any game class that has a `CODEC`, and lists and dicts (with `str` keys) of them.
 
@@ -226,7 +246,7 @@ When you change something *inside* a list or dict (`FRIENDS[p].append("Ann")`), 
 
 ## Block entities
 
-`class XEntity(BlockEntity):` with `name: saved[type] = value` fields, used with `mod.block(entity=XEntity)`. `def tick(self)` runs on every tick, on the server. Each class belongs to one block.
+`class XEntity(BlockEntity):` with `name: saved[type] = value` fields, used with `mod.block(entity=XEntity)`. A saved field without a value starts like `mod.data` does. `def tick(self)` runs on every tick, on the server. Each class belongs to one block.
 
 `Storage(27)` has slots for items. With 9, 18, 27, 36, 45 or 54 of them `open(player, title)` shows it as a chest; any other number is for a [container](#modcontainer). It has `open(player, title)`, `get_item(i)`, `set_item(i, stack)`, `add_item(stack)`, `count_item(item)`, `is_empty()`, `clear_content()`.
 

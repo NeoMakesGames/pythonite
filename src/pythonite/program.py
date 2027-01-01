@@ -130,6 +130,30 @@ def zero(t: T):
     return {"boolean": "false", "double": "0.0", "float": "0f", "long": "0L"}.get(t.name, "0") if t.kind == "prim" else "null"
 
 
+def empty(t: T):
+    """The value a stored value starts with when it was given none: 0, False, "", or a new list or dict.
+    None for other types, which can be None."""
+    if t.name in (LIST, MAP):
+        return f"new java.util.{'ArrayList' if t.name == LIST else 'LinkedHashMap'}<>()"
+    return {"java/lang/Integer": "0", "java/lang/Long": "0L", "java/lang/Double": "0.0", "java/lang/Float": "0f",
+            "java/lang/Boolean": "false", "java/lang/String": '""'}.get(t.name)
+
+
+def optional(ann) -> bool:
+    """Whether a type hint allows None: `X | None`, `Optional[X]`, also inside saved[...]."""
+    if isinstance(ann, ast.Constant) and isinstance(ann.value, str):
+        try:
+            ann = ast.parse(ann.value, mode="eval").body
+        except SyntaxError:
+            return False
+    if isinstance(ann, ast.BinOp):
+        return any(isinstance(x, ast.Constant) and x.value is None or optional(x) for x in (ann.left, ann.right))
+    if isinstance(ann, ast.Subscript):
+        name = getattr(ann.value, "id", getattr(ann.value, "attr", ""))
+        return name == "Optional" or name == "saved" and optional(ann.slice)
+    return False
+
+
 def widen_local(t: T) -> T:
     return DOUBLE if t == FLOAT else INT if t.kind == "prim" and t.name in ("byte", "short") else t
 
@@ -233,6 +257,7 @@ class UClass:
     config: bool = False
     shown: bool = False                             # a block entity that players see: its saved fields are sent to them
     uses: list = field(default_factory=list)
+    nullable: set = field(default_factory=set)      # saved fields typed `| None`, which start as None
 
     @property
     def jname(self):
@@ -516,6 +541,11 @@ class Program:
                 pass
             else:
                 raise CompileError("only methods and fields can be written directly in a class", s)
+        for s in node.body:       # a Storage with no size would be None, and crash the game when the block is placed
+            if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name) and s.value is None and not c.init:
+                t, _, static, saved = c.fields[s.target.id]
+                if saved and not static and t.name == RT + "Storage" and s.target.id not in c.nullable:
+                    raise CompileError("say how many slots it has", s, f"for example `{s.target.id}: saved[Storage] = Storage(27)`")
         if c.enum:
             vt = {widen_local(ctx.value(v).type) for _, v in c.enum}
             info.fields["value"] = Field("value", PUBLIC, vt.pop() if len(vt) == 1 else OBJECT, c.jname)
@@ -579,6 +609,8 @@ class Program:
         if old and old[0].flags & (PUBLIC | PROTECTED) and not old[0].static and not static:
             raise CompileError(f"`{n}` already exists in {simple(old[0].owner)}", node, f"choose another name, or set the existing one in __init__ with self.{n} = ...")
         c.fields[n] = (t, value, static, saved)
+        if saved and optional(node.annotation):
+            c.nullable.add(n)
         c.info.fields[n] = Field(n, PUBLIC | (STATIC if static else 0), t, c.jname)
 
     def find_override(self, c, name, n, node):

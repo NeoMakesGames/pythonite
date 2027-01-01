@@ -30,6 +30,11 @@ class CounterEntity(BlockEntity):
     count: saved[int] = 0
     label: saved[str] = "none"
     marks: saved[list[int]] = []
+    names: saved[list[str]]
+    scores: saved[dict[str, int]]
+    nick: saved[str]
+    maybe: saved[str | None]
+    level_seen: saved[int | None]
     ticks_alive: int = 0
 
     def tick(self):
@@ -56,6 +61,15 @@ mod.loot("chests/simple_dungeon", RUBY, chance=0.5)
 MANA = mod.data("mana", 100, synced=True)
 FRIENDS = mod.data("friends", [], type=list[str])
 HOME = mod.data("home", type=BlockPos)
+PETS = mod.data("pets", type=list[str])
+POINTS = mod.data("points", type=dict[str, int], synced=True)
+KILLS = mod.data("kills", type=int, synced=True)
+TICKS = mod.data("ticks", type=long)
+SPEED = mod.data("speed", type=float)
+FLYING = mod.data("flying", type=bool)
+TITLE = mod.data("title", type=str)
+BEST = mod.data("best", type=int | None)
+NOTE = mod.data("note", type=Optional[str])
 
 grown = 0
 hurt_log: list[str] = []
@@ -287,6 +301,14 @@ def blocks(test):
     again = BlockEntity.load_static(p, be.get_block_state(), saved_tag, w.registry_access())
     assert isinstance(again, CounterEntity)
     assert again.count == 4 and again.marks == [2, 2] and again.label == "none"
+    # saved lists and dicts without a value start empty, and are loaded again
+    assert again.names == [] and again.scores == {}
+    assert again.nick == "" and again.maybe is None and again.level_seen is None
+    be.names.append("Ann")
+    be.scores["Ann"] = 3
+    filled = BlockEntity.load_static(p, be.get_block_state(), be.save_with_full_metadata(w.registry_access()), w.registry_access())
+    assert isinstance(filled, CounterEntity)
+    assert filled.names == ["Ann"] and filled.scores == {"Ann": 3}
     q = test.at(2, 2, 2)
     w.set_block(q, "minecraft:oak_planks")
     assert w.get_block(q) == "minecraft:oak_planks" and w.get_block(q) in (Blocks.STONE, Blocks.OAK_PLANKS)
@@ -348,6 +370,17 @@ async def items(test):
     assert FRIENDS[p] == ["Ann"] and HOME[p] is None
     HOME[p] = p.block_pos
     assert HOME[p] == p.block_pos
+    assert PETS[p] == [] and POINTS[p] == {}
+    PETS[p].append("cat")
+    POINTS[p]["cat"] = 2
+    assert PETS[p] == ["cat"] and POINTS[p] == {"cat": 2}
+    assert KILLS[p] == 0 and TICKS[p] == 0 and SPEED[p] == 0.0 and FLYING[p] == False and TITLE[p] == ""
+    assert BEST[p] is None and NOTE[p] is None
+    KILLS[p] += 1
+    TICKS[p] += 1
+    SPEED[p] += 0.5
+    TITLE[p] += "hero"
+    assert KILLS[p] == 1 and TICKS[p] == 1 and SPEED[p] == 0.5 and TITLE[p] == "hero"
     assert RUBY in GEMS_items(test)
 
 
@@ -538,3 +571,49 @@ def a_drawn_block_entity_tells_the_players(test):
     assert isinstance(again, ShelfEntity)
     assert again.item.item == Items.DIAMOND, str(again.item)
     assert again.spot is None, f"None was saved, but {again.spot} came back"
+
+
+# advancements
+COLLECTOR = mod.advancement(title="Collector", description="Get a ruby", get=RUBY)
+BOOKWORM = mod.advancement(after=COLLECTOR)
+REWARDED: list[str] = []
+
+
+@mod.advancement(after=COLLECTOR, kill="zombie", xp=7)
+def zombie_slayer(player):
+    REWARDED.append("zombie")
+
+
+@mod.advancement(after="story/mine_stone", get=[RUBY, "diamond"], enter="nether", any=True)
+def either(player: Player):
+    REWARDED.append("either")
+
+
+SNACK = mod.advancement(after=COLLECTOR, eat="apple")
+mod.advancement("everything_else", after=COLLECTOR, eat="bread", place="stone", visit=["desert", "#is_forest"], frame="challenge")
+mod.advancement("welcome", always=True)
+
+
+@mod.test
+async def advancements(test):
+    p = test_player(test)
+    REWARDED.clear()
+    assert not COLLECTOR.has(p) and not BOOKWORM.has(p)
+    BOOKWORM.give(p)
+    assert BOOKWORM.has(p)
+    BOOKWORM.take(p)
+    assert not BOOKWORM.has(p)
+    p.inventory.add(ItemStack(RUBY))
+    p.container_menu.broadcast_changes()
+    await ticks(2)
+    assert COLLECTOR.has(p), "getting the item did not count"
+    assert either.has(p) and REWARDED == ["either"], f"{REWARDED}"
+    zombie = test.world.spawn("zombie", test.at(1, 2, 3))
+    zombie.hurt_server(test.world, test.world.damage_sources().player_attack(p), 100)
+    await ticks(2)
+    assert zombie_slayer.has(p), "killing did not count"
+    assert REWARDED == ["either", "zombie"], f"{REWARDED}"
+    zombie_slayer.give(p)
+    assert len(REWARDED) == 2, "earned twice"
+    ItemStack("apple").finish_using_item(test.world, p)
+    assert SNACK.has(p), "eating did not count"

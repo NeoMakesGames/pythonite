@@ -10,12 +10,12 @@ import re
 from . import names as N
 from .assets import png, Assets, color_for, cube, icon, swirl
 from .versions import compare
-from . import worldgen
+from . import advancements, worldgen
 from .errors import CompileError, suggest
 from .exprs import (BLOCK, BLOCKPOS, Ctx, ENTITYTYPE, HOLDER, IDENT, ITEM, ITEMSTACK, PY, RESULT, STATE, EFFECT, Holder, guard, located)
 from .index import (ABSTRACT, BOOL, DOUBLE, FINAL, INT, LIST, LONG, MAP, NULL, OBJECT, PRIVATE, PUBLIC, STATIC, STRING, UNKNOWN, VOID,
                     ClassInfo, Method, T, box, cls, descriptor, erase, java, show, simple)
-from .program import (E, Func, Global, Module, Program, TASK, UClass, camel, erase_var, ident, q, sig, widen_local, listing)
+from .program import (E, Func, Global, Module, Program, TASK, UClass, camel, erase_var, ident, q, sig, widen_local, listing, empty, optional)
 from .scope import analyse
 
 RT, MC = N.RT, N.MC
@@ -121,6 +121,8 @@ class Decls:
         self.biomes: set = set()      # "mod:name" of each mod.biome
         self.lands: dict = {}         # "mod:biome" -> (Java for its shape, or None; its layers, or None)
         self.dimensions: set = set()  # and of each mod.dimension
+        self.advancements: set = set()  # and of each mod.advancement
+        self.entities: dict = {}      # class -> "mod:name" of each @mod.entity
         self.active: list[Ctx] = []
 
     # ================================================================== reading files
@@ -158,7 +160,7 @@ class Decls:
                     f.remote = k
                 if k.startswith("on_") and isinstance(getattr(d.func if isinstance(d, ast.Call) else d, "value", None), ast.Name):
                     self.handlers.add((d.value.id if not isinstance(d, ast.Call) else d.func.value.id, k))
-                if self.mod_part(m, d)[0] in ("item", "block", "effect", "key", "container"):
+                if self.mod_part(m, d)[0] in ("item", "block", "effect", "key", "container", "advancement"):
                     del m.funcs[s.name]     # the name now means the item, not the function
                     g = m.globals[s.name] = Global(s.name, s, m, jname=m.unique(s.name))
                     g.func = f
@@ -315,8 +317,8 @@ class Decls:
         try:
             s = g.node
             if hasattr(g, "func"):
-                k, call = next(x for x in (self.mod_part(g.module, d) for d in s.decorator_list) if x[0] in ("item", "block", "effect", "key", "container"))
-                g.type = {"item": cls(RT + "EasyItem"), "block": cls(RT + "EasyBlock"), "effect": cls(HOLDER, cls(EFFECT)), "key": cls(MC + "client/KeyMapping"), "container": cls(RT + "EasyContainer$Kind")}[k]
+                k, call = next(x for x in (self.mod_part(g.module, d) for d in s.decorator_list) if x[0] in ("item", "block", "effect", "key", "container", "advancement"))
+                g.type = {"item": cls(RT + "EasyItem"), "block": cls(RT + "EasyBlock"), "effect": cls(HOLDER, cls(EFFECT)), "key": cls(MC + "client/KeyMapping"), "container": cls(RT + "EasyContainer$Kind"), "advancement": cls(advancements.KIND)}[k]
                 if k == "container":
                     return
                 self.ids[f"\x03{g.module.name}:{g.jname}\x04"] = f"{self.modid}:{call.args[0].value if isinstance(call, ast.Call) and call.args and isinstance(call.args[0], ast.Constant) else g.name.lower()}"
@@ -353,8 +355,8 @@ class Decls:
     # ================================================================== mod.x
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
-             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal")
-    DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "on")
+             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal", "advancement")
+    DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "on", "advancement")
 
     def mod_attr(self, ctx, name, n) -> E:
         if name in self.CALLS:
@@ -435,6 +437,8 @@ class Decls:
                 raise CompileError(f"there is no item \"{v}\"", n, suggest(v[10:], self.ix.ids["item"]))
             return v
         e = ctx.value(n)
+        if self.ids.get(e.code) in self.advancements and e.type.name == advancements.KIND:
+            raise CompileError(f"{what} should be an item or block, not an advancement", n)
         if self.ids.get(e.code):
             return self.ids[e.code]
         r = re.fullmatch(r"net\.minecraft\.world\.(?:item\.Items|level\.block\.Blocks)\.(\w+)", e.code)
@@ -835,9 +839,7 @@ class Decls:
         layers = self.biome_layers(ctx, a)
         ores = self.biome_ores(ctx, a)
         a.done()
-        if self.game is None:
-            self.game = worldgen.Game(self.a.game_jar)
-        worldgen.biome(self.a, self.game, n, like, looks, mobs, node)
+        worldgen.biome(self.a, self.the_game(), n, like, looks, mobs, node)
         if ores:
             worldgen.biome_ores(self.a, n, ores, [b for b, _ in layers or []], self.before("26.3"))
         if shape or layers:
@@ -1073,6 +1075,18 @@ class Decls:
             return int(v.lstrip("#"), 16)
         return v
 
+    def the_game(self) -> worldgen.Game:
+        """The game's own JSON files."""
+        if self.game is None:
+            self.game = worldgen.Game(self.a.game_jar)
+        return self.game
+
+    def m_advancement(self, ctx, node, kw):
+        n = advancements.create(self, ctx, node, kw, Args)
+        code = f"pythonite.rt.Advancement.of({q(n)})"
+        self.ids[code] = f"{self.modid}:{n}"
+        return E(code, cls(advancements.KIND))
+
     # ------------------------------------------------------------------ recipes and other data
 
     def recipe(self, a, node, out, body):
@@ -1201,7 +1215,14 @@ class Decls:
         saved, synced, keep = a.const("saved", "bool", True), a.const("synced", "bool", False), a.const("keep_on_death", "bool", True)
         a.done()
         self.claim("data value", n, node)
-        d = ctx.coerce(ctx.expr(dn, t), box(t), dn) if dn is not None else "null"
+        if dn is not None:
+            d = ctx.coerce(ctx.expr(dn, t), box(t), dn)
+        elif optional(tn):
+            d = "null"
+        elif t.name == RT + "Storage":
+            raise CompileError("say how many slots it has", node, f'for example mod.data("{n}", Storage(27))')
+        else:
+            d = empty(box(t)) or "null"
         return E(f"new pythonite.rt.Data<{java(box(t))}>({q(n)}, () -> {d}, {self.codec(t, node) if saved or synced else 'null'}, {str(saved).lower()}, {str(synced).lower()}, {str(keep).lower()})", cls(RT + "Data", box(t)))
 
     # ================================================================== decorators on functions
@@ -1330,6 +1351,12 @@ class Decls:
         n = self.path_name(Args(self, c, node, kw, ["id"], "mod.block"), node)
         code = self.assign_global(m, s, self.m_block(c, node, kw, (n, s.name, "pythonite.rt.EasyBlock::new", cls(RT + "EasyBlock"))), st)
         st.lines.append((0, f"{code}.on_use = {self.handler(c, f, cls(RT + 'EasyBlock$Use'), s, 'net.minecraft.world.InteractionResult.SUCCESS')};", s.lineno))
+
+    def d_advancement(self, m, f, s, node, kw):
+        st, c = self.step(m, s, "an advancement")
+        code = self.assign_global(m, s, self.m_advancement(c, node, self.named(s, node, kw)), st)
+        st.lines.append((0, f"{code}.on_earned = {self.handler(c, f, cls(advancements.KIND + '$Earned'), s)};", s.lineno))
+        advancements.earned_hook(self, m, f, s)
 
     def d_effect(self, m, f, s, node, kw):
         st, c = self.step(m, s, "an effect")
@@ -1703,6 +1730,7 @@ class Decls:
         n = a.const("id", "str") or snake(c.name)
         self.check_id(n, node)
         self.claim("entity", n, node)
+        self.entities[c.jname] = f"{self.modid}:{n}"
         monster = self.ix.is_sub(t, MC + "world/entity/monster/Enemy")
         model = a.const("model", "str")
         if model is None and self.a.blockbench(n):

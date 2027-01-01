@@ -287,6 +287,30 @@ GROVES = mod.dimension("ruby_groves", biome=RUBY_GROVE, sky="#ff6a6a")
 
 It takes `sky=`, `fog=`, `water=`, `grass=`, `leaves=` and `mobs=False`. A dimension can mix it with others: `biome=[RUBY_GROVE, "plains"]`. Your ores turn up in it too.
 
+### Your own portal
+
+A portal takes players into a dimension without a command:
+
+```python
+mod.portal(GROVES, frame=RUBY_BLOCK)
+```
+
+Build an upright frame of ruby blocks like the nether's (at least 2 wide and 3 high inside, no corners needed), use flint and steel on it, and walk in. A matching portal is made on the other side, and it leads back to the overworld.
+
+The frame can have your own shape, and your own item can light it. Draw the shape as rows of text, top row first: `#` is the `frame=` block, a dot is where the portal appears, a space can be anything, and `key=` gives other letters their block:
+
+```python
+mod.portal("nether", frame=Blocks.DEEPSLATE_BRICKS, light=RUBY, id="ruby_arch",
+           shape=[" #G# ",
+                  "#...#",
+                  "#...#",
+                  "#...#",
+                  "#####"],
+           key={"G": Blocks.GLOWSTONE}, color="#ff2040")
+```
+
+With `flat=True` the shape lies on the ground, as the end's portal does. `to=` is your dimension, `"nether"` or `"end"`. The portal's picture is made from `color=`; to draw your own, save it as `textures/block/<id>.png`. The id is the dimension's name plus `_portal` unless you write `id=`.
+
 ### Your own terrain
 
 Write a function that builds one column of the world, and pass it as `terrain=`:

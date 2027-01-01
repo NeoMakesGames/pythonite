@@ -388,6 +388,24 @@ class Mod:
         RUBY_WORLD = mod.dimension("ruby_world", biome="cherry_grove", sky="#ff6a6a")
         ```
         """
+    def portal(self, to: ResourceKey[World] | str, *, frame: _Ingredient, light: _Ingredient = "flint_and_steel", shape: list[str] = ..., key: dict[str, _Ingredient] = ..., flat: bool = False, color: str | int = ..., id: str = ..., name: str = ...) -> None:
+        """A portal to a dimension. Players build the frame, light it and walk in; in the dimension it leads back to the overworld.
+
+        Args:
+            to: your dimension, "nether" or "end"
+            frame: the block the frame is built of
+            light: the item that lights it when used on the frame
+            shape: the frame as rows of text, top first: # the frame block, a dot where the portal is, a space for anything. Without it, any upright rectangle like the nether's
+            key: other letters in shape, such as {"G": Blocks.GLOWSTONE}
+            flat: True, and the shape lies on the ground, as the end's portal does
+            color: color of the portal, such as "#ff2040"
+            id: its id; made from the dimension's if you leave it out
+            name: what players see
+
+        ```python
+        mod.portal(RUBY_WORLD, frame=RUBY_BLOCK)
+        ```
+        """
     def shaped(self, result: _Ingredient, pattern: list[str], key: dict[str, _Ingredient], *, count: int = 1, id: str = ...) -> None:
         """A crafting recipe with a shape.
 

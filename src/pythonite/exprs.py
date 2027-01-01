@@ -719,6 +719,11 @@ class Ctx:
             if k[0] == "nested":
                 raise CompileError(f"`{k[1].name}` needs a type hint on each parameter before it can be called directly", n)
             raise CompileError("give this function a name before calling it", n)
+        if f.kind == "value" and f.type.kind == "class" and f.type.name == RT + "Goals$Kind":
+            factory = self.prog.decls.goal_factories.get(f.code)
+            if factory is None:
+                raise CompileError("call a @mod.goal by its own name", n, "for example shout(self)")
+            return self.call_user(factory, n, kw)
         if f.kind == "value":
             m = self.ix.functional(f.type) if f.type.kind == "class" else None
             if m is None:

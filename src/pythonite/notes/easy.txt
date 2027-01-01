@@ -245,7 +245,7 @@ entity: A creature, above a class that extends Monster, Zombie, Animal, Pig... O
   tab: the creative tab of the egg
   goals: ready-made things it does, such as ["swim", "wander", "look_around"]. Your own you write with @mod.goal.
 goal: Something creatures do: above a function that takes the creature, or above a method of a creature's class. A def happens at once, and an async def goes on until it returns.
-  > @mod.goal(cooldown=5, when=lambda mob: mob.target is not None)
+  > self.goal_selector.add_goal(2, shout(self))
   priority: Smaller is more important. melee is 3 and wander is 6.
   when: it starts only while this is True: a lambda that gets the creature, or the name of a function or method
   cooldown: seconds after it ends before it can start again

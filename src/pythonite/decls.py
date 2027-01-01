@@ -5,6 +5,7 @@ Each `mod.x(...)` becomes one line of Java that registers something, plus the JS
 from __future__ import annotations
 
 import ast
+import copy
 import re
 
 from . import names as N
@@ -134,6 +135,8 @@ class Decls:
         self.channels: list = []
         self.python: list[Func] = []
         self.tests: list = []
+        self.goal_factories: dict = {}   # Java code of a @mod.goal -> the function behind shout(self)
+        self.goal_needs: dict = {}       # the same -> parameters without a default, after the creature
         self.java_files: dict[str, str] = {}
         self.mixin_classes: dict[str, dict] = {}
         self.fields: dict = {}        # extra static fields: (module, name) -> T
@@ -185,6 +188,8 @@ class Decls:
                     del m.funcs[s.name]     # the name now means the item, not the function
                     g = m.globals[s.name] = Global(s.name, s, m, jname=m.unique(s.name))
                     g.func = f
+                    if self.mod_part(m, d)[0] == "goal":
+                        self.goal_funcs(m, s, d, g)
         elif isinstance(s, ast.ClassDef):
             c = UClass(s.name, s, m)
             c.info = ClassInfo(c.jname, PUBLIC, user=c)
@@ -1478,8 +1483,85 @@ class Decls:
         st.lines.append((0, f"{code} = {e.code};", s.lineno))
         return code
 
+    def goal_funcs(self, m, s, d, g):
+        """A @mod.goal can be used as Minecraft's goals are: self.goal_selector.add_goal(2, shout(self)).
+
+        For that, functions are written next to it: one makes the Goal for a creature, and one is its when=."""
+        args = s.args.args
+        if not args or s.args.vararg or s.args.kwarg or s.args.kwonlyargs or s.args.posonlyargs:
+            return          # d_goal says what is wrong
+        names = [a.arg for a in args]
+        needs = names[1:len(names) - len(s.args.defaults)] if len(s.args.defaults) < len(names) else []
+        mob = [cls(MC + "world/entity/Mob")] if args[0].annotation is None else None
+
+        def add(suffix, fn):
+            name = s.name + suffix
+            x = fn.func = Func(name, fn, m, static=True, jname=m.unique(name))
+            x.hint_params = mob
+            m.funcs[name] = x
+
+        def function(suffix, arguments, body):
+            fn = ast.parse(f"def {s.name}{suffix}():\n return 0").body[0]
+            fn.args = arguments
+            for x in ast.walk(fn.body[0]):
+                ast.copy_location(x, d)
+            ast.copy_location(fn, d)
+            fn.body[0].value = body
+            add(suffix, fn)
+
+        def load(x):
+            return ast.Name(x, ast.Load())
+
+        def call(what, passed):
+            return ast.Call(what, [load(x) for x in passed], [])
+
+        def nothing(body):
+            return ast.Lambda(ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]), body)
+
+        def place(tree):
+            for x in ast.walk(tree):
+                ast.copy_location(x, d)
+            return tree
+
+        g.func.hint_params = mob
+        m.funcs[s.name + "__do"] = g.func
+        check = ast.Constant(True)
+        when = next((k.value for k in d.keywords if k.arg == "when"), None) if isinstance(d, ast.Call) else None
+        if when is not None and not (isinstance(when, ast.Constant) and when.value is None):
+            own = copy.deepcopy(s.args)
+            own.defaults = []
+            passed = names
+            if isinstance(when, ast.Lambda) and len(when.args.args) in (1, len(names)):
+                for x, y in zip(own.args, when.args.args):
+                    x.arg = y.arg
+                test = when.body
+            elif isinstance(when, ast.Name):
+                other = m.funcs.get(when.id)
+                if other is None or len(other.node.args.args) == 1:
+                    passed = names[:1]
+                test = place(call(load(when.id), [own.args[i].arg for i in range(len(passed))]))
+            else:
+                raise CompileError("`when` is a lambda or the name of a function", when, f"for example when=lambda {names[0]}: {names[0]}.target is not None")
+            yes = place(ast.IfExp(ast.Constant(False), ast.Constant(True), ast.Constant(False)))
+            yes.test = test
+            function("__when", own, yes)
+            check = call(load(s.name + "__when"), names)
+        make = "make_ongoing" if isinstance(s, ast.AsyncFunctionDef) else "make_once"
+        body = place(ast.Call(ast.Attribute(load(s.name), make, ast.Load()),
+                              [load(names[0]), nothing(check), nothing(call(load(s.name + "__do"), names))], []))
+        function("__goal", copy.deepcopy(s.args), body)
+        code = f"\x03{m.name}:{g.jname}\x04"
+        self.goal_factories[code] = m.funcs[s.name + "__goal"]
+        self.goal_needs[code] = needs
+        if not needs:
+            first = copy.deepcopy(s.args)
+            first.args, first.defaults = first.args[:1], []
+            function("__own", first, place(call(load(s.name + "__goal"), names[:1])))
+
     def d_goal(self, m, f, s, node, kw):
         """A goal on its own, which any creature can be given."""
+        # what goal_funcs wrote is only worth compiling if this goal is all right
+        written = {k: m.funcs.pop(k) for k in (s.name + x for x in ("__do", "__when", "__goal", "__own")) if k in m.funcs}
         st, c = self.step(m, s, "a goal")
         a = Args(self, c, node, kw, ["priority"], "mod.goal")
         priority, cooldown, moves = a.const("priority", "int", 2), a.const("cooldown", "float", 0), a.const("moves", "bool", True)
@@ -1487,33 +1569,30 @@ class Decls:
         everyone = [advancements.creature(self, c, y) for y in a.const("mobs", "list", ())]
         a.done()
         args = s.args.args
-        if len(args) != 1:
-            raise CompileError("a goal takes one thing, the creature", s, f"write def {s.name}(mob):")
+        if not args:
+            raise CompileError("a goal takes the creature first", s, f"write def {s.name}(mob):")
         t = self.goal_wants(m, s)
         if not self.ix.is_sub(t, MC + "world/entity/Mob"):
             raise CompileError("only creatures have goals", args[0], f"write def {s.name}(mob): or a creature class such as PathfinderMob")
         n = self.check_id(s.name.lower(), s)
         self.claim("goal", n, s)
-
-        def call(func):
-            func.hint_params = [t]
+        g = m.globals[s.name]
+        needs = self.goal_needs.get(f"\x03{m.name}:{g.jname}\x04", [])
+        if needs and everyone:
+            raise CompileError(f"`mobs=` can't know what `{needs[0]}` should be", s, f"give `{needs[0]}` a default value")
+        own = "null"
+        m.funcs.update(written)
+        for suffix in ("__do", "__when", "__goal", "__own"):
+            func = m.funcs.get(s.name + suffix)
+            if func is None:
+                continue
             self.p.signature(func)
-            c.uses.append((func.key, s))
             self.p.return_type(func)
-            return f"\x03{func.module.name}:{func.jname}\x04((({java(t)}) mob_))"
-
-        run = call(f)
-        run = f"mob_ -> {run}" if f.is_async else f"mob_ -> {{ {run}; return null; }}"
-        check = "null"
-        fn = when_function(s.name, node, args[0].arg, method=False)
-        if fn is not None:
-            fn.args.args[0].annotation = args[0].annotation
-            g = fn.func = Func(fn.name, fn, m, static=True, jname=m.unique(fn.name))
-            m.funcs[fn.name] = g
-            check = f"mob_ -> {call(g)}"
-            self.p.compile_func(g)
+            if suffix == "__own":
+                c.uses.append((func.key, s))
+                own = f"mob_ -> \x03{m.name}:{func.jname}\x04((({java(t)}) mob_))"
         mobs = "".join(f", {q(x)}" for x in everyone)
-        e = E(f"new pythonite.rt.Goals.Kind({q(f'{self.modid}:{n}')}, {priority}, {float(cooldown)}, {str(moves and f.is_async).lower()}, {java(t)}.class, {check}, {run}{mobs})", cls(RT + "Goals$Kind"))
+        e = E(f"new pythonite.rt.Goals.Kind({q(f'{self.modid}:{n}')}, {priority}, {float(cooldown)}, {str(moves and f.is_async).lower()}, {java(t)}.class, {own}{mobs})", cls(RT + "Goals$Kind"))
         self.assign_global(m, s, e, st)
 
     def goal_wants(self, m, s) -> T:
@@ -1531,6 +1610,9 @@ class Decls:
         if g is None and named is not None and named.kind == "from":
             g = named.data[0].globals.get(named.data[1])
         if g is not None and hasattr(g, "func"):
+            needs = self.goal_needs.get(f"\x03{g.module.name}:{g.jname}\x04")
+            if needs:
+                raise CompileError(f"`{g.name}` needs `{needs[0]}`", y, f"add it in register_goals: self.goal_selector.add_goal(2, {g.name}(self, ...))")
             want = self.goal_wants(g.module, g.node)
             if not self.ix.is_sub(t, want.name):
                 raise CompileError(f"`{g.name}` is for {show(want)}, and {c.name} is not one", y, f"give it to a class that extends {show(want)}")

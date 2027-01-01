@@ -16,15 +16,19 @@ def bleeding(entity: LivingEntity, level: int):
 
 @mod.goal(cooldown=2, moves=False, when=lambda mob: mob.on_ground())
 def jump_for_joy(mob: Mob):
-    """A goal of your own. Put it in goals= of any creature, or give it to one with jump_for_joy.give(mob)."""
+    """A goal of your own. jump_for_joy(self) makes it for a creature, in register_goals."""
     if random.random() < 0.5:
         mob.launch(0, 0.5, 0)
 
 
 @mod.entity(health=30, damage=4, speed=0.3, size=(0.6, 1.4), spawns_in="overworld",
-            goals=["swim", "melee", "wander", "look_around", "fight_back", "target_players", jump_for_joy])
+            goals=["swim", "melee", "wander", "look_around", "fight_back", "target_players"])
 class Goblin(Monster):
     """Small, fast and always jumping."""
+
+    def register_goals(self):
+        # Your own goal, used like Minecraft's. Smaller numbers are more important.
+        self.goal_selector.add_goal(4, jump_for_joy(self))
 
     def do_hurt_target(self, level: ServerWorld, target: Entity):
         hit = super().do_hurt_target(level, target)

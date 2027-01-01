@@ -97,7 +97,31 @@ A creature that is not based on one with its own look is drawn as a person, with
 
 ## Goals of your own
 
-Put `@mod.goal` above a function that takes the creature. Then give it to as many creatures as you like, in `goals=`:
+Put `@mod.goal` above a function that takes the creature. It is then used like Minecraft's goals, in `register_goals`:
+
+<!-- alone -->
+```python
+from net.minecraft.world.entity.monster import Monster
+from net.minecraft.world.entity.ai.goal import FloatGoal, MeleeAttackGoal
+
+
+@mod.goal(cooldown=5, when=lambda mob, words: mob.target is not None)
+def shout(mob, words: str = "Grr!"):
+    mob.name = words
+    mob.world.sound("entity.goat.screaming.ambient", mob, volume=2)
+
+
+@mod.entity(health=30, damage=4)
+class Goblin(Monster):
+    def register_goals(self):
+        self.goal_selector.add_goal(0, FloatGoal(self))
+        self.goal_selector.add_goal(1, shout(self, "Mine!"))
+        self.goal_selector.add_goal(2, MeleeAttackGoal(self, 1.2, False))
+```
+
+`shout(self, "Mine!")` does not shout. It makes the goal for this creature, the same way that `MeleeAttackGoal(self, 1.2, False)` does. What comes after the creature is up to you, and every creature can pass its own values.
+
+For a creature that needs nothing more than a list, put the function in `goals=`. It gets its default values:
 
 <!-- alone -->
 ```python
@@ -166,8 +190,8 @@ async def pounce(mob: PathfinderMob):
     await sleep(1)
 ```
 
-- The first number says how important it is. It is 2 if you leave it out, which comes before `melee` and `wander`. `give(mob, priority=5)` can choose another for one creature.
-- `when=` says when it may start: a lambda that gets the creature, or the name of a function above. It is not asked again while the goal goes on.
+- The number in `add_goal` says how important it is. For `goals=` and `give` it is the first number of `@mod.goal`, and 2 if you leave that out, which comes before `melee` and `wander`.
+- `when=` says when it may start: a lambda that gets the creature, or the creature and all your values, or the name of a function above. It is not asked again while the goal goes on.
 - `cooldown=` is how many seconds it waits after the end before it can start again. Each creature waits on its own.
 - While an `async` goal goes on, goals with a bigger number don't walk or look around. A goal with a smaller number takes over, and the rest of the function is dropped. With `moves=False` it takes nothing over, and everything else goes on.
 - A goal also ends when the creature dies.

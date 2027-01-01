@@ -4,7 +4,6 @@ import com.mojang.serialization.Codec;
 import java.util.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
@@ -26,21 +25,29 @@ public final class Goals extends Goal {
         private final double cooldown;
         private final boolean moves;
         private final Class<? extends Mob> wants;
-        private final Predicate<Mob> when;
-        private final Function<Mob, Task<?>> run;
+        /** Makes it for a creature, with the defaults of its parameters; null if one has no default. */
+        private final Function<Mob, Goals> own;
         private final Set<String> mobs;
 
-        public Kind(String id, int priority, double cooldown, boolean moves, Class<? extends Mob> wants, Predicate<Mob> when, Function<Mob, Task<?>> run, String... mobs) {
+        public Kind(String id, int priority, double cooldown, boolean moves, Class<? extends Mob> wants, Function<Mob, Goals> own, String... mobs) {
             this.id = id;
             this.priority = priority;
             this.cooldown = cooldown;
             this.moves = moves;
             this.wants = wants;
-            this.when = when;
-            this.run = run;
+            this.own = own;
             this.mobs = Set.of(mobs);
             if (given == null) listen();
             ALL.put(id, this);
+        }
+        /** What shout(self) gives for a def: a Goal like Minecraft's own. */
+        public Goals make_once(Mob mob, BooleanSupplier when, Runnable run) { return make(mob, when, () -> { run.run(); return null; }); }
+        /** The same for an async def. */
+        public Goals make_ongoing(Mob mob, BooleanSupplier when, Supplier<Object> run) { return make(mob, when, () -> (Task<?>) run.get()); }
+        private Goals make(Mob mob, BooleanSupplier when, Supplier<Task<?>> run) {
+            var goal = new Goals(mob, cooldown, moves, when, run);
+            goal.kind = this;
+            return goal;
         }
         private static void listen() {
             given = AttachmentRegistry.create(Mods.id("goals"), b -> b.persistent(Codec.STRING.listOf()));
@@ -58,6 +65,7 @@ public final class Goals extends Goal {
         /** Gives this goal to one creature, which keeps it. */
         public void give(Mob mob) { give(mob, priority); }
         public void give(Mob mob, int priority) {
+            if (own == null) throw new IllegalArgumentException("the goal " + id + " needs values: use add_goal in register_goals");
             if (!wants.isInstance(mob)) throw new IllegalArgumentException("the goal " + id + " is for a " + wants.getSimpleName() + ", not for " + mob.getName().getString());
             if (mob.level().isClientSide()) return;
             var list = others(mob);
@@ -76,10 +84,9 @@ public final class Goals extends Goal {
             return list;
         }
         private void add(Mob mob, GoalSelector selector, int priority) {
+            if (own == null) return;
             remove(selector);
-            var goal = new Goals(mob, cooldown, moves, when == null ? null : () -> when.test(mob), () -> run.apply(mob));
-            goal.kind = this;
-            selector.addGoal(priority, goal);
+            selector.addGoal(priority, own.apply(mob));
         }
         private void remove(GoalSelector selector) { selector.removeAllGoals(g -> g instanceof Goals x && x.kind == this); }
     }

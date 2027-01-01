@@ -248,6 +248,45 @@ class OtherCrier(Monster):
     pass
 
 
+SAID: list[str] = []
+
+
+@mod.goal(when=lambda mob, word, times: mob.tick_count > 2, cooldown=1)
+def say(mob, word: str, times: int = 2):
+    for i in range(times):
+        SAID.append(word)
+
+
+@mod.goal(1, when=lambda m: m.no_gravity)
+async def rise(mob, title: str = "Up"):
+    mob.name = title
+    while mob.no_gravity:
+        await ticks(1)
+    mob.name = "Risen"
+
+
+@mod.entity(damage=2)
+class Talker(Monster):
+    def register_goals(self):
+        self.goal_selector.add_goal(2, say(self, "hi"))
+        self.goal_selector.add_goal(3, say(self, times=1, word="yo"))
+        self.goal_selector.add_goal(1, rise(self, title="Flying"))
+
+
+@mod.test
+async def goals_like_minecrafts(test: Test):
+    talker = test.world.spawn(Talker, test.at(1, 1, 1))
+    await ticks(10)
+    assert SAID.count("hi") == 2 and SAID.count("yo") == 1, str(SAID)
+    talker.no_gravity = True
+    await ticks(6)
+    assert talker.name == "Flying", talker.name
+    talker.no_gravity = False
+    await ticks(6)
+    assert talker.name == "Risen", talker.name
+    talker.discard()
+
+
 @mod.test(seconds=10)
 async def one_goal_for_many(test: Test):
     a = test.world.spawn(Crier, test.at(1, 1, 1))

@@ -1,3 +1,3 @@
 Gem Tools
-a new ore with blocks, tools, armor, food and recipes
+a new ore with tools, armor, food and recipes, and a ruby world behind a portal
 group: Items and blocks

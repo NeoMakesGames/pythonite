@@ -406,7 +406,7 @@ def structure(assets, name: str, spacing: int, y: tuple[int, int] | None):
     assets.data(f"worldgen/template_pool/{name}", {"fallback": "minecraft:empty", "elements": [{"weight": 1, "element": {
         "element_type": "minecraft:single_pool_element", "location": rid, "processors": "minecraft:empty", "projection": "rigid"}}]})
     assets.data(f"worldgen/structure_set/{name}", {"structures": [{"structure": rid, "weight": 1}], "placement": {
-        "type": "minecraft:random_spread", "spacing": spacing, "separation": spacing // 2, "salt": zlib.crc32(rid.encode()) & 0x7FFFFFFF}})
+        "type": "minecraft:random_spread", "spacing": spacing, "separation": spacing // 4, "salt": zlib.crc32(rid.encode()) & 0x7FFFFFFF}})
 
 
 def scatter(assets, name: str, block: str, every: int, size: int, on: list[str] | None, y: tuple[int, int] | None, old: bool, newer: bool):

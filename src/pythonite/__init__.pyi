@@ -24,6 +24,8 @@ Text: _t.TypeAlias = net.minecraft.network.chat.Component
 from net.minecraft.resources import Identifier as Identifier
 from net.minecraft.resources import ResourceKey as ResourceKey
 from net.minecraft.world.level.biome import Biome as Biome
+from net.minecraft.world.level.levelgen.placement import PlacedFeature as PlacedFeature
+from net.minecraft.world.level.levelgen.structure import Structure as Structure
 import net.minecraft.server
 Server: _t.TypeAlias = net.minecraft.server.MinecraftServer
 from net.minecraft.client.gui.screens import Screen as Screen
@@ -208,6 +210,7 @@ class _On:
         """def f(entity: LivingEntity, pos: BlockPos)"""
 
 _Ingredient: _t.TypeAlias = _t.Union[Item, Block, _ids.ItemId]
+_Where: _t.TypeAlias = _t.Union[str, ResourceKey[Biome], ResourceKey[World], list[_t.Union[str, ResourceKey[Biome], ResourceKey[World]]]]
 _Text: _t.TypeAlias = _t.Union[str, Text]
 
 class Mod:
@@ -357,7 +360,7 @@ class Mod:
             y: the lowest and the highest place
             where: "overworld", "nether" or "end"
         """
-    def biome(self, id: str = ..., *, like: str = "plains", sky: str | int = ..., fog: str | int = ..., water: str | int = ..., grass: str | int = ..., leaves: str | int = ..., terrain: _t.Literal["flat", "plains", "hills", "mountains", "plateau", "dunes", "ocean"] | _t.Callable[[Column], None] = ..., layers: list[_Ingredient | tuple[_Ingredient, int]] = ..., ores: list[_Ingredient | tuple[_Ingredient, int] | tuple[_Ingredient, int, tuple[int, int]]] = ..., mobs: bool = True) -> ResourceKey[Biome]:
+    def biome(self, id: str = ..., *, like: str = "plains", sky: str | int = ..., fog: str | int = ..., water: str | int = ..., grass: str | int = ..., leaves: str | int = ..., terrain: _t.Literal["flat", "plains", "hills", "mountains", "plateau", "dunes", "ocean"] | _t.Callable[[Column], None] = ..., layers: list[_Ingredient | tuple[_Ingredient, int]] = ..., ores: list[_Ingredient | tuple[_Ingredient, int] | tuple[_Ingredient, int, tuple[int, int]]] = ..., decorations: list[ResourceKey[PlacedFeature] | str] = ..., structures: list[ResourceKey[Structure]] = ..., vegetation: bool = True, mobs: bool = True) -> ResourceKey[Biome]:
         """A biome of your own: one of the game's with other colors. Use it with mod.dimension(biome=RUBY_GROVE).
 
         Args:
@@ -371,6 +374,9 @@ class Mod:
             terrain: the shape of this biome's land: flat, plains, hills, mountains, plateau, dunes or ocean; or your own function, def land(column)
             layers: its ground from the surface down: [("sand", 3), ("sandstone", 5), "stone"]; the last one, without a number, is everything below
             ores: blocks in veins that only this biome has: a block, (block, veins per chunk) or (block, veins per chunk, (low, high))
+            decorations: what grows here: what you made with mod.scatter, or names of the game's such as "patch_pumpkin"
+            structures: buildings that turn up here, made with mod.structure
+            vegetation: False, and the trees and plants of like= stay away
             mobs: False, and no animals or monsters appear by themselves
 
         ```python
@@ -400,6 +406,57 @@ class Mod:
 
         ```python
         RUBY_WORLD = mod.dimension("ruby_world", biome="cherry_grove", sky="#ff6a6a")
+        ```
+        """
+    def plant(self, id: str = ..., *, texture: str = ..., on: _Ingredient | list[_Ingredient] = ..., drops: _Ingredient | None = ..., drop_count: int = 1, light: int = ..., color: int = ..., tab: str = "main", name: str = ..., tags: list[str] = ...) -> Block:
+        """A flower, mushroom or small bush. Players walk through it, and it needs ground under it.
+
+        Args:
+            id: Its id, such as "ruby_flower"; made from the variable if you leave it out
+            texture: a picture in textures/block/ without .png, normally the id
+            on: the ground it stays on: a block or "#tag", or a list; dirt and grass if you leave it out
+            drops: what it drops instead of itself; None for nothing
+            drop_count: how many it drops
+            light: how much it shines, from 0 to 15
+            color: color of the stand-in picture while you have no texture
+            tab: the creative tab
+            name: what players see; made from the id if you leave it out
+            tags: groups of the game that it belongs to, such as ["flowers"]
+
+        ```python
+        RUBY_FLOWER = mod.plant()
+        ```
+        """
+    def scatter(self, block: _Ingredient, *, every: int = 4, size: int = 24, on: _Ingredient | list[_Ingredient] = ..., where: _Where = ..., y: tuple[int, int] = ..., id: str = ...) -> ResourceKey[PlacedFeature]:
+        """Patches of a block over the ground of new land, such as your flowers.
+
+        Args:
+            block: the block to scatter
+            every: one patch in about this many chunks; 1 is every chunk
+            size: up to how many blocks a patch has
+            on: the ground a patch may use: a block or "#tag", or a list
+            where: "overworld", "nether", "end", a biome, your dimension, or a list of them; the overworld if no biome lists it
+            y: the lowest and the highest place, for under a roof
+            id: its id; the block's id plus "_patch" if you leave it out
+
+        ```python
+        FLOWERS = mod.scatter(RUBY_FLOWER, every=2, size=40)
+        ```
+        """
+    def structure(self, id: str = ..., *, loot: str = ..., spacing: int = 24, where: _Where = ..., y: tuple[int, int] = ..., layers: list[list[str]] = ..., key: dict[str, _Ingredient] = ...) -> ResourceKey[Structure]:
+        """A building that turns up in new land. Build it in the game, save it with a structure block and copy the file to structures/<id>.nbt.
+
+        Args:
+            id: its id, and the name of the file; made from the variable if you leave it out
+            loot: what its chests and barrels hold, as one of the game's loot tables
+            spacing: one in each square of about this many chunks
+            where: "overworld", "nether", "end", a biome, your dimension, or a list of them; the overworld if no biome lists it
+            y: the lowest and the highest place; on the ground if you leave it out
+            layers: instead of a file, its layers from the bottom, each a list of rows of text; a dot is air, a space keeps what was there
+            key: the block of each letter in layers
+
+        ```python
+        SHRINE = mod.structure("ruby_shrine", loot="chests/simple_dungeon", where="overworld")
         ```
         """
     def portal(self, to: ResourceKey[World] | str, *, frame: _Ingredient, light: _Ingredient = "flint_and_steel", shape: list[str] = ..., key: dict[str, _Ingredient] = ..., flat: bool = False, color: str | int = ..., id: str = ..., name: str = ...) -> None:

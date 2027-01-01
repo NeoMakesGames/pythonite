@@ -19,9 +19,11 @@ from net.minecraft.world.entity.npc.villager import AbstractVillager
 
 def offers(p: Player, pos: BlockPos, villager: str, level: int = 1) -> list[str]:
     """What a new villager of this kind offers, as "3 emerald -> 1 ruby"."""
-    data = f"{{VillagerData:{{profession:'minecraft:{villager}',level:{level},type:'minecraft:plains'}},NoAI:1b,Tags:['shop']}}"
+    data = "NoAI:1b,Tags:['shop']"
+    if villager != "wandering_trader":
+        data += f",VillagerData:{{profession:'minecraft:{villager}',level:{level},type:'minecraft:plains'}}"
     kind = villager if villager == "wandering_trader" else "villager"
-    server().run(f"summon {kind} {pos.x} {pos.y} {pos.z} {data if kind == 'villager' else '{NoAI:1b,Tags:[\"shop\"]}'}")
+    server().run(f"summon {kind} {pos.x} {pos.y} {pos.z} {{{data}}}")
     out: list[str] = []
     for e in p.nearby(8):
         if isinstance(e, AbstractVillager) and "shop" in e.entity_tags():

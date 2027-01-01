@@ -31,7 +31,7 @@ def recharge(server: Server):
         MANA[player] = min(100, MANA[player] + 5)
 ```
 
-It looks like a dictionary, and it is saved with the world. The first value is what everyone starts with. Without one, say the type, and it starts as `None`.
+It looks like a dictionary, and it is saved with the world. The first value is what everyone starts with. Without one, say the type: a list or dictionary then starts empty, and `mod.data("home", type=BlockPos)` starts as `None`.
 
 It also works on creatures, worlds, chunks and block entities: `ANGER[zombie] = 5`, or `ROUND[world] += 1`.
 

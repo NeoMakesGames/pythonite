@@ -14,7 +14,7 @@ from .errors import CompileError, CompileErrors, suggest
 from .exprs import Ctx, PY, guard
 from .index import ABSTRACT, OBJECT, STRING, VOID, Index, T, _P, box, erase, java, simple
 from .project import MINECRAFT
-from .program import E, Func, Module, Program, UClass, ident, own_nodes, q, zero
+from .program import E, Func, Module, Program, UClass, ident, own_nodes, q, zero, empty
 from . import stmts  # noqa: F401  (registers Body)
 
 HERE = Path(__file__).parent
@@ -283,8 +283,8 @@ class Compiler:
             jf.add(f"{me}({java(vt)} value) {{ this.value = value; }}", None, 1)
         else:
             jf.add(f"public class {me}{'' if info.super == OBJECT else ' extends ' + java(info.super)}{' implements ' + ifs if ifs else ''} {{", line)
-        for n, (t, v, static, _) in c.fields.items():
-            code = None
+        for n, (t, v, static, saved) in c.fields.items():
+            code = empty(t) if v is None and saved else None
             if v is not None and not (c.dataclass and not static):
                 ctx = Ctx(self.prog, c.module)
                 code = ctx.coerce(ctx.expr(v, t), t, v, f"`{n}`")

@@ -30,6 +30,8 @@ class CounterEntity(BlockEntity):
     count: saved[int] = 0
     label: saved[str] = "none"
     marks: saved[list[int]] = []
+    names: saved[list[str]]
+    scores: saved[dict[str, int]]
     ticks_alive: int = 0
 
     def tick(self):
@@ -56,6 +58,8 @@ mod.loot("chests/simple_dungeon", RUBY, chance=0.5)
 MANA = mod.data("mana", 100, synced=True)
 FRIENDS = mod.data("friends", [], type=list[str])
 HOME = mod.data("home", type=BlockPos)
+PETS = mod.data("pets", type=list[str])
+POINTS = mod.data("points", type=dict[str, int], synced=True)
 
 grown = 0
 hurt_log: list[str] = []
@@ -287,6 +291,13 @@ def blocks(test):
     again = BlockEntity.load_static(p, be.get_block_state(), saved_tag, w.registry_access())
     assert isinstance(again, CounterEntity)
     assert again.count == 4 and again.marks == [2, 2] and again.label == "none"
+    # saved lists and dicts without a value start empty, and are loaded again
+    assert again.names == [] and again.scores == {}
+    be.names.append("Ann")
+    be.scores["Ann"] = 3
+    filled = BlockEntity.load_static(p, be.get_block_state(), be.save_with_full_metadata(w.registry_access()), w.registry_access())
+    assert isinstance(filled, CounterEntity)
+    assert filled.names == ["Ann"] and filled.scores == {"Ann": 3}
     q = test.at(2, 2, 2)
     w.set_block(q, "minecraft:oak_planks")
     assert w.get_block(q) == "minecraft:oak_planks" and w.get_block(q) in (Blocks.STONE, Blocks.OAK_PLANKS)
@@ -348,6 +359,10 @@ async def items(test):
     assert FRIENDS[p] == ["Ann"] and HOME[p] is None
     HOME[p] = p.block_pos
     assert HOME[p] == p.block_pos
+    assert PETS[p] == [] and POINTS[p] == {}
+    PETS[p].append("cat")
+    POINTS[p]["cat"] = 2
+    assert PETS[p] == ["cat"] and POINTS[p] == {"cat": 2}
     assert RUBY in GEMS_items(test)
 
 

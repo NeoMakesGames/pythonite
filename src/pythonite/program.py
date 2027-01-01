@@ -130,6 +130,12 @@ def zero(t: T):
     return {"boolean": "false", "double": "0.0", "float": "0f", "long": "0L"}.get(t.name, "0") if t.kind == "prim" else "null"
 
 
+def empty(t: T):
+    """A new empty list or dict, for one that is stored but was given no value. None for other types."""
+    kind = {LIST: "ArrayList", MAP: "LinkedHashMap"}.get(t.name)
+    return f"new java.util.{kind}<>()" if kind else None
+
+
 def widen_local(t: T) -> T:
     return DOUBLE if t == FLOAT else INT if t.kind == "prim" and t.name in ("byte", "short") else t
 

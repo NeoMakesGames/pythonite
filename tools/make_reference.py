@@ -79,7 +79,7 @@ def helper_tables(ix):
 
 
 def pen(ix):
-    notes, out = Notes(ix), ["| | |", "|---|---|", "| `pen.age` | how old the entity is, in ticks with decimals |"]
+    notes, out = Notes(ix), ["| | |", "|---|---|", "| `pen.age` | ticks with decimals; for an entity since it appears in your game, for a block the world\'s game time |"]
     for ms in ix.get(N.RT + "Pen").methods.values():
         for m in ms:
             if m.name != "<init>":

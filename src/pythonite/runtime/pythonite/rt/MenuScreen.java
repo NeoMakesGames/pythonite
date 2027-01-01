@@ -2,6 +2,7 @@ package pythonite.rt;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -74,7 +75,7 @@ public final class MenuScreen extends AbstractContainerScreen<EasyContainer> {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
-        if (event.button() == 0)
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT)   // its number differs: 0 before 26.3, then 1
             for (var s : shown)
                 if (s.kind() == Menu.Shown.BUTTON && s.enabled() && over(s, event.x(), event.y())) {
                     AbstractWidget.playButtonClickSound(Minecraft.getInstance().getSoundManager());

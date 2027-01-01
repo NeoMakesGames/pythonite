@@ -1,7 +1,7 @@
 # Reference
 
 - [Commands](#commands) · [pythonite.toml](#pythonitetoml)
-- [Content: `mod.item`](#moditem), [tools and armor](#tools-and-armor), [`mod.block`](#modblock), [`mod.entity`](#modentity), [`mod.effect`](#modeffect), [recipes, loot, tags](#recipes-loot-and-tags), [sounds, tabs, ids](#sounds-tabs-and-ids)
+- [Content: `mod.item`](#moditem), [tools and armor](#tools-and-armor), [`mod.block`](#modblock), [`mod.entity`](#modentity), [`mod.effect`](#modeffect), [`mod.enchantment`](#modenchantment), [recipes, loot, trades, tags](#recipes-loot-trades-and-tags), [sounds, tabs, ids](#sounds-tabs-and-ids)
 - [Behaviour: handlers](#handlers), [events](#events), [`mod.every`](#timers), [`mod.command`](#modcommand), [`mod.data`](#moddata), [`mod.container`](#modcontainer), [block entities](#block-entities), [`mod.config`](#modconfig)
 - [The client: HUD, keys, screens, calls](#the-client)
 - [Helpers on Minecraft's classes](#helpers), [functions](#functions), [conversions](#conversions)
@@ -160,7 +160,7 @@ An item of your own can only be enchanted in the table if it has an `enchantabil
 | `NAME.book(level)` | an enchanted book |
 | `NAME.id` | `"<mod id>:<name>"` |
 
-## Recipes, loot and tags
+## Recipes, loot, trades and tags
 
 | | |
 |---|---|
@@ -168,6 +168,7 @@ An item of your own can only be enchanted in the table if it has an `enchantabil
 | `mod.shapeless(result, ingredients, count=1, id=...)` | |
 | `mod.smelt(ingredient, result, seconds=10, xp=0.1, blasting=False, id=...)` | |
 | `mod.loot(table, item, chance=1, count=1)` | `"chests/simple_dungeon"`, `"entities/zombie"`, `"blocks/grass_block"`... |
+| `mod.trade(villager, wants, gives, level=1, rare=False, uses=..., xp=..., discount=0.05, id=...)` | `"farmer"`, `"librarian"`... or `"wandering_trader"`. A price is `item`, `(item, count)` or a list of two. [More](guide/04-recipes.md#villager-trades) |
 | `mod.tag(id, values, kind="item")` | `kind` can be `"block"` or `"entity_type"`. Test with `stack.is_(TAG)`, `state.is_(TAG)` or `is_("#planks")` |
 
 ## mod.advancement

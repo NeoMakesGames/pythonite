@@ -111,6 +111,8 @@ class _On:
 #EVENTS#
 
 _Ingredient: _t.TypeAlias = _t.Union[Item, Block, _ids.ItemId]
+_Price: _t.TypeAlias = _t.Union[_Ingredient, tuple[_Ingredient, int]]
+_Villager: _t.TypeAlias = _t.Literal["armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "shepherd", "toolsmith", "weaponsmith", "wandering_trader"]
 _Text: _t.TypeAlias = _t.Union[str, Text]
 
 class Mod:
@@ -149,6 +151,9 @@ class Mod:
         """A crafting recipe where the order does not matter."""
     def smelt(self, ingredient: _Ingredient, result: _Ingredient, *, seconds: float = 10, xp: float = 0.1, blasting: bool = False, id: str = ...) -> None:
         """A furnace recipe; blasting=True adds the blast furnace too."""
+    def trade(self, villager: _Villager, wants: _Price | list[_Price], gives: _Price, *, level: int = 1, rare: bool = False,
+              uses: int | None = None, xp: int | None = None, discount: float = 0.05, id: str | None = None) -> None:
+        """Something a villager ("farmer", "librarian"... or "wandering_trader") buys or sells. A price is an item or (item, count)."""
     def loot(self, table: str, item: _Ingredient, *, chance: float = 1, count: int = 1) -> None:
         """Adds an item to a loot table of the game, such as "chests/simple_dungeon" or "entities/zombie"."""
     def advancement(self, id: str = ..., *, title: str = ..., description: str = ..., icon: _Ingredient = ..., after: Advancement | str = ..., get: _Ingredient | list[_Ingredient] = ..., eat: _Ingredient | list[_Ingredient] = ..., place: _Ingredient | list[_Ingredient] = ..., kill: str | type[Entity] | list[str | type[Entity]] = ..., visit: str | ResourceKey[Biome] | list[str | ResourceKey[Biome]] = ..., enter: str | ResourceKey[World] | list[str | ResourceKey[World]] = ..., any: bool = False, always: bool = False, frame: _t.Literal["task", "goal", "challenge"] = "task", hidden: bool = False, toast: bool = True, announce: bool = True, background: str = "stone", xp: int = 0) -> _AdvancementDeco:

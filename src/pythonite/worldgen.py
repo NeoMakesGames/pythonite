@@ -25,6 +25,8 @@ TERRAINS = {
 }
 TIMES = {"day": 1000, "noon": 6000, "sunset": 12500, "night": 15000, "midnight": 18000}
 FLAT = [("bedrock", 1), ("dirt", 2), ("grass_block", 1)]
+# the ready-made shapes of a biome's land (Land.java)
+LANDS = ("flat", "plains", "hills", "mountains", "plateau", "dunes", "ocean")
 
 
 class Game:
@@ -120,8 +122,30 @@ def biome(assets, game: Game, name: str, like: str, looks: dict, mobs: bool, nod
     assets.data(f"worldgen/biome/{name}", {**paint(data, looks, mobs), **({} if mobs else {"pythonite_mobs": False})})
 
 
+def biome_ores(assets, name: str, ores: list[tuple], grounds: list[str], old: bool):
+    """Veins of blocks that only this biome has: features of the biome itself."""
+    path = f"data/{assets.modid}/worldgen/biome/{name}.json"
+    data = json.loads(assets.files[path])
+    features = data.setdefault("features", [])
+    while len(features) < 7:
+        features.append([])
+    rules = [{"predicate_type": "minecraft:tag_match", "tag": f"minecraft:{t}_ore_replaceables"} for t in ("stone", "deepslate")]
+    rules += [{"predicate_type": "minecraft:block_match", "block": b} for b in dict.fromkeys(grounds) if b not in ("minecraft:stone", "minecraft:deepslate")]
+    for i, (block, many, low, high) in enumerate(ores):
+        n = f"ore/{name}_{i}"
+        state = {"Name": block} if old else block
+        vein = {"size": 8, "discard_chance_on_air_exposure": 0.0, "targets": [{"state": state, "target": r} for r in rules]}
+        assets.data(f"worldgen/{'configured_' if old else ''}feature/{n}", {"type": "minecraft:ore", **({"config": vein} if old else vein)})
+        assets.data(f"worldgen/placed_feature/{n}", {"feature": f"{assets.modid}:{n}", "placement": [
+            {"type": "minecraft:count", "count": many}, {"type": "minecraft:in_square"},
+            {"type": "minecraft:height_range", "height": {"type": "minecraft:uniform", "min_inclusive": {"absolute": low}, "max_inclusive": {"absolute": high}}},
+            {"type": "minecraft:biome"}]})
+        features[6].append(f"{assets.modid}:{n}")        # 6: underground ores
+    assets.data(f"worldgen/biome/{name}", data)
+
+
 def dimension(assets, game: Game, name: str, terrain: str, biomes: list[str] | None, layers: list[tuple[str, int]] | None,
-              time: int | None, looks: dict, light: float | None, scale: float | None, mobs: bool, node) -> list[str]:
+              time: int | None, looks: dict, light: float | None, scale: float | None, mobs: bool, node, shaped: bool = False) -> list[str]:
     """Writes the files of one dimension. Returns the biomes it made, as "+overworld mod:name" ("-": no creatures)."""
     modid = assets.modid
     noise, type_name, natural, single = TERRAINS[terrain]
@@ -158,7 +182,9 @@ def dimension(assets, game: Game, name: str, terrain: str, biomes: list[str] | N
         made.append(f"{'+' if mobs else '-'}{where} {modid}:{new}")
 
     # the shape of the land
-    if terrain == "own":
+    if shaped:
+        generator = {"type": f"{modid}:{name}", "biomes": ids}
+    elif terrain == "own":
         source = {"type": "minecraft:fixed", "biome": ids[0]} if len(ids) == 1 else {"type": "minecraft:checkerboard", "biomes": ids, "scale": 3}
         generator = {"type": f"{modid}:{name}", "biome_source": source}
     elif noise is None:

@@ -38,6 +38,9 @@ public final class Column {
     public BlockState get(int y) { return y >= bottom && y <= top ? blocks[y - bottom] : Blocks.AIR.defaultBlockState(); }
     /** A number from -1 to 1 that changes smoothly from column to column, for hills. Mostly it is near 0. */
     public double noise(@Opt("64.0") double scale, @Opt("3") int octaves, @Opt("0") int layer) {
+        return noise(x, z, seed, scale, octaves, layer);
+    }
+    static double noise(int x, int z, long seed, double scale, int octaves, int layer) {
         double sum = 0, size = 1, all = 0;
         for (int i = 0; i < Math.max(1, octaves); i++, size /= 2) {
             sum += perlin(x / (scale * size), 0.5, z / (scale * size), seed + layer * 31L + i) * size;
@@ -55,7 +58,10 @@ public final class Column {
         return (mix(random) >>> 11) * 0x1.0p-53;
     }
 
-    private static long mix(long v) {
+    /** One layer of noise from -1 to 1. */
+    static double smooth(double x, double z, long seed) { return perlin(x, 0.5, z, seed); }
+
+    static long mix(long v) {
         v = (v ^ (v >>> 30)) * 0xBF58476D1CE4E5B9L;
         v = (v ^ (v >>> 27)) * 0x94D049BB133111EBL;
         return v ^ (v >>> 31);

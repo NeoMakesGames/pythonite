@@ -439,7 +439,7 @@ def api(ix: Index, w: Writer) -> str:
         lines += [f"from {p} import {c} as {c}"] if c == k else [f"import {p}", f"{k}: _t.TypeAlias = {dotted(v)}"]
     w.used, w.vars, w.hidden = set(), {"T"}, set()
     body = []
-    for k in ("Task", "Storage", "Menu", "Pen"):
+    for k in ("Task", "Storage", "Menu", "Pen", "Column"):
         w.known.add(N.TYPES[k])
         body += [x.replace("pythonite.rt.", "") for x in w.klass(ix.get(N.TYPES[k]), {}).lines()]
     w.hidden = set()

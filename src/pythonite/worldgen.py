@@ -21,6 +21,7 @@ TERRAINS = {
     "end": ("end", "the_end", "end", "the_end"),
     "flat": (None, "overworld", None, "plains"),
     "void": (None, "overworld", None, "the_void"),
+    "own": (None, "overworld", None, "plains"),     # terrain=your_function (Terrain.java)
 }
 TIMES = {"day": 1000, "noon": 6000, "sunset": 12500, "night": 15000, "midnight": 18000}
 FLAT = [("bedrock", 1), ("dirt", 2), ("grass_block", 1)]
@@ -75,20 +76,10 @@ def color(c: int) -> str:
 def paint(biome: dict, looks: dict, mobs: bool) -> dict:
     """A copy of a biome with other colors. The biome's own colors win over the dimension's, so they go here."""
     attributes = biome.setdefault("attributes", {})
-    effects = biome.setdefault("effects", {})
     if "sky" in looks:
         attributes["minecraft:visual/sky_color"] = color(looks["sky"])
     if "fog" in looks:
         attributes["minecraft:visual/fog_color"] = color(looks["fog"])
-    if "water" in looks:
-        effects["water_color"] = color(looks["water"])
-        dark = sum(int((looks["water"] >> s & 255) * .4) << s for s in (0, 8, 16))
-        attributes["minecraft:visual/water_fog_color"] = color(dark)
-    if "grass" in looks:
-        effects["grass_color"] = color(looks["grass"])
-        effects.pop("grass_color_modifier", None)
-    if "leaves" in looks:
-        effects["foliage_color"] = effects["dry_foliage_color"] = color(looks["leaves"])
     if not mobs:
         if "spawners" in biome:             # before 26.3
             biome["spawners"] = {k: [] for k in biome["spawners"]}
@@ -112,7 +103,7 @@ def dimension(assets, game: Game, name: str, terrain: str, biomes: list[str] | N
     noise, type_name, natural, single = TERRAINS[terrain]
     if "sky" in looks:
         looks = {"fog": looks["sky"], **looks}      # or the horizon would stay blue
-    copy = bool({"sky", "fog", "water", "grass", "leaves"} & looks.keys()) or not mobs
+    copy = bool({"sky", "fog"} & looks.keys()) or not mobs
     if biomes is None and (natural is None or copy):
         biomes = [single]
     if biomes is not None and len(biomes) > 1 and terrain in ("flat", "void"):
@@ -140,7 +131,10 @@ def dimension(assets, game: Game, name: str, terrain: str, biomes: list[str] | N
         made.append(f"{'+' if mobs else '-'}{where} {modid}:{new}")
 
     # the shape of the land
-    if noise is None:
+    if terrain == "own":
+        source = {"type": "minecraft:fixed", "biome": ids[0]} if len(ids) == 1 else {"type": "minecraft:checkerboard", "biomes": ids, "scale": 3}
+        generator = {"type": f"{modid}:{name}", "biome_source": source}
+    elif noise is None:
         if terrain == "void":
             ground = [("minecraft:air", 1)]
         else:

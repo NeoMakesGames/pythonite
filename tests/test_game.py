@@ -7,6 +7,7 @@ import pytest
 from docs_code import DOCS, mods
 
 from pythonite import cli
+from pythonite.assets import png
 from pythonite.project import Project
 from pythonite.toolchain import java_env
 
@@ -29,6 +30,8 @@ def test_dimensions(mc, tmp_path, monkeypatch):
     (tmp_path / "src").mkdir()
     (tmp_path / "src/main.py").write_text(DIMENSIONS, encoding="utf-8")
     (tmp_path / "pythonite.toml").write_text(f'id = "dim"\nname = "Dim"\nminecraft = "{mc}"\n', encoding="utf-8")
+    (tmp_path / "textures/sky").mkdir(parents=True)
+    (tmp_path / "textures/sky/stars.png").write_bytes(png([[(20, 0, 60, 255)] * 2]))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "write_stubs", lambda *a, **k: None)
     p = Project.load(tmp_path).pick(mc)
@@ -38,7 +41,7 @@ def test_dimensions(mc, tmp_path, monkeypatch):
     (run / "eula.txt").write_text("eula=true", encoding="utf-8")
     (run / "server.properties").write_text("server-port=0\nonline-mode=false\n", encoding="utf-8")
     log = subprocess.run(tc.server_command(*props), cwd=run, env=java_env(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600).stdout
-    assert "DIMENSIONS OK 9" in log, log[-6000:]
+    assert "DIMENSIONS OK 10" in log, log[-6000:]
 
 
 DIMENSIONS = """\
@@ -47,7 +50,16 @@ from net.minecraft.world.level.block import Blocks
 
 mod = Mod()
 RUBY_BLOCK = mod.block()
-RUBY = mod.dimension(biome="cherry_grove", sky="#ff6a6a", grass="#d0364a", leaves="#b01030", water=0x902040)
+RUBY = mod.dimension(biome="cherry_grove", sky="#ff6a6a")
+
+
+def land(column: Column):
+    top = 64 + int(column.noise(scale=50) * 10 + column.random())
+    column.fill(column.bottom, top, "stone")
+    if column.noise_at(top, layer=1) > 0:
+        column.set(top, Blocks.SAND)
+
+
 WORLDS = [
     RUBY,
     mod.dimension("evening", biome=["plains", "desert", "snowy_taiga"], time="sunset", clouds="#ffffff"),
@@ -58,6 +70,7 @@ WORLDS = [
     mod.dimension("hot", terrain="nether", scale=1),
     mod.dimension("far", terrain="end"),
     mod.dimension("huge", terrain="amplified"),
+    mod.dimension("own", terrain=land, biome=["plains", "desert"], sky="stars"),
 ]
 mod.ore(RUBY_BLOCK)
 
@@ -71,6 +84,9 @@ def visit(server: Server):
         stand = server.overworld().spawn("armor_stand", BlockPos(0, 100, 0))
         stand.go_to(world)
         seen += 1
+    # the function of "own" made the land there
+    own = server.get_level(WORLDS[9])
+    assert own.get_block(BlockPos(8, -64, 8)) == "stone" and own.get_block(BlockPos(8, 100, 8)) == "air"
     print(f"DIMENSIONS OK {seen}")
     server.halt(False)
 """

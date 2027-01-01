@@ -96,6 +96,10 @@ class Assets:
     def asset(self, path, data):
         self.json(f"assets/{self.modid}/{path}.json", data)
 
+    def asset_meta(self, path, data):
+        """How the game should load a picture, unless you brought your own .mcmeta."""
+        self.files.setdefault(f"assets/{self.modid}/{path}.mcmeta", (json.dumps(data) + "\n").encode())
+
     def data(self, path, data):
         self.json(f"data/{self.modid}/{path}.json", data)
 

@@ -36,7 +36,9 @@ CASES = {
     "unknown biome": ("W = mod.dimension(biome='plans')", 3, 'no biome "plans"', "plains"),
     "layers without flat": ("W = mod.dimension(layers=[('sand', 1)])", 3, "only for terrain", ""),
     "sun in the nether": ("W = mod.dimension(terrain='nether', time='noon')", 3, "no sun", ""),
-    "color by name": ("W = mod.dimension(sky='red')", 3, "is a color", "#ff8800"),
+    "color by name": ("W = mod.dimension(fog='red')", 3, "is a color", "#ff8800"),
+    "missing sky picture": ("W = mod.dimension(sky='stars')", 3, "there is no textures/sky/stars.png", "#ff8800"),
+    "grass belongs to biomes": ("W = mod.dimension(grass='#ff0000')", 3, "no option `grass`", ""),
     "python syntax": ("def f(:\n    pass", 3, "", ""),
 }
 

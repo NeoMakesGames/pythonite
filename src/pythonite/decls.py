@@ -750,9 +750,18 @@ class Decls:
         a = Args(self, ctx, node, kw, ["id"], "mod.dimension")
         n = self.path_name(a, node)
         self.claim("dimension", n, node)
-        terrain = a.const("terrain", "str", "normal")
-        if terrain not in worldgen.TERRAINS:
-            raise CompileError(f"no terrain \"{terrain}\"", a.kw["terrain"], suggest(terrain, worldgen.TERRAINS) or "use one of: " + ", ".join(worldgen.TERRAINS))
+        named = [t for t in worldgen.TERRAINS if t != "own"]
+        shape = a.node_of("terrain")
+        g = ctx.mod.globals.get(shape.id) if isinstance(shape, ast.Name) else None
+        if shape is None or isinstance(shape, ast.Constant) or g and isinstance(g.node, ast.Assign):
+            terrain = a.const("terrain", "str", "normal")
+            shape = None
+            if terrain not in named:
+                raise CompileError(f"no terrain \"{terrain}\"", a.kw["terrain"], suggest(terrain, named) or "use one of: " + ", ".join(named) + ", or a function of your own")
+        else:                               # def land(column)
+            terrain = "own"
+            t = cls(RT + "Column$Shape")
+            shape = ctx.coerce(ctx.expr(shape, t), t, shape, "`terrain`")
         biomes = None
         if (b := a.node_of("biome")) is not None:
             g = ctx.mod.globals.get(b.id) if isinstance(b, ast.Name) else None
@@ -778,12 +787,14 @@ class Decls:
                 raise CompileError(f"there is no sun in a {terrain} world", a.kw["time"], "leave `time` out")
             if time not in worldgen.TIMES:
                 raise CompileError(f"no time \"{time}\"", a.kw["time"], "use one of: " + ", ".join(worldgen.TIMES) + "; without `time` the sun moves")
-        looks = {}
-        for k in ("sky", "fog", "clouds", "water", "grass", "leaves"):
+        looks, picture = {}, None
+        for k in ("sky", "fog", "clouds"):
             x = a.node_of(k)
             if x is None or isinstance(x, ast.Constant) and x.value is None:
                 continue
-            if k == "clouds" and isinstance(x, ast.Constant) and x.value is False:
+            if k == "sky" and isinstance(s := self.const(ctx, x, "str", k) if not (isinstance(x, ast.Constant) and isinstance(x.value, int)) else None, str) and not s.startswith("#"):
+                picture = self.skybox(s, x)
+            elif k == "clouds" and isinstance(x, ast.Constant) and x.value is False:
                 looks[k] = None
             else:
                 looks[k] = self.color(ctx, x, k)
@@ -799,7 +810,23 @@ class Decls:
             self.game = worldgen.Game(self.a.game_jar)
         made = worldgen.dimension(self.a, self.game, n, terrain, biomes, layers, time and worldgen.TIMES[time], looks, light, scale, mobs, node)
         extra = "".join(f", {q(x)}" for x in made)
-        return E(f"pythonite.rt.Mods.dimension({q(n)}, {worldgen.TIMES[time] if time else -1}L{extra})", cls(MC + "resources/ResourceKey", cls(MC + "world/level/Level")))
+        code = f"pythonite.rt.Mods.dimension({q(n)}, {worldgen.TIMES[time] if time else -1}L{extra})"
+        if shape:
+            code = f"pythonite.rt.Terrain.register({q(n)}, {shape}, {code})"
+        if picture:
+            code = f"pythonite.rt.Sky.picture({q(picture)}, {code})"
+        return E(code, cls(MC + "resources/ResourceKey", cls(MC + "world/level/Level")))
+
+    def skybox(self, name, node) -> str:
+        """sky="stars": textures/sky/stars.png (or textures/stars.png), a picture all around the player."""
+        if ":" in name:
+            return name if name.endswith(".png") else name.replace(":", ":textures/", 1) + ".png"
+        name = name.removesuffix(".png")
+        if self.a.find("sky", name) is None and not (self.a.root / f"resources/assets/{self.modid}/textures/sky/{name}.png").exists():
+            raise CompileError(f"there is no textures/sky/{name}.png", node, 'for a picture of your own, save it there; a color is written such as "#ff8800"')
+        self.a.texture("sky", name, None)
+        self.a.asset_meta(f"textures/sky/{name}.png", {"texture": {"blur": True}})
+        return f"{self.modid}:textures/sky/{name}.png"
 
     def color(self, ctx, n, what) -> int:
         """A color: "#ff8800" or 0xFF8800."""

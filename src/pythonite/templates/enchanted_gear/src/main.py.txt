@@ -1,0 +1,72 @@
+from pythonite import *
+from net.minecraft.world.entity import EquipmentSlot
+
+mod = Mod()
+
+
+# on="sword" says what it can go on. The function runs on every hit; level is 1, 2 or 3.
+@mod.enchantment(on="sword", max_level=3)
+def life_steal(attacker: LivingEntity, target: LivingEntity, level: int):
+    """Every hit heals you."""
+    attacker.heal(level)
+    attacker.world.particles("heart", attacker, count=level)
+
+
+# Without a function it is only numbers: one more damage per level, and never together with Sharpness.
+HEAVY_BLADE = mod.enchantment(on=["sword", "axe"], max_level=3, damage=1, excludes=["sharpness"])
+
+
+LUMBERJACK = mod.enchantment(on="axe", treasure=True)    # found in chests, not in the enchanting table
+
+
+@LUMBERJACK.on_mine
+def fell_the_tree(player: Player, world: World, stack: ItemStack, pos: BlockPos, state: BlockState):
+    """Chop the bottom of a tree and the rest comes down."""
+    if player.sneaking or not state.is_("#logs"):
+        return
+    above = pos.up()
+    for _ in range(30):
+        if not world.get_state(above).is_("#logs"):
+            break
+        world.break_block(above)
+        stack.wear(player)
+        above = above.up()
+
+
+MOON_BOOTS = mod.enchantment(on="boots", max_level=2)
+
+
+@MOON_BOOTS.on_tick
+def light_feet(entity: LivingEntity, level: int):
+    """Runs every second while the boots are worn."""
+    entity.add_effect("jump_boost", 2, level)
+    entity.add_effect("slow_falling", 2)
+
+
+GLASS_BONES = mod.enchantment(on="armor", curse=True, name="Curse of Glass Bones")
+
+
+@GLASS_BONES.on_hurt
+def crack(entity: LivingEntity, world: World):
+    """Getting hurt also makes you slow for a moment."""
+    entity.add_effect("slowness", 3, 2)
+    world.sound("block.glass.break", entity)
+
+
+@mod.test
+def life_steal_heals(test: Test):
+    player = test_player(test)
+    player.set_item_slot(EquipmentSlot.MAINHAND, life_steal.put_on(ItemStack(Items.IRON_SWORD), 2))
+    player.health = 5
+    player.attack(test.world.spawn("minecraft:cow", player.pos + (1, 0, 0)))
+    assert player.health == 7
+
+
+@mod.test
+def lumberjack_takes_the_whole_tree(test: Test):
+    player = test_player(test)
+    for y in range(1, 5):
+        test.world.set_block(test.at(1, y, 1), Blocks.OAK_LOG)
+    player.set_item_slot(EquipmentSlot.MAINHAND, LUMBERJACK.put_on(ItemStack(Items.IRON_AXE), 1))
+    player.game_mode.destroy_block(test.at(1, 1, 1))
+    assert test.world.get_block(test.at(1, 4, 1)) == Blocks.AIR

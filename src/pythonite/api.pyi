@@ -62,6 +62,32 @@ class SimpleBlock(Block):
     on_shot: _Deco
     """@BLOCK.on_shot  def f(#EasyBlock.on_shot#)"""
 
+from net.minecraft.core import Holder as _Holder
+from net.minecraft.world.item.enchantment import Enchantment as _Enchantment
+
+class SimpleEnchantment:
+    """What mod.enchantment makes."""
+    def __call__(self, f: _F) -> SimpleEnchantment: ...
+    id: str
+    def holder(self) -> _Holder[_Enchantment]:
+        """The enchantment as the game knows it, while a world is running."""
+    def level_of(self, x: ItemStack | LivingEntity) -> int:
+        """Its level on a stack, or on what a creature holds and wears; 0 if it has none."""
+    def put_on(self, stack: ItemStack, level: int) -> ItemStack:
+        """Enchants the stack and returns it."""
+    def book(self, level: int) -> ItemStack:
+        """An enchanted book with it."""
+    on_hit: _Deco
+    """@NAME.on_hit  def f(#EasyEnchantment.on_hit#)"""
+    on_hurt: _Deco
+    """@NAME.on_hurt  def f(#EasyEnchantment.on_hurt#): after the wearer took damage"""
+    on_kill: _Deco
+    """@NAME.on_kill  def f(#EasyEnchantment.on_kill#)"""
+    on_mine: _Deco
+    """@NAME.on_mine  def f(#EasyEnchantment.on_mine#)"""
+    on_tick: _Deco
+    """@NAME.on_tick  def f(#EasyEnchantment.on_tick#): while it is held or worn"""
+
 class Data(_t.Generic[T]):
     """A value stored on each player, entity, world, chunk or block entity: MANA[player] = 5"""
     def __getitem__(self, target: object) -> T: ...
@@ -197,6 +223,8 @@ class Mod:
         """Runs a function again and again."""
     def effect(self, id: str = ..., *, name: str = ..., kind: _t.Literal["beneficial", "harmful", "neutral"] = "neutral", color: int = ..., every: float = 1) -> _Deco:
         """A potion effect; the function (entity, level) runs while it lasts."""
+    def enchantment(self, id: str = ..., *, on: _Ingredient | str | list[_Ingredient | str], name: str = ..., max_level: int = 1, weight: int = 5, treasure: bool = False, curse: bool = False, excludes: list[object] = ..., damage: float = ..., protection: float = ..., attributes: dict[str, float] = ..., every: float = 1, slot: _t.Literal["mainhand", "offhand", "hand", "head", "chest", "legs", "feet", "armor", "any"] = ...) -> SimpleEnchantment:
+        """An enchantment of your own. Also a decorator: @mod.enchantment(on="sword") above a function that runs on every hit."""
     def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ..., boss_bar: _t.Literal["pink", "blue", "red", "green", "yellow", "purple", "white"] = ..., goals: list[_t.Literal["swim", "flee_players", "melee", "wander", "watch_players", "look_around", "fight_back", "target_players"] | _Goal[_t.Any]] = ...) -> _Deco:
         """A creature, or a thing in the world. Goes on a class that extends Monster, Zombie, Animal, Pig..., or Entity or Projectile.
         models/<id>.bbmodel from Blockbench is its look; model= names another one. gravity= and item= are for projectiles. boss_bar="red" gives a creature a health bar at the top of the screen."""

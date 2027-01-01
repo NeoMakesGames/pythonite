@@ -208,6 +208,8 @@ class _On:
         """def f(entity: LivingEntity, pos: BlockPos)"""
 
 _Ingredient: _t.TypeAlias = _t.Union[Item, Block, _ids.ItemId]
+_Price: _t.TypeAlias = _t.Union[_Ingredient, tuple[_Ingredient, int]]
+_Villager: _t.TypeAlias = _t.Literal["armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "shepherd", "toolsmith", "weaponsmith", "wandering_trader"]
 _Text: _t.TypeAlias = _t.Union[str, Text]
 
 class Mod:
@@ -453,6 +455,21 @@ class Mod:
             xp: how much experience each one gives
             blasting: True means it also works in a blast furnace, twice as fast
             id: a name for the recipe, if there are several for the same item
+        """
+    def trade(self, villager: _Villager, wants: _Price | list[_Price], gives: _Price, *, level: int = 1, rare: bool = False,
+              uses: int | None = None, xp: int | None = None, discount: float = 0.05, id: str | None = None) -> None:
+        """Something a villager or the wandering trader buys or sells: mod.trade("farmer", wants=(Items.EMERALD, 3), gives=RUBY). A villager picks 2 of the trades of each level.
+
+        Args:
+            villager: a job such as "farmer" or "librarian", or "wandering_trader"
+            wants: the price: an item, (item, how many), or a list of two of these
+            gives: what the player gets: an item or (item, how many)
+            level: how far the villager must be, from 1 (novice) to 5 (master)
+            rare: only for the wandering trader: True puts it among the few special things
+            uses: how often it can be traded before the villager has to restock
+            xp: how much the villager learns from it
+            discount: how much a good reputation lowers the price
+            id: a name for the trade, used in the file the game reads
         """
     def loot(self, table: str, item: _Ingredient, *, chance: float = 1, count: int = 1) -> None:
         """Adds an item to what the game already drops or hides in chests.

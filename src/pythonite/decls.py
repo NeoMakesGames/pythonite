@@ -10,7 +10,7 @@ import re
 from . import names as N
 from .assets import png, Assets, color_for, cube, icon, swirl
 from .versions import compare
-from . import advancements, worldgen
+from . import advancements, trades, worldgen
 from .errors import CompileError, suggest
 from .exprs import (BLOCK, BLOCKPOS, Ctx, ENTITYTYPE, HOLDER, IDENT, ITEM, ITEMSTACK, PY, RESULT, STATE, EFFECT, Holder, guard, located)
 from .index import (ABSTRACT, BOOL, DOUBLE, FINAL, INT, LIST, LONG, MAP, NULL, OBJECT, PRIVATE, PUBLIC, STATIC, STRING, UNKNOWN, VOID,
@@ -108,6 +108,7 @@ class Decls:
         self.naming: dict = {}        # id(call node) -> name of the variable it is assigned to
         self.ids: dict = {}           # Java code -> "mod:name"
         self.taken: dict = {}
+        self.stacks: dict = {}        # "mod:name" -> how many fit in a slot
         self.handlers: set = set()    # (variable, handler) pairs, known before items are made
         self.tabs: dict[str, str] = {}
         self.channels: list = []
@@ -355,7 +356,7 @@ class Decls:
     # ================================================================== mod.x
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
-             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal", "advancement")
+             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal", "trade", "advancement")
     DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "on", "advancement")
 
     def mod_attr(self, ctx, name, n) -> E:
@@ -477,6 +478,7 @@ class Decls:
             p.append(f"p.food(new net.minecraft.world.food.FoodProperties.Builder().nutrition({f['nutrition']}).saturationModifier({float(f['saturation'])}f){'.alwaysEdible()' if f['always'] else ''}.build());")
         if (v := a.const("durability", "int")) is not None:
             p.append(f"p.durability({v});")
+        self.stacks[f"{self.modid}:{name}"] = 1 if v is not None else a.const("max_count", "int", 64)
         if (n := a.node_of("rarity")) is not None:
             p.append(f"p.rarity({a.ctx.coerce(a.ctx.expr(n), cls(MC + 'world/item/Rarity'), n, '`rarity`')});")
         if a.const("fireproof", "bool", False):
@@ -530,6 +532,8 @@ class Decls:
         after = [*after, *tail]
         if after and not self.ix.is_sub(t, RT + "EasyItem"):
             raise CompileError("glint, cooldown and tooltip are only for simple items", node, "in your own class, override is_foil, append_hover_text or use")
+        if shape == "tool":
+            self.stacks[f"{self.modid}:{name}"] = 1
         if after:
             make = f"p0 -> {{ var i = {make.replace('::new', '')}; {' '.join(after)} return i; }}" if "::new" not in make else f"p0 -> {{ var i = new {make[:-5]}(p0); {' '.join(after)} return i; }}"
         code = f"pythonite.rt.Mods.item({q(name)}, {tab}, p -> {{ {props}{p} }}, {make})"
@@ -592,6 +596,7 @@ class Decls:
         for piece, tag in (("helmet", "head"), ("chestplate", "chest"), ("leggings", "leg"), ("boots", "foot")):
             nm = f"{n}_{piece}"
             self.claim("item", nm, node)
+            self.stacks[f"{self.modid}:{nm}"] = 1
             self.a.lang[f"item.{self.modid}.{nm}"] = f"{title} {piece.title()}"
             self.a.item_model(nm, self.a.texture("item", nm, lambda: icon(nm, color, "armor")))
             self.a.tag(f"minecraft:item/{tag}_armor", f"{self.modid}:{nm}")
@@ -1151,6 +1156,10 @@ class Decls:
             raise CompileError(f"no tag kind \"{kind}\"", a.kw["kind"], "use item, block or entity_type; other tags can be JSON files in resources/data")
         t = {"item": cls(ITEM), "block": cls(BLOCK), "entity_type": cls(ENTITYTYPE, UNKNOWN)}[kind]
         return E(f"pythonite.rt.Mods.tag(net.minecraft.core.registries.Registries.{reg}, {q(n)})", cls(MC + "tags/TagKey", t))
+
+    def m_trade(self, ctx, node, kw):
+        trades.trade(self, Args(self, ctx, node, kw, ["villager", "wants", "gives"], "mod.trade"), ctx, node)
+        return E("", VOID, "decl", None)
 
     def m_loot(self, ctx, node, kw):
         """Adds an item to one of the game's loot tables."""

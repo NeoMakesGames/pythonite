@@ -1,11 +1,14 @@
 """Runs mods inside a real Minecraft server."""
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 from docs_code import DOCS, mods
 
 from pythonite import cli
+from pythonite.project import Project
+from pythonite.toolchain import java_env
 
 HERE = Path(__file__).parent
 
@@ -19,6 +22,58 @@ def test_mod(name, mc, tmp_path, monkeypatch):
     monkeypatch.chdir(d)
     monkeypatch.setattr(cli, "write_stubs", lambda *a, **k: None)
     assert cli.main(["test"]) == 0
+
+
+def test_dimensions(mc, tmp_path, monkeypatch):
+    """The worlds of @mod.test have no added dimensions, so this starts a real server, goes to each one and stops."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/main.py").write_text(DIMENSIONS, encoding="utf-8")
+    (tmp_path / "pythonite.toml").write_text(f'id = "dim"\nname = "Dim"\nminecraft = "{mc}"\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "write_stubs", lambda *a, **k: None)
+    p = Project.load(tmp_path).pick(mc)
+    b, tc = cli.do_build(p)
+    run = tmp_path / "run"
+    props = cli.mods_folder(p, run, b.jar, tc)
+    (run / "eula.txt").write_text("eula=true", encoding="utf-8")
+    (run / "server.properties").write_text("server-port=0\nonline-mode=false\n", encoding="utf-8")
+    log = subprocess.run(tc.server_command(*props), cwd=run, env=java_env(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600).stdout
+    assert "DIMENSIONS OK 9" in log, log[-6000:]
+
+
+DIMENSIONS = """\
+from pythonite import *
+from net.minecraft.world.level.block import Blocks
+
+mod = Mod()
+RUBY_BLOCK = mod.block()
+RUBY = mod.dimension(biome="cherry_grove", sky="#ff6a6a", grass="#d0364a", leaves="#b01030", water=0x902040)
+WORLDS = [
+    RUBY,
+    mod.dimension("evening", biome=["plains", "desert", "snowy_taiga"], time="sunset", clouds="#ffffff"),
+    mod.dimension("isles", terrain="islands", biome=["plains", "desert"], mobs=False),
+    mod.dimension("sand", terrain="flat", layers=[("bedrock", 1), (RUBY_BLOCK, 2), (Blocks.SAND, 3)], biome="desert"),
+    mod.dimension("empty", terrain="void", sky="#000000", light=1, clouds=False),
+    mod.dimension("deep", terrain="caves"),
+    mod.dimension("hot", terrain="nether", scale=1),
+    mod.dimension("far", terrain="end"),
+    mod.dimension("huge", terrain="amplified"),
+]
+mod.ore(RUBY_BLOCK)
+
+
+@mod.on.server_start
+def visit(server: Server):
+    seen = 0
+    for world in WORLDS:
+        level = server.get_level(world)
+        assert level is not None
+        stand = server.overworld().spawn("armor_stand", BlockPos(0, 100, 0))
+        stand.go_to(world)
+        seen += 1
+    print(f"DIMENSIONS OK {seen}")
+    server.halt(False)
+"""
 
 
 @pytest.mark.parametrize("extra", sorted((HERE / "guide").glob("*.py")), ids=lambda p: p.stem)

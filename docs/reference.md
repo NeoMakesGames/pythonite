@@ -322,6 +322,8 @@ Pythonite adds these to Minecraft's classes. The ones without `()` are values yo
 | `teleport(pos: Vec3)` | Moves it to a position. |
 | `teleport(x: float, y: float, z: float)` | Moves it to a position. |
 | `teleport(world: ServerWorld, pos: Vec3)` | Moves it to another world. |
+| `go_to(world: ResourceKey[World])` | Takes it to "overworld", "nether", "end" or one of your dimensions by its id, and puts it on the ground there. |
+| `go_to(world: str)` | Takes it to "overworld", "nether", "end" or one of your dimensions by its id, and puts it on the ground there. |
 | `set_on_fire(seconds: float)` | Sets it on fire. |
 | `damage(amount: float, by: Entity = None) -> bool` | Hurts an entity by an amount (2 is one heart). |
 | `kill()` | Kills it. |

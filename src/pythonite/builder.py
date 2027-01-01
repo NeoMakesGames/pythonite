@@ -27,6 +27,7 @@ def build(p: Project, tc: Toolchain | None = None, testing=False) -> Built:
     tc = tc or Toolchain(p.minecraft, p.loader, p.fabric_api)
     index, libs = tc.with_extras(p)
     c = Compiler(index, p.id, p.name, p.root, testing, p.label, bool(p.older))
+    c.assets.game_jar = tc.client_jar
     c.compile(p.sources)
     files = c.java_files()
     if c.prog.errors:

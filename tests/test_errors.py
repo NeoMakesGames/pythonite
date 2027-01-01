@@ -32,6 +32,11 @@ CASES = {
     "missing model": ("@mod.entity(model='nothing')\nclass G(Entity):\n    pass", 3, "there is no models/nothing.bbmodel", "Save Project"),
     "health for a thing": ("@mod.entity(health=3)\nclass G(Entity):\n    pass", 3, "`health` is for creatures", ""),
     "missing abstract method": ("from net.minecraft.world.entity.ai.goal import Goal\nclass G(Goal):\n    pass", 4, "still needs", "can_use"),
+    "unknown terrain": ("W = mod.dimension(terrain='flatt')", 3, "no terrain", "flat"),
+    "unknown biome": ("W = mod.dimension(biome='plans')", 3, 'no biome "plans"', "plains"),
+    "layers without flat": ("W = mod.dimension(layers=[('sand', 1)])", 3, "only for terrain", ""),
+    "sun in the nether": ("W = mod.dimension(terrain='nether', time='noon')", 3, "no sun", ""),
+    "color by name": ("W = mod.dimension(sky='red')", 3, "is a color", "#ff8800"),
     "python syntax": ("def f(:\n    pass", 3, "", ""),
 }
 

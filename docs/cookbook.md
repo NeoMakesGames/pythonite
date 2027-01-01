@@ -238,7 +238,43 @@ def nether(player: Player):
         player.teleport(world, player.pos)
 ```
 
-New dimensions are JSON files; see [chapter 4](guide/04-recipes.md#anything-else-in-json).
+`player.go_to(...)` moves them and puts them on the ground there. It takes `"overworld"`, `"nether"`, `"end"` or a dimension of your own.
+
+### Your own dimension
+
+```python
+RUBY_WORLD = mod.dimension("ruby_world", biome="cherry_grove", sky="#ff6a6a", grass="#d0364a", water="#902040")
+
+
+@mod.command
+def rubyworld(player: Player):
+    if player.world.dimension() == RUBY_WORLD:
+        player.go_to("overworld")
+    else:
+        player.go_to(RUBY_WORLD)
+```
+
+Type `/rubyworld` to go there and back. A new dimension appears after the game is started again, also in a world you already have.
+
+| Option | What it does |
+| --- | --- |
+| `terrain=` | The shape of the land: `"normal"`, `"amplified"` (huge mountains), `"large_biomes"`, `"islands"` (in the sky), `"caves"`, `"nether"`, `"end"`, `"flat"` or `"void"` |
+| `biome=` | One biome (`"desert"`) or several (`["plains", "desert", "snowy_taiga"]`). Without it, a normal world has all of the overworld's |
+| `layers=` | For a flat world, from the bottom: `[("bedrock", 1), (Blocks.SAND, 3)]` |
+| `time=` | Stops the sun: `"day"`, `"noon"`, `"sunset"`, `"night"` or `"midnight"` |
+| `sky=`, `fog=`, `clouds=` | Colors, as `"#ff8800"`. `clouds=False` removes them |
+| `water=`, `grass=`, `leaves=` | More colors. Some trees, such as cherry and spruce, keep their own |
+| `light=` | How bright dark places are, from 0 to 1 |
+| `scale=` | One block walked here is this many in the overworld, as 8 in the nether |
+| `mobs=False` | No animals or monsters appear by themselves |
+
+A dimension of `"normal"` land has its own hills and rivers, not a copy of the overworld's. Your ores (`mod.ore`) turn up in it too. The `"nether"` and `"end"` terrains are shaped like the real ones.
+
+The test worlds of [`@mod.test`](guide/13-testing.md) don't have your dimensions, so try them in the game.
+
+Minecraft calls every world with an added dimension "experimental" and asks you to confirm when you open it. That is expected.
+
+Give a dimension as many colors as you like and it still gets dark at night. For anything this can't do, dimensions and biomes can also be [JSON files](guide/04-recipes.md#anything-else-in-json).
 
 ## Players
 

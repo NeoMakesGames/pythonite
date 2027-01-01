@@ -87,6 +87,7 @@ class Assets:
         self.tags: dict[str, list] = {}
         self.sounds: dict[str, dict] = {}
         self.stand_ins: list[str] = []
+        self.game_jar: Path | None = None
         self.bb: dict[str, dict | None] = {}
 
     def json(self, path, data):

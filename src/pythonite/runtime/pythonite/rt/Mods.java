@@ -3,6 +3,7 @@ package pythonite.rt;
 import java.util.*;
 import java.util.function.*;
 import net.fabricmc.fabric.api.biome.v1.*;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.creativetab.v1.*;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
@@ -17,6 +18,7 @@ import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.*;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.equipment.*;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.*;
@@ -81,12 +83,38 @@ public final class Mods {
     public static <T extends BlockEntity> BlockEntityType<T> blockEntity(String name, FabricBlockEntityTypeBuilder.Factory<T> make, Block... blocks) {
         return Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, id(name), FabricBlockEntityTypeBuilder.create(make, blocks).build());
     }
+    /** Biomes that dimensions of this mod copied, by the kind of world they are like. */
+    private static final Map<String, Set<Identifier>> ORE_COPIES = new HashMap<>(), SPAWN_COPIES = new HashMap<>();
+    private static Predicate<BiomeSelectionContext> biomes(String where, Map<String, Set<Identifier>> copies) {
+        Predicate<BiomeSelectionContext> sel = switch (where) { case "nether" -> BiomeSelectors.foundInTheNether(); case "end" -> BiomeSelectors.foundInTheEnd(); default -> BiomeSelectors.foundInOverworld(); };
+        return sel.or(c -> copies.getOrDefault(where, Set.of()).contains(c.getBiomeKey().identifier()));
+    }
+    /**
+     * A dimension of this mod: its files are in data/. A time of 0 or more stops its own clock there.
+     * Each biome is "+overworld mod:name"; "-" instead of "+" means that no creatures come by themselves.
+     */
+    public static ResourceKey<Level> dimension(String name, long time, String... biomes) {
+        for (var b : biomes) {
+            var p = b.substring(1).split(" ");
+            ORE_COPIES.computeIfAbsent(p[0], x -> new HashSet<>()).add(id(p[1]));
+            if (b.startsWith("+")) SPAWN_COPIES.computeIfAbsent(p[0], x -> new HashSet<>()).add(id(p[1]));
+        }
+        if (time >= 0) {
+            var clock = key(Registries.WORLD_CLOCK, name);
+            ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+                var h = server.registryAccess().lookupOrThrow(Registries.WORLD_CLOCK).getOrThrow(clock);
+                server.clockManager().setTotalTicks(h, time);
+                server.clockManager().setPaused(h, true);
+            });
+        }
+        return key(Registries.DIMENSION, name);
+    }
     public static void ore(String name, String where) {
-        var sel = switch (where) { case "nether" -> BiomeSelectors.foundInTheNether(); case "end" -> BiomeSelectors.foundInTheEnd(); default -> BiomeSelectors.foundInOverworld(); };
+        var sel = biomes(where, ORE_COPIES);
         BiomeModifications.addFeature(sel, GenerationStep.Decoration.UNDERGROUND_ORES, key(Registries.PLACED_FEATURE, name));
     }
     public static void naturalSpawn(EntityType<?> t, MobCategory cat, int weight, int min, int max, String where) {
-        var sel = switch (where) { case "nether" -> BiomeSelectors.foundInTheNether(); case "end" -> BiomeSelectors.foundInTheEnd(); default -> BiomeSelectors.foundInOverworld(); };
+        var sel = biomes(where, SPAWN_COPIES);
         BiomeModifications.addSpawn(sel, cat, t, weight, min, max);
     }
     public static <T extends Mob> void spawnRule(EntityType<T> t, boolean monster) {

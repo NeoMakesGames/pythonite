@@ -46,6 +46,18 @@ CASES = {
     "portal unknown letter": ("W = mod.dimension()\nmod.portal(W, frame='stone', shape=['###', '#.#', '#G#'])", 4, 'which block is "G"', "key"),
     "portal to nowhere": ("mod.portal('ruby', frame='stone')", 3, "there is no dimension", "nether"),
     "grass belongs to biomes": ("W = mod.dimension(grass='#ff0000')", 3, "no option `grass`", ""),
+    "advancement after nothing": ("mod.advancement('a', after='story/mine_stnoe')", 3, "no advancement", "mine_stone"),
+    "advancement unknown creature": ("mod.advancement('a', kill='zombi')", 3, "no creature", "zombie"),
+    "advancement kill a class": ("from net.minecraft.world.entity.monster import Monster\nmod.advancement('a', kill=Monster)", 4, "takes a creature", "mod.entity"),
+    "advancement place an item": ("mod.advancement('a', place='diamond')", 3, "takes a block", "get="),
+    "advancement enter nowhere": ("mod.advancement('a', enter='ruby')", 3, "there is no dimension", "nether"),
+    "advancement unknown biome": ("mod.advancement('a', visit='desrt')", 3, 'no biome "desrt"', "desert"),
+    "advancement always and get": ("mod.advancement('a', get='stick', always=True)", 3, "everyone has it", "take out always"),
+    "advancement frame": ("mod.advancement('a', frame='gold')", 3, "no frame", "challenge"),
+    "advancement background": ("mod.advancement('a', background='sky')", 3, "no background", "stone"),
+    "advancement background and after": ("mod.advancement('a', after='story/root', background='end')", 3, "starts a tab", "take out"),
+    "advancement two alike": ("mod.advancement('a')\nmod.advancement('a')", 4, "two advancements", ""),
+    "advancement in a recipe": ("A = mod.advancement()\nmod.shapeless('stick', [A])", 4, "not an advancement", ""),
     "python syntax": ("def f(:\n    pass", 3, "", ""),
 }
 

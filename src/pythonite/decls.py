@@ -118,6 +118,7 @@ class Decls:
         self.fields: dict = {}        # extra static fields: (module, name) -> T
         self.client_steps: list = []
         self.game = None              # the game's JSON files, read when needed
+        self.biomes: set = set()      # "mod:name" of each mod.biome
         self.active: list[Ctx] = []
 
     # ================================================================== reading files
@@ -350,7 +351,7 @@ class Decls:
     # ================================================================== mod.x
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
-             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension")
+             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome")
     DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "entity", "container", "on")
 
     def mod_attr(self, ctx, name, n) -> E:
@@ -746,6 +747,41 @@ class Decls:
         a.done()
         return E(f"pythonite.rt.Mods.ore({q(n)}, {q(where)})", VOID)
 
+    def m_biome(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["id"], "mod.biome")
+        n = self.path_name(a, node)
+        self.claim("biome", n, node)
+        like = a.const("like", "str", "plains")
+        looks = self.looks(ctx, a, ("sky", "fog", "water", "grass", "leaves"))
+        mobs = a.const("mobs", "bool", True)
+        a.done()
+        if self.game is None:
+            self.game = worldgen.Game(self.a.game_jar)
+        worldgen.biome(self.a, self.game, n, like, looks, mobs, node)
+        code = f"pythonite.rt.Mods.biome({q(n)})"
+        self.ids[code] = f"{self.modid}:{n}"
+        self.biomes.add(self.ids[code])
+        return E(code, cls(MC + "resources/ResourceKey", cls(MC + "world/level/biome/Biome")))
+
+    def looks(self, ctx, a, names) -> dict:
+        """The colors given to a dimension or a biome."""
+        out = {}
+        for k in names:
+            x = a.node_of(k)
+            if not (x is None or isinstance(x, ast.Constant) and x.value is None):
+                out[k] = self.color(ctx, x, k)
+        return out
+
+    def biome_name(self, ctx, n) -> str:
+        """"desert", or one of yours: RUBY_GROVE."""
+        g = ctx.mod.globals.get(n.id) if isinstance(n, ast.Name) else None
+        if isinstance(n, ast.Constant) or g and isinstance(g.node, ast.Assign) and isinstance(g.node.value, ast.Constant):
+            return self.const(ctx, n, "str", "biome")
+        rid = self.ids.get(ctx.value(n).code)
+        if rid not in self.biomes:
+            raise CompileError("`biome` takes a biome's name, or one you made with mod.biome", n, 'for example biome="desert", or RUBY_GROVE = mod.biome(...) above this line')
+        return rid
+
     def m_dimension(self, ctx, node, kw):
         a = Args(self, ctx, node, kw, ["id"], "mod.dimension")
         n = self.path_name(a, node)
@@ -767,9 +803,9 @@ class Decls:
             g = ctx.mod.globals.get(b.id) if isinstance(b, ast.Name) else None
             listed = g.node.value if g and isinstance(g.node, ast.Assign) else b
             if isinstance(listed, (ast.List, ast.Tuple)):
-                biomes = [self.const(ctx, x, "str", "biome") for x in listed.elts]
-            elif (one := a.const("biome", "str")) is not None:
-                biomes = [one]
+                biomes = [self.biome_name(ctx, x) for x in listed.elts]
+            elif not (isinstance(b, ast.Constant) and b.value is None):
+                biomes = [self.biome_name(ctx, b)]
             if biomes == []:
                 raise CompileError("`biome` is an empty list", b, 'for example biome=["plains", "desert"]')
         layers = None

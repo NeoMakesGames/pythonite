@@ -95,6 +95,16 @@ ore: Makes a block appear underground in new chunks.
   per_chunk: how many groups there are in each chunk (16 x 16 blocks)
   y: the lowest and the highest place
   where: "overworld", "nether" or "end"
+biome: A biome of your own: one of the game's with other colors. Use it with mod.dimension(biome=RUBY_GROVE).
+  > RUBY_GROVE = mod.biome(like="cherry_grove", grass="#d0364a")
+  id: Its id, such as "ruby_grove"; made from the variable if you leave it out
+  like: the biome of the game it starts from, such as "forest": its trees, plants, animals and sounds
+  sky: color of the sky, such as "#ff8800"
+  fog: color of the far distance
+  water: color of water
+  grass: color of grass
+  leaves: color of leaves; some trees keep their own
+  mobs: False, and no animals or monsters appear by themselves
 dimension: A world of your own, with its own sky, land and biomes. Take a player there with player.go_to(RUBY_WORLD).
   > RUBY_WORLD = mod.dimension("ruby_world", biome="cherry_grove", sky="#ff6a6a")
   id: Its id, such as "ruby_world"; made from the variable if you leave it out

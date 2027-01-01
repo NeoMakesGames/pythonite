@@ -23,6 +23,7 @@ import net.minecraft.network.chat
 Text: _t.TypeAlias = net.minecraft.network.chat.Component
 from net.minecraft.resources import Identifier as Identifier
 from net.minecraft.resources import ResourceKey as ResourceKey
+from net.minecraft.world.level.biome import Biome as Biome
 import net.minecraft.server
 Server: _t.TypeAlias = net.minecraft.server.MinecraftServer
 from net.minecraft.client.gui.screens import Screen as Screen
@@ -350,7 +351,24 @@ class Mod:
             y: the lowest and the highest place
             where: "overworld", "nether" or "end"
         """
-    def dimension(self, id: str = ..., *, terrain: _t.Literal["normal", "amplified", "large_biomes", "islands", "caves", "nether", "end", "flat", "void"] | _t.Callable[[Column], None] = "normal", biome: str | list[str] = ..., layers: list[tuple[_Ingredient, int]] = ..., time: _t.Literal["day", "noon", "sunset", "night", "midnight"] = ..., sky: str | int = ..., fog: str | int = ..., clouds: str | int | bool = ..., light: float = ..., scale: float = ..., mobs: bool = True) -> ResourceKey[World]:
+    def biome(self, id: str = ..., *, like: str = "plains", sky: str | int = ..., fog: str | int = ..., water: str | int = ..., grass: str | int = ..., leaves: str | int = ..., mobs: bool = True) -> ResourceKey[Biome]:
+        """A biome of your own: one of the game's with other colors. Use it with mod.dimension(biome=RUBY_GROVE).
+
+        Args:
+            id: Its id, such as "ruby_grove"; made from the variable if you leave it out
+            like: the biome of the game it starts from, such as "forest": its trees, plants, animals and sounds
+            sky: color of the sky, such as "#ff8800"
+            fog: color of the far distance
+            water: color of water
+            grass: color of grass
+            leaves: color of leaves; some trees keep their own
+            mobs: False, and no animals or monsters appear by themselves
+
+        ```python
+        RUBY_GROVE = mod.biome(like="cherry_grove", grass="#d0364a")
+        ```
+        """
+    def dimension(self, id: str = ..., *, terrain: _t.Literal["normal", "amplified", "large_biomes", "islands", "caves", "nether", "end", "flat", "void"] | _t.Callable[[Column], None] = "normal", biome: str | ResourceKey[Biome] | list[str | ResourceKey[Biome]] = ..., layers: list[tuple[_Ingredient, int]] = ..., time: _t.Literal["day", "noon", "sunset", "night", "midnight"] = ..., sky: str | int = ..., fog: str | int = ..., clouds: str | int | bool = ..., light: float = ..., scale: float = ..., mobs: bool = True) -> ResourceKey[World]:
         """A world of your own, with its own sky, land and biomes. Take a player there with player.go_to(RUBY_WORLD).
 
         Args:

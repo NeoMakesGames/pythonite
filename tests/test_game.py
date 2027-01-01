@@ -41,7 +41,7 @@ def test_dimensions(mc, tmp_path, monkeypatch):
     (run / "eula.txt").write_text("eula=true", encoding="utf-8")
     (run / "server.properties").write_text("server-port=0\nonline-mode=false\n", encoding="utf-8")
     log = subprocess.run(tc.server_command(*props), cwd=run, env=java_env(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600).stdout
-    assert "DIMENSIONS OK 10" in log, log[-6000:]
+    assert "DIMENSIONS OK 12" in log, log[-6000:]
 
 
 DIMENSIONS = """\
@@ -50,6 +50,7 @@ from net.minecraft.world.level.block import Blocks
 
 mod = Mod()
 RUBY_BLOCK = mod.block()
+GROVE = mod.biome(like="cherry_grove", grass="#d0364a", leaves="#b01030", water=0x902040)
 RUBY = mod.dimension(biome="cherry_grove", sky="#ff6a6a")
 
 
@@ -71,6 +72,8 @@ WORLDS = [
     mod.dimension("far", terrain="end"),
     mod.dimension("huge", terrain="amplified"),
     mod.dimension("own", terrain=land, biome=["plains", "desert"], sky="stars"),
+    mod.dimension("grove", biome=[GROVE, "desert"]),
+    mod.dimension("tinted", biome=GROVE, sky="#ff0000"),
 ]
 mod.ore(RUBY_BLOCK)
 

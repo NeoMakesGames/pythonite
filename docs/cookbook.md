@@ -276,6 +276,17 @@ Minecraft calls every world with an added dimension "experimental" and asks you 
 
 Colors still get darker at night. For anything this can't do, dimensions and biomes can also be [JSON files](guide/04-recipes.md#anything-else-in-json).
 
+### Your own biome
+
+A biome of your own starts as one of the game's, with its trees, plants and animals, and gets your colors:
+
+```python
+RUBY_GROVE = mod.biome(like="cherry_grove", grass="#d0364a", leaves="#b01030", water="#902040")
+GROVES = mod.dimension("ruby_groves", biome=RUBY_GROVE, sky="#ff6a6a")
+```
+
+It takes `sky=`, `fog=`, `water=`, `grass=`, `leaves=` and `mobs=False`. A dimension can mix it with others: `biome=[RUBY_GROVE, "plains"]`. Your ores turn up in it too.
+
 ### Your own terrain
 
 Write a function that builds one column of the world, and pass it as `terrain=`:

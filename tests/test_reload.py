@@ -41,6 +41,11 @@ def hello():
     print(f"SAID {word()} after {len(SEEN)} and {COUNTER.next()}")
 
 
+@mod.every(ticks=2)
+def beat(server: Server):
+    pass
+
+
 @mod.item
 def wand(player: Player):
     player.tell("zap")
@@ -140,11 +145,21 @@ def test_reload(mc, tmp_path, monkeypatch, tmp_path_factory):
         now = now.replace("player.tell(Greet.hi())", 'player.tell("zapped")')
         assert s.change(now) == "Reloaded `wand`"
 
+        # a mistake that shows only while playing: said once, and the game goes on
+        since = len(s.lines)
+        broken = now.replace("def beat(server: Server):\n    pass", "def beat(server: Server):\n    SEEN[99] += 0")
+        assert s.change(broken) == "Reloaded `beat`"
+        s.wait("A @mod.every function failed", since, 30)
+        time.sleep(1)
+        assert sum("function failed" in x for x in s.lines[since:] if not x.startswith("\x02")) == 1
+        assert s.change(now) == "Reloaded `beat`"
+        assert s.hello() == "haha after 6 and count 6"
+
         # mistakes and changes to what happens at startup leave the old code running
         assert "`nope` is not defined" in s.change(now.replace('twice("ha")', "nope"))
         for old, new in (("@mod.item\n", "@mod.item(max_count=1)\n"), ("SEEN: list[int] = []", "SEEN: list[int] = []\nMORE = 3"), ("def hello():", "def hello(player: Player):")):
             assert s.change(now.replace(old, new)).startswith("Restart needed: "), new
-        assert s.hello() == "haha after 6 and count 6"
+        assert s.hello() == "haha after 7 and count 7"
         assert s.change(now) == ""
         assert s.change("\n" + now) == ""       # lines that moved: nothing to say
         assert s.change(now) == ""
@@ -155,8 +170,8 @@ def test_reload(mc, tmp_path, monkeypatch, tmp_path_factory):
         # what `pythonite run` shows: what the mod says, not what Minecraft does
         shown = [x for x in s.lines if x.startswith("\x02")]
         assert "\x02SAID one after 1 and counter 1\n" in shown
-        assert all("SAID " in x for x in shown), shown
-        assert s.hello() == "haha after 7 and count 7"
+        assert all(x.startswith(("\x02SAID ", "\x02error: A @mod.every function failed", "\x02  ")) for x in shown), shown
+        assert s.hello() == "haha after 8 and count 8"
         s.game.stdin.write("stop\n")
         s.game.stdin.flush()
         assert s.game.wait(120) == 0

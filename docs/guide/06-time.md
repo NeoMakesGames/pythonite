@@ -54,6 +54,8 @@ def regenerate(server: Server):
 
 `@mod.every(ticks=1)` runs on every tick. Keep those functions small.
 
+If a function that runs again and again has a mistake that only shows while playing, such as an index past the end of a list, the game keeps running. The error goes to the log with the line, at most once in ten seconds. This goes for `@mod.every`, `@mod.on.tick`, `@mod.hud` and `@mod.key`.
+
 ## Just once, later
 
 ```python

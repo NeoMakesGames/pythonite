@@ -41,7 +41,10 @@ public final class Events {
 
     public static void server_start(Server h) { ServerLifecycleEvents.SERVER_STARTED.register(h::call); }
     public static void server_stop(Server h) { ServerLifecycleEvents.SERVER_STOPPING.register(h::call); }
-    public static void tick(Server h) { ServerTickEvents.END_SERVER_TICK.register(h::call); }
+    public static void tick(Server h) {
+        var safe = new Clock.Safe("A @mod.on.tick function");
+        ServerTickEvents.END_SERVER_TICK.register(s -> { try { h.call(s); } catch (Throwable t) { safe.failed(t); } });
+    }
     public static void player_join(PlayerOnly h) { ServerPlayerEvents.JOIN.register(h::call); }
     public static void player_leave(PlayerOnly h) { ServerPlayerEvents.LEAVE.register(h::call); }
     public static void player_respawn(Respawn h) { ServerPlayerEvents.AFTER_RESPAWN.register((o, n, alive) -> h.call(n, o)); }

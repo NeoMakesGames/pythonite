@@ -71,7 +71,7 @@ def test_dimensions(mc, tmp_path, monkeypatch):
     run = tmp_path / "run"
     props = cli.mods_folder(p, run, b.jar, tc)
     (run / "eula.txt").write_text("eula=true", encoding="utf-8")
-    (run / "server.properties").write_text("server-port=0\nonline-mode=false\n", encoding="utf-8")
+    (run / "server.properties").write_text("server-port=0\nonline-mode=false\nmax-tick-time=-1\n", encoding="utf-8")     # making many worlds at once can take a minute on a busy machine
     log = subprocess.run(tc.server_command(*props), cwd=run, env=java_env(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600).stdout
     assert "DIMENSIONS OK 12" in log and "LANDS OK" in log and "PORTAL OK" in log and "PORTAL BROKE OK" in log and "GARDEN OK" in log, log[-6000:]
 

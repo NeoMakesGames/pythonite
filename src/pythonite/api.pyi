@@ -66,6 +66,13 @@ from net.minecraft.core import Holder as _Holder
 from net.minecraft.world.item.enchantment import Enchantment as _Enchantment
 from net.minecraft.world.item.alchemy import Potion as _Potion
 
+class SimpleLiquid(Block):
+    """What mod.liquid makes."""
+    on_touch: _Deco
+    """@LIQUID.on_touch  def f(#EasyLiquid.on_touch#): every tick, for everything in it"""
+    bucket: Item
+    """The bucket that holds it, for recipes and player.give"""
+
 class SimpleEnchantment:
     """What mod.enchantment makes."""
     def __call__(self, f: _F) -> SimpleEnchantment: ...
@@ -181,6 +188,30 @@ class Mod:
         """Four pieces: HELMET, CHEST, LEGS, BOOTS = mod.armor("ruby", defense=[3, 8, 6, 3])"""
     def block(self, id: str = ..., *, name: str = ..., texture: str | dict[str, str] = ..., model: str = ..., color: int = ..., hardness: float = 1.5, resistance: float = ..., tool: _t.Literal["pickaxe", "axe", "shovel", "hoe"] = ..., level: _t.Literal["stone", "iron", "diamond"] = ..., needs_tool: bool = ..., light: int = 0, sound: _t.Literal[#SOUNDS#] = "stone", transparent: bool = False, solid: bool = True, drops: _Ingredient | None = ..., drop_count: int = 1, entity: type[BlockEntity] = ..., tags: list[str] = ..., tab: str = ...) -> SimpleBlock:
         """A new block, with its item. Also a decorator: @mod.block() above a function that runs on right-click, or above a class that extends Block."""
+    def liquid(self, id: str = ..., *, like: _t.Literal["water", "lava"] = "water", color: str | int = ..., damage: float = ..., fire: float = ..., light: int = ..., spread: int = ..., flow_time: float = ..., infinite: bool = False, cools_into: _Ingredient = ..., death: str = ..., texture: str = ..., name: str = ..., tab: str = ..., tags: list[str] = ...) -> SimpleLiquid:
+        """A liquid of your own, such as acid or molten metal, with its bucket (ACID.bucket). It is placed and asked for like a block.
+
+        Args:
+            id: its id, such as "acid"; made from the variable if you leave it out
+            like: "water" (runs fast, you can swim and drown in it) or "lava" (thick, glows, burns and hurts)
+            color: its colour, such as 0x60E020
+            damage: what it takes from a living thing, twice a second; 2 is one heart. 0 for "water", 4 for "lava"
+            fire: how many seconds things burn; 0 for "water", 15 for "lava"
+            light: how much it shines, from 0 to 15
+            spread: how many blocks it flows, from 1 to 7; 7 for "water", 3 for "lava"
+            flow_time: seconds to flow one block; 0.25 for "water", 1.5 for "lava"
+            infinite: True, and two still blocks beside each other make a third, as water does
+            cools_into: the block a still one turns into when water touches it
+            death: what follows the player's name when it kills, such as "dissolved in acid"
+            texture: a picture in textures/block/ without .png, normally the id; the flowing one ends in _flow
+            name: what players see; made from the id if you leave it out
+            tab: the creative tab of the bucket
+            tags: groups of the game that it belongs to, as a fluid
+
+        ```python
+        ACID = mod.liquid("acid", color=0x60E020, damage=2, death="dissolved in acid")
+        ```
+        """
     def ore(self, block: _Ingredient, *, size: int = 8, per_chunk: int = 8, y: tuple[int, int] = (-64, 32), where: _t.Literal["overworld", "nether", "end"] = "overworld") -> None:
         """Makes a block appear underground in new chunks."""
     def biome(self, id: str = ..., *, like: str = "plains", sky: str | int = ..., fog: str | int = ..., water: str | int = ..., grass: str | int = ..., leaves: str | int = ..., terrain: _t.Literal["flat", "plains", "hills", "mountains", "plateau", "dunes", "ocean"] | _t.Callable[[Column], None] = ..., layers: list[_Ingredient | tuple[_Ingredient, int]] = ..., ores: list[_Ingredient | tuple[_Ingredient, int] | tuple[_Ingredient, int, tuple[int, int]]] = ..., decorations: list[ResourceKey[PlacedFeature] | str] = ..., structures: list[ResourceKey[Structure]] = ..., vegetation: bool = True, mobs: bool = True) -> ResourceKey[Biome]:

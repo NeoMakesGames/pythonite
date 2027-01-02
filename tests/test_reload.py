@@ -57,8 +57,8 @@ class Server:
         run = root / "run"
         props = cli.mods_folder(p, run, None, tc, self.watch.mod, *self.watch.libraries, helper)
         (run / "eula.txt").write_text("eula=true", encoding="utf-8")
-        (run / "server.properties").write_text("server-port=0\nonline-mode=false\nlevel-type=flat\n", encoding="utf-8")
-        self.game = subprocess.Popen(tc.server_command(f"-javaagent:{agent}", f"-Dpythonite.reload={self.watch.folder}", *props), cwd=run, env=java_env(),
+        (run / "server.properties").write_text("server-port=0\nonline-mode=false\nlevel-type=flat\npause-when-empty-seconds=0\n", encoding="utf-8")
+        self.game = subprocess.Popen(tc.server_command(f"-javaagent:{agent}", f"-Dpythonite.reload={self.watch.folder}", "-Dpythonite.mod.id=demo", "-Dpythonite.mod.name=Demo", *props), cwd=run, env=java_env(),
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
         threading.Thread(target=lambda: [self.lines.append(x) for x in self.game.stdout], daemon=True).start()
         self.watch.alive = lambda: self.game.poll() is None
@@ -136,6 +136,10 @@ def test_reload(mc, tmp_path, monkeypatch, tmp_path_factory):
         assert s.change(now).startswith("Reloaded ")
         assert s.hello() == "haha after 5 and count 5"
 
+        # the function of an item
+        now = now.replace("player.tell(Greet.hi())", 'player.tell("zapped")')
+        assert s.change(now) == "Reloaded `wand`"
+
         # mistakes and changes to what happens at startup leave the old code running
         assert "`nope` is not defined" in s.change(now.replace('twice("ha")', "nope"))
         for old, new in (("@mod.item\n", "@mod.item(max_count=1)\n"), ("SEEN: list[int] = []", "SEEN: list[int] = []\nMORE = 3"), ("def hello():", "def hello(player: Player):")):
@@ -148,6 +152,10 @@ def test_reload(mc, tmp_path, monkeypatch, tmp_path_factory):
         since = len(s.lines)
         assert s.change(now + '\nmod.shapeless(wand, ["stick", "stick"])\n') == "Reloaded 1 recipe"
         s.wait("Loaded ", since, 60)
+        # what `pythonite run` shows: what the mod says, not what Minecraft does
+        shown = [x for x in s.lines if x.startswith("\x02")]
+        assert "\x02SAID one after 1 and counter 1\n" in shown
+        assert all("SAID " in x for x in shown), shown
         assert s.hello() == "haha after 7 and count 7"
         s.game.stdin.write("stop\n")
         s.game.stdin.flush()

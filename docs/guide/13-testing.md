@@ -55,7 +55,7 @@ Each test gets its own empty space. `test.at(x, y, z)` turns a place inside it i
 
 ## Looking around while it runs
 
-`print()` writes to the log, which you see in the terminal during `pythonite run`. It is still the fastest way to find out what your code is doing.
+`print()` writes to the log, and you see it in the terminal during `pythonite run`. It is still the fastest way to find out what your code is doing.
 
 Start the game, press `F3` for information about where you are, and use `/give`, `/summon` and `/effect` to try things quickly.
 

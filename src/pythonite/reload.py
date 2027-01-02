@@ -14,10 +14,24 @@ import zipfile
 from pathlib import Path
 
 from .errors import CompileErrors, PythoniteError
+from .helpers import snake
 
 CHAT = "§7[Pythonite] "
 # data that Minecraft reads only when a world is opened
 WITH_THE_WORLD = re.compile(r"data/[^/]+/(worldgen|dimension|dimension_type|enchantment|enchantment_provider|villager_trade|trade_set|timeline|world_clock|damage_type|painting_variant|jukebox_song|instrument|trim_material|trim_pattern|banner_pattern|\w+_variant)/|data/[^/]+/tags/(worldgen|enchantment|damage_type|painting_variant|instrument|banner_pattern)/")
+
+
+# a method of a generated class: its header at one level in, its body up to the brace at the same level
+METHOD = re.compile(r"^    (?:@Override )?(?:public|private|protected) [^=\n(]*?\b(\w+)\([^\n]*\{(?:[^\n]*\}$|\n.*?^    \}$)", re.M | re.S)
+
+
+def methods(path: str, text: str):
+    """((file, name), code) of every function and method in one of the Java files."""
+    owner = path.rsplit("/", 1)[-1]
+    for m in METHOD.finditer(text):
+        if m[1] != "init":
+            name = m[1].removesuffix("_async").removesuffix("_")      # double_ is double: Java has that word already
+            yield (path, name if owner in ("Common", "Client") else owner if name == owner else f"{owner}.{snake(name)}"), m[0]
 
 
 def bare(text: str) -> str:
@@ -44,13 +58,9 @@ class Snapshot:
         self.statics = {(p, x.strip()) for p, t in built.java.items() if p.startswith(own) and not p.endswith(("/Common", "/Client")) and "/mixin/" not in p
                         for lines in [t.split("\n")] for i, x in enumerate(lines)
                         if x.startswith("    public static ") and " = " in x or i and lines[i - 1].startswith("public enum ")}
-        self.functions = {}
-        for m in c.prog.modules.values():
-            for f in m.funcs.values():
-                self.functions[m.name, f.name] = bare("\n".join(t for _, t, _ in f.code or []))
-            for k in m.classes.values():
-                for f in k.funcs.values():
-                    self.functions[m.name, f"{k.name}.{f.name}"] = bare("\n".join(t for _, t, _ in f.code or []))
+        # read from the Java, which has every function: those of items, commands and creatures too
+        self.java = {path: text for path, text in built.java.items() if path.startswith(own) and not path.startswith(own + "mixin/")}
+        self.functions = {k: v for path, text in self.java.items() if not path.endswith(("/ModMain", "/ModClient")) for k, v in methods(path, text)}
 
     def meta(self) -> dict:
         m = json.loads(self.files["fabric.mod.json"])
@@ -105,11 +115,11 @@ class Plan:
         self.assets = any(n.startswith("assets/") for n in changed)
         self.world = sorted(n for n in changed if WITH_THE_WORLD.match(n))
         self.data = any(n.startswith("data/") and n not in self.world for n in changed)
-        self.functions = [name for (m, name), code in new.functions.items() if running.functions.get((m, name)) != code]
+        self.functions = list(dict.fromkeys(name for (path, name), code in new.functions.items() if running.functions.get((path, name)) != code))
         gone = [k for k in running.functions if k not in new.functions]
         # also when only lines moved, so that errors in the game name the right ones
         self.code = running.classes != new.classes
-        self.quiet = not (self.functions or gone or self.files) and {*running.classes} == {*new.classes}
+        self.quiet = not self.files and running.java == new.java
         what = [f"`{n}`" for n in self.functions]
         for folder, word in (("textures", "texture"), ("models", "model"), ("sounds", "sound"), ("lang", "translation"), ("recipe", "recipe"), ("loot_table", "loot table"), ("advancement", "advancement"), ("tags", "tag")):
             n = sum(f"/{folder}/" in x for x in changed)

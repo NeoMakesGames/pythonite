@@ -332,8 +332,19 @@ def run(a):
         b, tc = do_build(p)
 
 
+def show_game(out, last):
+    """Prints the lines of the game that are marked as about the mod (see Console.java), and keeps the newest of the rest."""
+    for raw in out:
+        line = raw.decode("utf-8", "replace").rstrip("\r\n")
+        if line.startswith("\x02"):
+            say(re.sub("\u00a7.", "", line[1:]))
+        elif line:
+            last.append(line)
+
+
 def play(a, p: Project, b, tc) -> bool:
     """One start of the game. True: start it again."""
+    import collections
     import queue
     import threading
     from .builder import build as make
@@ -346,9 +357,16 @@ def play(a, p: Project, b, tc) -> bool:
     props = mods_folder(p, folder, None, tc, watch.mod, *watch.libraries, helper)
     shutil.rmtree(folder / "natives", ignore_errors=True)       # versions before 0.2 kept them here
     cmd = tc.client_command(folder, a.name)
-    cmd[1:1] = [f"-javaagent:{agent}", f"-Dpythonite.reload={watch.folder.resolve()}", *props]
+    cmd[1:1] = [f"-javaagent:{agent}", f"-Dpythonite.reload={watch.folder.resolve()}", f"-Dpythonite.mod.id={p.id}", f"-Dpythonite.mod.name={p.name}", *props]
     say(f"Starting Minecraft {p.minecraft}. Keep this open: when you save a file, the change goes into the game.")
-    game = subprocess.Popen(cmd, cwd=folder, env=java_env())
+    if not a.log:
+        say(f"Only what is about your mod is shown here. Minecraft's whole log is in {(folder / 'logs/latest.log').relative_to(p.root).as_posix()}, or use: pythonite run --log")
+    game = subprocess.Popen(cmd, cwd=folder, env=java_env(), **({} if a.log else {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT}))
+    last: collections.deque = collections.deque(maxlen=30)       # in case it stops before it can say why
+    reader = None
+    if not a.log:
+        reader = threading.Thread(target=show_game, args=(game.stdout, last), daemon=True)
+        reader.start()
     watch.alive = lambda: game.poll() is None
     typed: queue.Queue = queue.Queue()
     if sys.stdin:
@@ -382,11 +400,14 @@ def play(a, p: Project, b, tc) -> bool:
         if game.poll() is None:
             game.kill()
     r = game.returncode
+    if reader:
+        reader.join(5)
     if not restart and r not in (0, 130, 143, -2):
         crash = sorted((folder / "crash-reports").glob("*.txt"), key=lambda f: f.stat().st_mtime) if (folder / "crash-reports").exists() else []
         if crash and time.time() - crash[-1].stat().st_mtime < 120:
             raise PythoniteError(f"Minecraft crashed.\n{explain(crash[-1].read_text(encoding='utf-8', errors='replace'))}\nThe whole report: {crash[-1]}")
-        raise PythoniteError(f"Minecraft stopped with an error (code {r}). The log is in {folder / 'logs/latest.log'}")
+        tail = "".join(f"\n  {x}" for x in last)
+        raise PythoniteError(f"Minecraft stopped with an error (code {r}). The log is in {folder / 'logs/latest.log'}{tail}")
     return restart
 
 
@@ -654,6 +675,7 @@ def main(argv=None):
             c.add_argument("value", nargs="?", help="a folder, or: default")
         elif f is run:
             c.add_argument("--name", default="Dev", help="the player name to use")
+            c.add_argument("--log", action="store_true", help="show everything Minecraft writes, not only what is about your mod")
         elif f is test:
             c.add_argument("--timeout", type=int, default=600, help="seconds before giving up (600)")
         elif f is install:

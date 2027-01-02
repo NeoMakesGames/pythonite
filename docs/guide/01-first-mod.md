@@ -97,7 +97,7 @@ A moment later the chat says `Reloaded lightning_wand`, and the next right-click
 
 ## What reloads while the game runs
 
-`pythonite run` watches the mod's folder. When you save, it builds again and puts what changed into the game:
+`pythonite run` watches the mod's folder. When you save, it builds again and puts what changed into the game, and says so in the terminal and the chat:
 
 | You change | What happens |
 |---|---|
@@ -107,6 +107,8 @@ A moment later the chat says `Reloaded lightning_wand`, and the next right-click
 | anything that happens once, as the game starts | restart: type `r` and press Enter in the terminal |
 
 What happens once is everything outside functions: a new item, block, creature or command, the numbers in a `@mod.` line such as `cooldown=0.5`, the parameters of a command, a new variable. So does a new method in a class, and a change to a `@python` function or a mixin. Pythonite says which it was, and the game keeps running the old code until you restart.
+
+The terminal shows only what is about your mod: what it prints, its errors and warnings, and crashes. Minecraft's own log is in `run/logs/latest.log`, and `pythonite run --log` shows all of it in the terminal.
 
 Something that already started, such as a function that is waiting at `await`, finishes with the old code.
 

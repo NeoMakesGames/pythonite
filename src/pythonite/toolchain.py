@@ -310,7 +310,7 @@ class Toolchain:
         if r.returncode:
             raise PythoniteError("could not prepare reloading for this Minecraft version:\n" + r.stderr[:3000])
         meta = {"schemaVersion": 1, "id": "pythonite-reload", "version": "1.0.0", "name": "Pythonite Reload", "environment": "*",
-                "entrypoints": {"main": ["pythonite.reload.Reload"], "client": ["pythonite.reload.ReloadClient"]}}
+                "entrypoints": {"preLaunch": ["pythonite.reload.Console"], "main": ["pythonite.reload.Reload"], "client": ["pythonite.reload.ReloadClient"]}}
         with zipfile.ZipFile(tmp / "agent.jar", "w") as z:
             z.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nPremain-Class: pythonite.reload.Agent\nCan-Redefine-Classes: true\n\n")
             z.write(classes / "pythonite/reload/Agent.class", "pythonite/reload/Agent.class")

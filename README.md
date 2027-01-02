@@ -25,7 +25,7 @@ def heal(player: Player):
 
 That is a whole mod: a wand with its name, picture and cooldown, and a `/heal` command.
 
-- **Easy things are short.** Items, blocks, tools, armor, creatures, effects, commands, recipes, advancements, enchantments, ores, HUDs, keys, screens and saved data take a few lines each.
+- **Easy things are short.** Items, blocks, tools, armor, creatures, effects, potions, commands, recipes, advancements, enchantments, ores, HUDs, keys, screens and saved data take a few lines each.
 - **Nothing is out of reach.** The objects you get are Minecraft's own, and every class of the game, the Fabric API and other mods can be imported, extended and changed, with mixins if needed.
 - **It is a real Fabric mod.** Your Python is compiled, so there is no Python in the game to slow it down. Players need Fabric Loader, the Fabric API and your jar, nothing else.
 - **Python packages work too.** Functions marked `@python` run in real Python next to the game, with NumPy or anything from PyPI.

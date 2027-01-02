@@ -1,4 +1,7 @@
 from pythonite import *
+from net.minecraft.world.item.alchemy import PotionContents, Potions
+from net.minecraft.world.level.block.entity import BrewingStandBlockEntity
+from net.minecraft.world.item import Items
 from net.minecraft.world.entity.monster import Monster, Creeper
 from net.minecraft.world.entity import PathfinderMob
 from net.minecraft.world.entity.animal.pig import Pig
@@ -888,3 +891,46 @@ async def advancements(test):
     assert len(REWARDED) == 2, "earned twice"
     ItemStack("apple").finish_using_item(test.world, p)
     assert SNACK.has(p), "eating did not count"
+
+
+# potions
+@mod.effect(kind="beneficial", color=0x33CC66)
+def frog_legs(entity: LivingEntity, level: int):
+    entity.add_effect("jump_boost", 1.5, level=level + 1)
+
+
+FROG = mod.potion(frog_legs, reagent=RUBY)
+FIREFLY = mod.potion("glowing", reagent="glow_berries", stronger=False, name="the Firefly")
+BIG_FROG = mod.potion(frog_legs, base=FROG, reagent="emerald", seconds=30, level=3, longer=False, stronger=False)
+
+
+@mod.test(seconds=90)
+async def potions(test):
+    w = test.world
+    assert FROG.id == "game:frog" and FROG.longer.id == "game:long_frog" and FROG.stronger.id == "game:strong_frog"
+    assert FIREFLY.stronger is None and BIG_FROG.longer is None and BIG_FROG.id == "game:big_frog"
+    assert FIREFLY.bottle().hover_name.string == "Potion of the Firefly"
+    assert FROG.arrow().hover_name.string == "Arrow of Frog Legs"
+    test.set_block((1, 1, 1), "brewing_stand")
+    stand = w.get_block_entity(test.at(1, 1, 1))
+    assert isinstance(stand, BrewingStandBlockEntity)
+    assert stand.can_place_item(3, ItemStack(RUBY)), "the brewing stand does not take the reagent"
+    stand.set_item(0, PotionContents.create_item_stack(Items.POTION, Potions.AWKWARD))
+    stand.set_item(1, PotionContents.create_item_stack(Items.SPLASH_POTION, Potions.AWKWARD))
+    stand.set_item(3, ItemStack(RUBY))
+    stand.set_item(4, ItemStack(Items.BLAZE_POWDER))
+    await sleep(21)
+    assert ItemStack.matches(stand.get_item(0), FROG.bottle()), str(stand.get_item(0))
+    assert ItemStack.matches(stand.get_item(1), FROG.splash()), str(stand.get_item(1))
+    stand.set_item(3, ItemStack(Items.REDSTONE))
+    await sleep(21)
+    assert ItemStack.matches(stand.get_item(0), FROG.longer.bottle()), str(stand.get_item(0))
+    stand.set_item(3, ItemStack(Items.GUNPOWDER))
+    await sleep(21)
+    assert ItemStack.matches(stand.get_item(0), FROG.longer.splash()), str(stand.get_item(0))
+    cow = w.spawn("cow", test.at(3, 2, 3))
+    FROG.bottle().finish_using_item(w, cow)
+    assert cow.has_effect(frog_legs)
+    await sleep(2)
+    assert cow.has_effect("jump_boost")
+    cow.discard()

@@ -1,7 +1,7 @@
 # Reference
 
 - [Commands](#commands) · [pythonite.toml](#pythonitetoml)
-- [Content: `mod.item`](#moditem), [tools and armor](#tools-and-armor), [`mod.block`](#modblock), [`mod.entity`](#modentity), [`mod.effect`](#modeffect), [`mod.enchantment`](#modenchantment), [recipes, loot, trades, tags](#recipes-loot-trades-and-tags), [sounds, tabs, ids](#sounds-tabs-and-ids)
+- [Content: `mod.item`](#moditem), [tools and armor](#tools-and-armor), [`mod.block`](#modblock), [`mod.entity`](#modentity), [`mod.effect`](#modeffect), [`mod.potion`](#modpotion), [`mod.enchantment`](#modenchantment), [recipes, loot, trades, tags](#recipes-loot-trades-and-tags), [sounds, tabs, ids](#sounds-tabs-and-ids)
 - [Behaviour: handlers](#handlers), [events](#events), [`mod.every`](#timers), [`mod.command`](#modcommand), [`mod.data`](#moddata), [`mod.container`](#modcontainer), [block entities](#block-entities), [`mod.config`](#modconfig)
 - [The client: HUD, keys, screens, calls](#the-client)
 - [Helpers on Minecraft's classes](#helpers), [functions](#functions), [conversions](#conversions)
@@ -125,6 +125,24 @@ It is drawn like its parent. For another model or renderer, write the renderer c
 ## mod.effect
 
 `@mod.effect(name=..., kind="neutral", color=0xAA0000, every=1)` above `def f(entity, level)`. `kind` is `"beneficial"`, `"harmful"` or `"neutral"`, and `every` is in seconds. The function can receive `entity`, `world` and `level`.
+
+## mod.potion
+
+`NAME = mod.potion(effect, reagent="emerald")` is a potion of one of your own effects, or of one of the game's such as `"glowing"`. It is brewed in a brewing stand from an awkward potion and the reagent, and comes as a bottle, a splash potion, a lingering potion and a tipped arrow.
+
+| Option | Meaning |
+|---|---|
+| `reagent` | what goes in the top of the brewing stand: an item of the game or your own |
+| `base` | the potion below it: `"awkward"` (the default), `"water"` or a potion of your own |
+| `seconds`, `level` | how long the effect lasts (180) and how strong it is (1) |
+| `longer`, `stronger` | redstone makes it last 8/3 as long, glowstone dust makes it one level stronger for half as long; `False` turns one off |
+| `id`, `name` | its id, and what comes after "Potion of" |
+
+| | |
+|---|---|
+| `NAME.bottle()`, `NAME.splash()`, `NAME.lingering()`, `NAME.arrow()` | a stack of it |
+| `NAME.longer`, `NAME.stronger` | what redstone and glowstone dust make of it, with the same four |
+| `NAME.holder()`, `NAME.id` | the potion as the game knows it, and its id |
 
 ## mod.enchantment
 

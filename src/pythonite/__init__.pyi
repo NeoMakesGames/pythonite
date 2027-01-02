@@ -146,6 +146,7 @@ class SimpleBlock(Block):
 
 from net.minecraft.core import Holder as _Holder
 from net.minecraft.world.item.enchantment import Enchantment as _Enchantment
+from net.minecraft.world.item.alchemy import Potion as _Potion
 
 class SimpleLiquid(Block):
     """What mod.liquid makes."""
@@ -176,6 +177,24 @@ class SimpleEnchantment:
     """@NAME.on_mine  def f(player: Player, world: World, stack: ItemStack, pos: BlockPos, state: BlockState, level: int)"""
     on_tick: _Deco
     """@NAME.on_tick  def f(entity: LivingEntity, world: World, stack: ItemStack, slot: EquipmentSlot, level: int): while it is held or worn"""
+
+class SimplePotion:
+    """What mod.potion makes."""
+    id: str
+    longer: SimplePotion
+    """What redstone makes of it; None with longer=False."""
+    stronger: SimplePotion
+    """What glowstone dust makes of it; None with stronger=False."""
+    def holder(self) -> _Holder[_Potion]:
+        """The potion as the game knows it."""
+    def bottle(self) -> ItemStack:
+        """A bottle of it, to drink."""
+    def splash(self) -> ItemStack:
+        """One to throw."""
+    def lingering(self) -> ItemStack:
+        """One that leaves a cloud."""
+    def arrow(self) -> ItemStack:
+        """A tipped arrow of it."""
 
 class Data(_t.Generic[T]):
     """A value stored on each player, entity, world, chunk or block entity: MANA[player] = 5"""
@@ -721,6 +740,20 @@ class Mod:
             kind: decides the color of its name and where it is shown
             color: color of its particles and of the stand-in picture
             every: how many seconds are between two runs of the function
+        """
+    def potion(self, effect: str | object, *, reagent: _Ingredient, base: str | SimplePotion = "awkward", seconds: float = 180, level: int = 1, longer: bool = True, stronger: bool = True, id: str = ..., name: str = ...) -> SimplePotion:
+        """A potion of an effect, brewed in a brewing stand. Redstone makes it longer, glowstone dust stronger, gunpowder a splash potion and dragon's breath a lingering one.
+
+        Args:
+            effect: your own @mod.effect, or one of the game's such as "glowing"
+            reagent: what goes in the top of the brewing stand, such as "emerald" or an item of your own
+            base: the potion in the bottles below: "awkward", "water" or a potion of your own
+            seconds: how long the effect lasts when drunk
+            level: how strong: 1 is the normal strength
+            longer: False means redstone does nothing to it
+            stronger: False means glowstone dust does nothing to it
+            id: its id, normally the name of the variable or of the effect
+            name: what comes after "Potion of", normally the name of the effect
         """
     def enchantment(self, id: str = ..., *, on: _Ingredient | str | list[_Ingredient | str], name: str = ..., max_level: int = 1, weight: int = 5, treasure: bool = False, curse: bool = False, excludes: list[object] = ..., damage: float = ..., protection: float = ..., attributes: dict[str, float] = ..., every: float = 1, slot: _t.Literal["mainhand", "offhand", "hand", "head", "chest", "legs", "feet", "armor", "any"] = ...) -> SimpleEnchantment:
         """An enchantment of your own. Also a decorator: @mod.enchantment(on="sword") above a function that runs on every hit.

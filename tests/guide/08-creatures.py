@@ -20,6 +20,11 @@ async def creatures(test):
     g.discard()
     cow = w.spawn("cow", test.at(2, 1, 2))
     cow.add_effect(bleeding, 5, level=2)
+    assert FROG_POTION.id == "doc:frog_potion" and FROG_POTION.stronger.id == "doc:strong_frog_potion"
+    frog = w.spawn("cow", test.at(1, 2, 1))
+    FROG_POTION.bottle().finish_using_item(w, frog)
+    assert frog.has_effect(frog_legs)
+    frog.discard()
     await sleep(2.5)
     assert cow.health <= 6, f"{cow.health}"
     star = w.spawn(Star, test.at(6, 1, 6))

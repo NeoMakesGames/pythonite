@@ -428,6 +428,18 @@ class Mod:
             tags: groups of the game that it belongs to, such as ["logs"]
             tab: the creative tab: the id of one of yours, or "minecraft:building_blocks"
         """
+    def block_set(self, of: _Ingredient, *, name: str = ..., texture: str | dict[str, str] = ..., id: str = ..., recipe: bool = True, tab: str = "main") -> tuple[Block, Block, Block, Block, Block]:
+        """A slab, stairs, a fence, a wall and a door that match a block: SLAB, STAIRS, FENCE, WALL, DOOR = mod.block_set(RUBY_BLOCK)"""
+    def slab(self, of: _Ingredient, *, name: str = ..., texture: str | dict[str, str] = ..., id: str = ..., recipe: bool = True, tab: str = "main") -> Block:
+        """A half block that matches a block. mod.slab(RUBY_BLOCK)"""
+    def stairs(self, of: _Ingredient, *, name: str = ..., texture: str | dict[str, str] = ..., id: str = ..., recipe: bool = True, tab: str = "main") -> Block:
+        """Stairs that match a block. mod.stairs(RUBY_BLOCK)"""
+    def fence(self, of: _Ingredient, *, name: str = ..., texture: str | dict[str, str] = ..., id: str = ..., recipe: bool = True, tab: str = "main") -> Block:
+        """A fence that matches a block. mod.fence(RUBY_BLOCK)"""
+    def wall(self, of: _Ingredient, *, name: str = ..., texture: str | dict[str, str] = ..., id: str = ..., recipe: bool = True, tab: str = "main") -> Block:
+        """A wall that matches a block. mod.wall(RUBY_BLOCK)"""
+    def door(self, of: _Ingredient, *, name: str = ..., texture: str | dict[str, str] = ..., id: str = ..., recipe: bool = True, tab: str = "main", needs_redstone: bool = False) -> Block:
+        """A door that matches a block. Its pictures can be textures/<id>_top.png and _bottom.png."""
     def liquid(self, id: str = ..., *, like: _t.Literal["water", "lava"] = "water", color: str | int = ..., damage: float = ..., fire: float = ..., light: int = ..., spread: int = ..., flow_time: float = ..., infinite: bool = False, cools_into: _Ingredient = ..., death: str = ..., texture: str = ..., name: str = ..., tab: str = ..., tags: list[str] = ...) -> SimpleLiquid:
         """A liquid of your own, such as acid or molten metal, with its bucket (ACID.bucket). It is placed and asked for like a block.
 

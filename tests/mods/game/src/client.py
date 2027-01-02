@@ -41,9 +41,22 @@ class SpellScreen(Screen):
         cast("fire", self.clicks, [])
         self.on_close()
 
+    def draw_background(self, gui):
+        left = self.width // 2 - 88
+        gui.panel(left, 10, 176, 120)
+        gui.slot(left + 8, 100)
+        gui.slot(left + 26, 100, ItemStack(Items.DIAMOND, 3))
+        if gui.hovered(left + 26, 100, 16, 16):
+            gui.tooltip("Diamonds\n&7for the spell")
+
     def draw(self, gui):
-        gui.centered(self.title, self.width // 2, 20)
+        gui.centered(self.title, self.width // 2, 20, 0x404040, False)
         gui.rect(gui.mouse_x, gui.mouse_y, 2, 2, 0xFF0000)
 
     def is_pause_screen(self):
         return False
+
+
+class BigSpellScreen(SpellScreen):
+    def draw_background(self, gui):
+        gui.panel(0, 0, self.width, self.height)

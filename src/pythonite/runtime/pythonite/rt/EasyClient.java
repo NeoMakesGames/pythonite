@@ -114,8 +114,11 @@ public final class EasyClient {
     public static int get_height(GuiGraphicsExtractor g) { return g.guiHeight(); }
     /** Draws text. */
     public static void text(GuiGraphicsExtractor g, Component text, int x, int y, @Opt("0xFFFFFF") int color, @Opt("true") boolean shadow) { g.text(Minecraft.getInstance().font, text, x, y, col(color), shadow); }
-    /** Draws text centred on x. */
-    public static void centered(GuiGraphicsExtractor g, Component text, int x, int y, @Opt("0xFFFFFF") int color) { g.centeredText(Minecraft.getInstance().font, text, x, y, col(color)); }
+    /** Draws text centred on x. For dark text on a panel, turn the shadow off. */
+    public static void centered(GuiGraphicsExtractor g, Component text, int x, int y, @Opt("0xFFFFFF") int color, @Opt("true") boolean shadow) {
+        var font = Minecraft.getInstance().font;
+        g.text(font, text, x - font.width(text) / 2, y, col(color), shadow);
+    }
     /** How wide a text will be. */
     public static int text_width(GuiGraphicsExtractor g, String text) { return Minecraft.getInstance().font.width(text); }
     /** Draws a filled rectangle. */
@@ -131,13 +134,43 @@ public final class EasyClient {
         g.fill(x - 1, y - 1, x + width + 1, y + height + 1, 0xFF000000);
         g.fill(x, y, x + (int) Math.round(width * Math.max(0, Math.min(1, amount))), y + height, col(color));
     }
+    /** Draws a grey panel like the background of Minecraft's own windows. */
+    public static void panel(GuiGraphicsExtractor g, int x, int y, int width, int height) {
+        g.fill(x, y, x + width, y + height, 0xFF000000);
+        bevel(g, x + 1, y + 1, width - 2, height - 2, 0xFFC6C6C6, 0xFFFFFFFF, 0xFF555555);
+    }
+    /** Draws an inventory slot, with an item in it if you give one. x and y are where the item goes, so the slot is 18 wide from x - 1. */
+    public static void slot(GuiGraphicsExtractor g, int x, int y, @Opt("null") ItemStack item) {
+        bevel(g, x - 1, y - 1, 18, 18, 0xFF8B8B8B, 0xFF373737, 0xFFFFFFFF);
+        if (item != null) { g.item(item, x, y); g.itemDecorations(Minecraft.getInstance().font, item, x, y); }
+    }
+    /** Shows text in Minecraft's own tooltip box at the mouse, on top of everything else. A new line in the text starts a new line in the box. */
+    public static void tooltip(GuiGraphicsExtractor g, Component text) {
+        var font = Minecraft.getInstance().font;
+        g.setTooltipForNextFrame(font, font.split(text, 200), get_mouse_x(g), get_mouse_y(g));
+    }
+    /** Is the mouse over this rectangle? */
+    public static boolean hovered(GuiGraphicsExtractor g, int x, int y, int width, int height) {
+        int mx = get_mouse_x(g), my = get_mouse_y(g);
+        return mx >= x && mx < x + width && my >= y && my < y + height;
+    }
+    /** A box with a light edge at the top and left, and a dark one at the bottom and right. */
+    static void bevel(GuiGraphicsExtractor g, int x, int y, int w, int h, int inside, int first, int last) {
+        g.fill(x, y, x + w, y + h, inside);
+        g.fill(x, y, x + w - 1, y + 1, first);
+        g.fill(x, y, x + 1, y + h - 1, first);
+        g.fill(x + 1, y + h - 1, x + w, y + h, last);
+        g.fill(x + w - 1, y + 1, x + w, y + h, last);
+    }
     /** Where the mouse is, in GUI pixels. */
     public static int get_mouse_x(GuiGraphicsExtractor g) { var m = Minecraft.getInstance(); return (int) m.mouseHandler.getScaledXPos(m.getWindow()); }
     /** Where the mouse is, in GUI pixels. */
     public static int get_mouse_y(GuiGraphicsExtractor g) { var m = Minecraft.getInstance(); return (int) m.mouseHandler.getScaledYPos(m.getWindow()); }
     // ---- screens ------------------------------------------------------
-    /** Write this in your own screen to draw on it: def draw(self, gui). */
+    /** Write this in your own screen to draw on top of it: def draw(self, gui). It runs after the buttons. */
     public static void draw(Screen s, GuiGraphicsExtractor gui) {}
+    /** Write this in your own screen to draw behind its buttons and text boxes: def draw_background(self, gui). */
+    public static void draw_background(Screen s, GuiGraphicsExtractor gui) {}
     /** Adds a button that calls a function. */
     public static Button button(Screen s, Component text, int x, int y, int width, int height, Fn.A0 on_click) {
         var b = Button.builder(text, x0 -> on_click.call()).bounds(x, y, width, height).build(); Screens.getWidgets(s).add(b); return b;

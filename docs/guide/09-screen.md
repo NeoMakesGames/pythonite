@@ -26,7 +26,7 @@ def mana_bar(gui: Gui, player: Player):
     gui.text(f"{MANA[player]} mana", 10, gui.height - 32)
 ```
 
-This runs on every frame. `synced=True` is needed because `MANA` belongs to the server, and this way the player's computer gets a copy. You can draw with `gui.text`, `centered`, `rect`, `bar`, `image` and `item`. Colours are written `0xRRGGBB`, like in web pages.
+This runs on every frame. `synced=True` is needed because `MANA` belongs to the server, and this way the player's computer gets a copy. You can draw with `gui.text`, `centered`, `rect`, `bar`, `image`, `item`, `panel` and `slot`. Colours are written `0xRRGGBB`, like in web pages.
 
 ![A blue mana bar above the hotbar](../images/hud.png)
 
@@ -103,9 +103,42 @@ def open_book(player: Player):
     open_screen(SpellBook())
 ```
 
-`draw` runs for every frame, after the buttons are drawn. The mouse is at `gui.mouse_x` and `gui.mouse_y`. `self.word.value` is what the player typed.
+`draw` runs for every frame, after the buttons are drawn, so what it draws goes on top of them. The mouse is at `gui.mouse_x` and `gui.mouse_y`. `self.word.value` is what the player typed.
 
 ![A screen with two buttons and a text box](../images/screen.png)
+
+### A panel like Minecraft's
+
+Something that belongs behind the buttons, such as a background, goes into `draw_background`:
+
+```python
+class Backpack(Screen):
+    def __init__(self):
+        super().__init__("Backpack")
+
+    def init(self):
+        self.button("Close", self.width // 2 - 60, 74, 120, 20, self.on_close)
+
+    def draw_background(self, gui: Gui):
+        left = self.width // 2 - 88
+        gui.panel(left, 50, 176, 80)
+        gui.centered(self.title, self.width // 2, 58, 0x404040, shadow=False)
+        gui.slot(left + 80, 104, ItemStack(Items.DIAMOND, 3))
+        if gui.hovered(left + 80, 104, 16, 16):
+            gui.tooltip("Diamonds\n&7Three of them")
+
+
+@mod.key("N", name="Open backpack")
+def open_backpack(player: Player):
+    open_screen(Backpack())
+```
+
+![A grey panel with a title, a button and a slot with three diamonds, and a tooltip next to the mouse](../images/panel.png)
+
+- `gui.panel` is the grey box that Minecraft's own windows have.
+- `gui.slot(x, y)` is an inventory slot. Give it an `ItemStack` to show an item in it. Like in a container, `x` and `y` are where the item goes. It is only a picture: for slots that players can put things into, use a [container](#containers).
+- `gui.tooltip` shows a text next to the mouse, on top of everything. `gui.hovered` says whether the mouse is over a rectangle.
+- Dark text on a light panel looks best without its shadow: `shadow=False`.
 
 To open a screen from an item, which runs on the server, go through a client call:
 

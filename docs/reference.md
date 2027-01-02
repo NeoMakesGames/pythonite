@@ -548,11 +548,15 @@ Pythonite adds these to Minecraft's classes. The ones without `()` are values yo
 | `width -> int` | Width of the screen, in GUI pixels. |
 | `height -> int` | Height of the screen, in GUI pixels. |
 | `text(text: Text, x: int, y: int, color: int = 0xFFFFFF, shadow: bool = True)` | Draws text. |
-| `centered(text: Text, x: int, y: int, color: int = 0xFFFFFF)` | Draws text centred on x. |
+| `centered(text: Text, x: int, y: int, color: int = 0xFFFFFF, shadow: bool = True)` | Draws text centred on x. For dark text on a panel, turn the shadow off. |
 | `text_width(text: str) -> int` | How wide a text will be. |
 | `rect(x: int, y: int, width: int, height: int, color: int)` | Draws a filled rectangle. |
 | `image(texture: Identifier, x: int, y: int, width: int, height: int)` |  |
 | `bar(x: int, y: int, width: int, height: int, amount: float, color: int)` | Draws a bar that is filled by amount, from 0 to 1. |
+| `panel(x: int, y: int, width: int, height: int)` | Draws a grey panel like the background of Minecraft's own windows. |
+| `slot(x: int, y: int, item: ItemStack = None)` | Draws an inventory slot, with an item in it if you give one. x and y are where the item goes, so the slot is 18 wide from x - 1. |
+| `tooltip(text: Text)` | Shows text in Minecraft's own tooltip box at the mouse, on top of everything else. A new line in the text starts a new line in the box. |
+| `hovered(x: int, y: int, width: int, height: int) -> bool` | Is the mouse over this rectangle? |
 | `mouse_x -> int` | Where the mouse is, in GUI pixels. |
 | `mouse_y -> int` | Where the mouse is, in GUI pixels. |
 
@@ -560,7 +564,8 @@ Pythonite adds these to Minecraft's classes. The ones without `()` are values yo
 
 | | |
 |---|---|
-| `draw(gui: Gui)` | Write this in your own screen to draw on it: def draw(self, gui). |
+| `draw(gui: Gui)` | Write this in your own screen to draw on top of it: def draw(self, gui). It runs after the buttons. |
+| `draw_background(gui: Gui)` | Write this in your own screen to draw behind its buttons and text boxes: def draw_background(self, gui). |
 | `button(text: Text, x: int, y: int, width: int, height: int, on_click: function) -> Button` | Adds a button that calls a function. |
 | `text_box(x: int, y: int, width: int, height: int, text: str = "") -> EditBox` | Adds a box to type in. Its text is box.value. |
 

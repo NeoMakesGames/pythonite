@@ -2290,17 +2290,29 @@ class Decls:
         for f in ([c.init] if c.init else []) + list(c.funcs.values()):
             self.guarded(m, f.node, lambda: self.p.compile_func(f))
         self.check_abstract(c)
-        if "draw" in c.funcs and self.ix.is_sub(T("class", c.jname), N.TYPES["Screen"]):
-            f = c.funcs["draw"]
-            if len(f.node.args.args) != 2:
-                raise CompileError("a screen's draw needs exactly self and gui", f.node, "write def draw(self, gui):   The mouse is at gui.mouse_x and gui.mouse_y")
-            if "extractRenderState" in c.info.methods:
-                raise CompileError("use either draw or extract_render_state, not both", f.node)
-            more, give = (", int x_, int y_, float a_", ", x_, y_, a_") if self.before("26.4") else ("", "")
-            G = N.TYPES["Gui"].replace("/", ".")
-            c.extra.append(f"@Override public void extractRenderState({G} g_{more}) {{ super.extractRenderState(g_{give}); this.{f.jname}(g_); }}")
+        if self.ix.is_sub(T("class", c.jname), N.TYPES["Screen"]):
+            self.screen_drawing(c)
         if any(v[3] for v in c.fields.values()):
             self.saved_fields(c, s)
+
+    def screen_drawing(self, c: UClass):
+        """draw(self, gui) goes on top of a screen, draw_background(self, gui) behind its buttons."""
+        G = N.TYPES["Gui"].replace("/", ".")
+        more, give = (", int x_, int y_, float a_", ", x_, y_, a_") if self.before("26.4") else ("", "")
+        mine = {u.jname: u for m in self.p.modules.values() for u in m.classes.values()}
+        parents, sup = [], c.info.super
+        while sup.name in mine:             # your own screens above this one
+            parents.append(mine[sup.name])
+            sup = parents[-1].info.super
+        for name, method in (("draw_background", "extractBackground"), ("draw", "extractRenderState")):
+            f = c.funcs.get(name)
+            if not f or any(name in u.funcs for u in parents):     # the parent's already calls it, and gets this one
+                continue
+            if len(f.node.args.args) != 2:
+                raise CompileError(f"a screen's {name} needs exactly self and gui", f.node, f"write def {name}(self, gui):   The mouse is at gui.mouse_x and gui.mouse_y")
+            if method in c.info.methods:
+                raise CompileError(f"use either {name} or {snake(method)}, not both", f.node)
+            c.extra.append(f"@Override public void {method}({G} g_{more}) {{ super.{method}(g_{give}); this.{f.jname}(g_); }}")
 
     def goals_elsewhere(self, c: UClass):
         raise CompileError("only creatures have goals", c.goals[0][1], "put @mod.entity() above the class")

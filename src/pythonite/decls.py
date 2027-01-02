@@ -86,6 +86,12 @@ class TopNode:
         self.body = body
 
 
+# what the game itself brews from an awkward potion, and more from water
+AWKWARD_REAGENTS = {"blaze_powder", "breeze_rod", "cobweb", "fermented_spider_eye", "ghast_tear", "glistering_melon_slice", "golden_carrot", "magma_cream",
+                    "phantom_membrane", "pufferfish", "rabbit_foot", "slime_block", "spider_eye", "stone", "sugar", "turtle_helmet"}
+WATER_REAGENTS = {"nether_wart", "redstone", "glowstone_dust"}
+
+
 class Args:
     """Reads the arguments of a mod.x(...) call, with good errors."""
 
@@ -389,7 +395,7 @@ class Decls:
     # ================================================================== mod.x
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
-             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal", "trade", "advancement", "enchantment", "plant", "scatter", "structure")
+             "shapeless", "smelt", "tag", "ore", "id", "loot", "potion", "dimension", "biome", "portal", "trade", "advancement", "enchantment", "plant", "scatter", "structure")
     DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "enchantment", "entity", "container", "goal", "on", "advancement")
 
     def mod_attr(self, ctx, name, n) -> E:
@@ -1389,6 +1395,106 @@ class Decls:
         if n is None:
             raise CompileError(f"{a.what} needs `{k}`", a.node)
         return n
+
+    # ------------------------------------------------------------------ potions
+
+    def m_potion(self, ctx, node, kw):
+        a = Args(self, ctx, node, kw, ["effect"], "mod.potion")
+        given = self.must(a, "effect")
+        effect = a.code("effect", cls(HOLDER, cls(EFFECT)), None)
+        if isinstance(given, ast.Constant) and isinstance(given.value, str):
+            word = given.value.removeprefix("minecraft:")
+            of = word.split(":")[-1]
+        elif own := self.ids.get(effect):
+            of = own.split(":")[-1]
+        else:
+            of = getattr(given, "attr", getattr(given, "id", None))
+        of = of and of.lower()
+        n = a.const("id", "str") or self.naming.get(id(node)) or self.naming.get(getattr(node, "origin", None)) or of
+        if n is None:
+            raise CompileError("mod.potion needs an id", node, 'for example mod.potion(effect, id="luck", reagent="emerald")')
+        n = self.check_id(n, node)
+        for x in (n, "long_" + n, "strong_" + n):
+            self.claim("potion", x, node)
+        seconds, level = float(a.const("seconds", "float", 180)), a.const("level", "int", 1)
+        if not 0 < seconds <= 100_000_000:
+            raise CompileError("`seconds` must be more than 0", a.kw["seconds"])
+        if not 1 <= level <= 255:
+            raise CompileError("`level` must be from 1 to 255", a.kw["level"])
+        longer, stronger = a.const("longer", "bool", True), a.const("stronger", "bool", True) and level < 255
+        ingredient = self.must(a, "reagent")
+        reagent = self.ref(ctx, ingredient, "the reagent", False)
+        base, base_code = self.potion_base(ctx, a)
+        self.brewable(base, reagent, ingredient)
+        own = self.own_effect_title(of) if of else None
+        title = a.const("name", "str") or own or self.title(n)
+        a.done()
+        for form, text in (("potion", "Potion of {}"), ("splash_potion", "Splash Potion of {}"), ("lingering_potion", "Lingering Potion of {}"), ("tipped_arrow", "Arrow of {}")):
+            self.a.lang[f"item.minecraft.{form}.effect.{self.modid}.{n}"] = text.format(title)
+        me = f"{self.modid}:{n}"
+        mixes = [(base, reagent, me)]
+        if longer:
+            mixes.append((me, "minecraft:redstone", f"{self.modid}:long_{n}"))
+        if stronger:
+            mixes.append((me, "minecraft:glowstone_dust", f"{self.modid}:strong_{n}"))
+        if not self.before("26.3"):
+            self.brewing_recipes(mixes)
+        flags = f"{str(bool(longer)).lower()}, {str(bool(stronger)).lower()}"
+        code = f"pythonite.rt.EasyPotion.create({q(n)}, {effect}, {seconds}, {level}, {flags}).brew({base_code}, {q(reagent)})"
+        self.ids[code] = me
+        return E(code, cls(RT + "EasyPotion"))
+
+    def own_effect_title(self, n):
+        return self.a.lang.get(f"effect.{self.modid}.{n}") or self.title(n)
+
+    def potion_base(self, ctx, a) -> tuple:
+        """What `base=` means: its id, and the Java for it."""
+        x = a.node_of("base")
+        if x is None or isinstance(x, ast.Constant) and isinstance(x.value, str):
+            word = "awkward" if x is None else x.value.removeprefix("minecraft:")
+            fields = self.ix.get(MC + "world/item/alchemy/Potions").fields
+            if word.upper() not in fields:
+                raise CompileError(f"there is no potion \"{word}\"", x, suggest(word, [f.lower() for f in fields]))
+            return "minecraft:" + word, f"net.minecraft.world.item.alchemy.Potions.{word.upper()}"
+        e = ctx.value(x)
+        if e.type.name != RT + "EasyPotion" or not self.ids.get(e.code):
+            raise CompileError("`base` takes a potion", x, 'for example "awkward", "water" or a potion of your own')
+        return self.ids[e.code], e.p() + ".holder()"
+
+    def brewable(self, base, reagent, node):
+        """Two potions can't come out of the same bottle and reagent."""
+        short = reagent.removeprefix("minecraft:")
+        if reagent in ("minecraft:gunpowder", "minecraft:dragon_breath"):
+            raise CompileError(f"{short} makes splash and lingering potions, so it can't be a reagent", node)
+        start = base.removeprefix("minecraft:")
+        taken = base == "minecraft:awkward" and short in AWKWARD_REAGENTS or base == "minecraft:water" and short in (AWKWARD_REAGENTS | WATER_REAGENTS)
+        if not self.before("26.3") and reagent.startswith("minecraft:") and base.startswith("minecraft:"):
+            taken = taken or self.the_game().has("recipe", f"brewing/potion_{start}_{short}")
+        if taken:
+            raise CompileError(f"Minecraft already brews something else from {start} and {short}", node, "choose another reagent or base")
+        if ("brew", (base, reagent)) in self.taken:
+            raise CompileError(f"two potions are brewed from {start} and {short}", node, "choose another reagent or base")
+        self.claim("brew", (base, reagent), node)
+        if reagent in ("minecraft:redstone", "minecraft:glowstone_dust") and base.startswith(self.modid + ":"):
+            raise CompileError(f"{short} already makes the longer or stronger one of that potion", node, "choose another reagent")
+
+    def brewing_recipes(self, mixes):
+        """From Minecraft 26.3 every bottle and reagent is a recipe of its own."""
+        def bottle(form, potion):
+            return {"item": f"minecraft:{form}", "potion_contents": {"potions": potion}}
+
+        def recipe(form, potion, reagent, out_form, out):
+            name = "_".join(x.split(":")[-1] for x in (form, potion, reagent))
+            self.a.data(f"recipe/brewing/{name}", {
+                "type": "minecraft:brewing", "input": bottle(form, potion), "reagent": {"item": reagent},
+                "output": {"id": f"minecraft:{out_form}", "components": {"minecraft:potion_contents": {"potion": out}}}})
+
+        for base, reagent, out in mixes:
+            for form in ("potion", "splash_potion", "lingering_potion"):
+                recipe(form, base, reagent, form, out)
+        for _, _, out in mixes:
+            recipe("potion", out, "minecraft:gunpowder", "splash_potion", out)
+            recipe("splash_potion", out, "minecraft:dragon_breath", "lingering_potion", out)
 
     # ------------------------------------------------------------------ enchantments
 

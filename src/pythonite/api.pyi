@@ -64,6 +64,7 @@ class SimpleBlock(Block):
 
 from net.minecraft.core import Holder as _Holder
 from net.minecraft.world.item.enchantment import Enchantment as _Enchantment
+from net.minecraft.world.item.alchemy import Potion as _Potion
 
 class SimpleEnchantment:
     """What mod.enchantment makes."""
@@ -87,6 +88,24 @@ class SimpleEnchantment:
     """@NAME.on_mine  def f(#EasyEnchantment.on_mine#)"""
     on_tick: _Deco
     """@NAME.on_tick  def f(#EasyEnchantment.on_tick#): while it is held or worn"""
+
+class SimplePotion:
+    """What mod.potion makes."""
+    id: str
+    longer: SimplePotion
+    """What redstone makes of it; None with longer=False."""
+    stronger: SimplePotion
+    """What glowstone dust makes of it; None with stronger=False."""
+    def holder(self) -> _Holder[_Potion]:
+        """The potion as the game knows it."""
+    def bottle(self) -> ItemStack:
+        """A bottle of it, to drink."""
+    def splash(self) -> ItemStack:
+        """One to throw."""
+    def lingering(self) -> ItemStack:
+        """One that leaves a cloud."""
+    def arrow(self) -> ItemStack:
+        """A tipped arrow of it."""
 
 class Data(_t.Generic[T]):
     """A value stored on each player, entity, world, chunk or block entity: MANA[player] = 5"""
@@ -232,6 +251,8 @@ class Mod:
         """Runs a function again and again."""
     def effect(self, id: str = ..., *, name: str = ..., kind: _t.Literal["beneficial", "harmful", "neutral"] = "neutral", color: int = ..., every: float = 1) -> _Deco:
         """A potion effect; the function (entity, level) runs while it lasts."""
+    def potion(self, effect: str | object, *, reagent: _Ingredient, base: str | SimplePotion = "awkward", seconds: float = 180, level: int = 1, longer: bool = True, stronger: bool = True, id: str = ..., name: str = ...) -> SimplePotion:
+        """A potion of an effect, brewed in a brewing stand: mod.potion(my_effect, reagent="emerald")"""
     def enchantment(self, id: str = ..., *, on: _Ingredient | str | list[_Ingredient | str], name: str = ..., max_level: int = 1, weight: int = 5, treasure: bool = False, curse: bool = False, excludes: list[object] = ..., damage: float = ..., protection: float = ..., attributes: dict[str, float] = ..., every: float = 1, slot: _t.Literal["mainhand", "offhand", "hand", "head", "chest", "legs", "feet", "armor", "any"] = ...) -> SimpleEnchantment:
         """An enchantment of your own. Also a decorator: @mod.enchantment(on="sword") above a function that runs on every hit."""
     def entity(self, id: str = ..., *, name: str = ..., texture: str = ..., health: float = ..., speed: float = ..., damage: float = ..., armor: float = ..., follow_range: float = ..., knockback_resistance: float = ..., size: tuple[float, float] = (0.6, 1.8), category: str = ..., model: str = ..., gravity: float = ..., item: _Ingredient = ..., fireproof: bool = False, save: bool = True, spawn_egg: bool = True, color: int = ..., spawns_in: _t.Literal["overworld", "nether", "end"] = ..., spawn_weight: int = 20, group: tuple[int, int] = (1, 3), tab: str = ..., boss_bar: _t.Literal["pink", "blue", "red", "green", "yellow", "purple", "white"] = ..., goals: list[_t.Literal["swim", "flee_players", "melee", "wander", "watch_players", "look_around", "fight_back", "target_players"] | _Goal[...]] = ...) -> _Deco:

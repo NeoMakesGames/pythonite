@@ -115,6 +115,30 @@ Folders, all optional except `src/`: `src/` (with `main.py`; other files can be 
 | `tab="main"` | creative tab |
 | `needs_redstone=False` | only for `mod.door`: it can't be opened by hand |
 
+## mod.liquid
+
+`ACID = mod.liquid("acid", color=0x60E020)` is a liquid of your own, with a bucket, `ACID.bucket`. It is placed like a block: `world.set_block(pos, ACID)`. Needs Minecraft 26.1.2 or newer.
+
+| Option | |
+|---|---|
+| `like` | `"water"` (runs fast; you swim and drown in it; puts out fire) or `"lava"` (thick, glows, burns and hurts) |
+| `name`, `color`, `tab`, `tags` | as for blocks; `tags` are fluid tags |
+| `damage` | taken twice a second; 2 is one heart. 0, or 4 like lava |
+| `fire` | seconds that things burn. 0, or 15 like lava |
+| `light` | 0 to 15. 0, or 12 like lava |
+| `spread` | blocks it flows, 1 to 7. 7, or 3 like lava |
+| `flow_time` | seconds to flow one block. 0.25, or 1.5 like lava |
+| `infinite` | `True`: two still blocks beside each other make a third |
+| `cools_into` | the block a still one becomes when water touches it |
+| `death` | what follows the player's name when it kills |
+| `texture` | `textures/block/<texture>.png` and `<texture>_flow.png`; frames below each other, as the game's water has them |
+
+<!-- LIQUID_HANDLERS -->
+| | Values |
+|---|---|
+| `on_touch` | `entity`, `world`, `pos`, `state` |
+<!-- /LIQUID_HANDLERS -->
+
 ## mod.entity
 
 Goes above a class that extends a creature (`Monster`, `Zombie`, `Animal`, `Pig`, `PathfinderMob`...). Above one that extends `Entity` itself it makes [something that is not alive](guide/08-creatures.md#things-that-are-not-alive), with `def draw(self, pen)`; then only `id`, `name`, `size`, `category` and `save` can be used.

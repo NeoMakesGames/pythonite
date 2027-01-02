@@ -13,7 +13,7 @@ import struct
 from . import names as N
 from .assets import png, Assets, color_for, cube, icon, swirl
 from .versions import compare
-from . import advancements, sets, trades, worldgen
+from . import advancements, liquids, sets, trades, worldgen
 from .errors import CompileError, suggest
 from .exprs import (BLOCK, BLOCKPOS, Ctx, ENTITYTYPE, HOLDER, IDENT, ITEM, ITEMSTACK, PY, RESULT, STATE, EFFECT, Holder, guard, located)
 from .index import (ABSTRACT, BOOL, DOUBLE, FINAL, INT, LIST, LONG, MAP, NULL, OBJECT, PRIVATE, PUBLIC, STATIC, STRING, UNKNOWN, VOID,
@@ -160,6 +160,7 @@ class Decls:
         self.copies: dict = {}         # "mod:biome" -> the copies of it that dimensions made
         self.patches: set = set()      # "mod:name" of each mod.scatter
         self.structures: set = set()   # and of each mod.structure
+        self.liquids: set = set()     # and of each mod.liquid
         self.placed: dict = {}         # name -> ("structure" or "scatter", its where=, or None) of what grows somewhere
         self.listed: dict = {}         # name -> the biomes that list it
         self.active: list[Ctx] = []
@@ -396,7 +397,7 @@ class Decls:
     # ================================================================== mod.x
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
-             "shapeless", "smelt", "tag", "ore", "id", "loot", "potion", "dimension", "biome", "portal", "trade", "advancement", "enchantment", "plant", "scatter", "structure", *sets.KINDS, "block_set")
+             "shapeless", "smelt", "tag", "ore", "id", "loot", "potion", "dimension", "biome", "portal", "trade", "advancement", "enchantment", "plant", "scatter", "structure", "liquid", *sets.KINDS, "block_set")
     DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "enchantment", "entity", "container", "goal", "on", "advancement")
 
     def mod_attr(self, ctx, name, n) -> E:
@@ -480,6 +481,8 @@ class Decls:
         e = ctx.value(n)
         if self.ids.get(e.code) in self.advancements and e.type.name == advancements.KIND:
             raise CompileError(f"{what} should be an item or block, not an advancement", n)
+        if e.code.endswith(".bucket") and self.ids.get(e.code[:-7]) in self.liquids:
+            return self.ids[e.code[:-7]] + "_bucket"
         if self.ids.get(e.code):
             return self.ids[e.code]
         r = re.fullmatch(r"net\.minecraft\.world\.(?:item\.Items|level\.block\.Blocks)\.(\w+)", e.code)
@@ -782,6 +785,9 @@ class Decls:
 
     def m_block_set(self, ctx, node, kw):
         return sets.block_set(self, ctx, node, kw)
+
+    def m_liquid(self, ctx, node, kw):
+        return liquids.liquid(self, ctx, node, kw)
 
     def m_plant(self, ctx, node, kw, cname=None):
         return self.m_block(ctx, node, kw, cname, plant=True)

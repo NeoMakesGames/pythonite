@@ -61,7 +61,7 @@ class RubyZombie(Zombie):
         self.world.explosion(self, power=2, break_blocks=False)
 ```
 
-You get a spawn egg, and `spawns_in="overworld"` makes them appear at night by themselves. For your own look, save a picture as `textures/ruby_zombie.png` with the layout of the zombie texture. `RubyZombie` works anywhere a creature is expected: `world.spawn(RubyZombie, player)`.
+You get a spawn egg, and `spawns_in="overworld"` makes them appear at night by themselves. For your own look, save a picture as `textures/ruby_zombie.png` with the layout of the zombie texture. A creature that extends `Monster` or `PathfinderMob` has no look of its own: until it has a picture it looks like a zombie, and the build says so. `RubyZombie` works anywhere a creature is expected: `world.spawn(RubyZombie, player)`.
 
 ![Two creatures made with classes, before giving them their own pictures](../images/creatures.png)
 
@@ -351,7 +351,7 @@ def star_wand(player: Player, world: World):
 - `pen.move(...)` and `pen.turn(...)` give you another pen that is somewhere else or turned. The first one stays where it is.
 - Besides `beam`, `glow` and `item` there are `flat` and `band` for your own shining pictures, `fire`, `shake` and `flash`. The [reference](../reference.md#pen) lists them all.
 - `save=False` means that it is gone when you load the world again, which is right for short effects.
-- `tick` runs on the server and on each player's computer. `not self.world.is_client` makes sure that the explosion happens once.
+- `tick` runs on the server and on each player's computer. `not self.world.is_client` makes sure that the explosion happens once. So does `die`. On a player's computer `world.spawn`, `player.shoot` and `world.strike_lightning` add nothing, because the server's one appears there by itself.
 
 `pythonite template "Meteor Wand"` shows how far you can go with this: magic circles, a portal in the sky and a meteor, in one file.
 

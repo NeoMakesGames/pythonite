@@ -89,6 +89,10 @@ CASES = {
     "advancement two alike": ("mod.advancement('a')\nmod.advancement('a')", 4, "two advancements", ""),
     "advancement in a recipe": ("A = mod.advancement()\nmod.shapeless('stick', [A])", 4, "not an advancement", ""),
     "python syntax": ("def f(:\n    pass", 3, "", ""),
+    "particle with options": ("@mod.item()\ndef a(player, world):\n    world.particles('dragon_breath', player)", 5, "needs extra options", "PowerParticleOption"),
+    "misspelled particle": ("@mod.item()\ndef a(player, world):\n    world.particles('flamee', player)", 5, 'no particle called "flamee"', "flame"),
+    "color without a spawn egg": ("from net.minecraft.world.entity.monster import Monster\n@mod.entity(spawn_egg=False, color=0xA2362A)\nclass G(Monster):\n    pass", 4, "spawn_egg=False", "remove color="),
+    "attribute set again after isinstance": ("from net.minecraft.world.entity import LivingEntity\nclass H:\n    who: Entity | None = None\n@mod.item()\ndef a(player):\n    h = H()\n    if isinstance(h.who, LivingEntity):\n        h.who = player.looking_at_entity()\n        h.who.add_effect('speed', 5)", 11, "Entity has no `add_effect`", ""),
 }
 
 
@@ -104,3 +108,33 @@ def test_message(case, make):
     assert hint in f"{err.hint} {err.message}"
     assert err.line == line
     assert "Traceback" not in text and "Java did not accept" not in text
+
+
+def test_types_that_python_users_expect(make):
+    """int() of a boxed number, isinstance() of a class from a later file, and narrowing of attributes."""
+    mobs = "from pythonite import *\nfrom net.minecraft.world.entity.monster import Monster\nmod = Mod()\n@mod.entity()\nclass Clone(Monster):\n    pass\n"
+    main = HEAD + """from mobs import Clone
+from net.minecraft.world.entity import LivingEntity
+from net.minecraft.world.phys import EntityHitResult
+CHAKRA = mod.data('chakra', type=float)
+COUNT = mod.data('count', type=int)
+COST: dict[str, float] = {'a': 1.5}
+
+@mod.item()
+def jonin(player, world):
+    n: int = int(CHAKRA[player]) + int(COST['a'])
+    x: float = float(COUNT[player]) + float(COST['a'])
+    for e in world.entities_near(player, 5):
+        if isinstance(e, Clone):
+            e.set_health(n + x)
+
+@mod.entity(item='snowball')
+class Ball(Projectile):
+    def on_hit_entity(self, hit: EntityHitResult):
+        if not isinstance(hit.entity, LivingEntity):
+            return
+        hit.entity.add_effect('speed', 5)
+"""
+    b = make({"src/main.py": main, "src/mobs.py": mobs})
+    assert b.compiler.assets.zombies == {"textures/entity/clone.png": "Clone"}
+    assert "textures/item/jonin.png" in b.compiler.assets.stand_ins

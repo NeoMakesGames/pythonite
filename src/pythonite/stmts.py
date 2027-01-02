@@ -258,7 +258,7 @@ class Body(Ctx):
         if v is not None and not v.fn:
             if self.vars.get(name) is v and getattr(v, "key", None) is not None and e.kind == "value":
                 v.type = self.settle(v.key, e.type, node)
-            self.narrow.pop(name, None)
+            self.forget(name)
             self.emit(f"{v.jname}{'.v' if v.cell else ''} = {self.coerce(e, v.type, node, f'`{name}`')};", node)
             return
         if e.kind == "func" and ann is None:
@@ -407,6 +407,8 @@ class Body(Ctx):
                 self.store(x, part, s)
         elif isinstance(t, ast.Attribute):
             self.set_attr(self.expr(t.value), t.attr, e, t, s)
+            if path := self.path(t):
+                self.forget(path)
         elif isinstance(t, ast.Subscript):
             self.set_item(self.value(t.value), t, e, s)
         else:
@@ -521,7 +523,10 @@ class Body(Ctx):
             if o.kind == "value":
                 o = self.keep(o, s, False)
             cur = self.attr(o, t.attr, t)
-            return self.set_attr(o, t.attr, self.binop(op, cur, self.value(s.value), s), t, s)
+            self.set_attr(o, t.attr, self.binop(op, cur, self.value(s.value), s), t, s)
+            if path := self.path(t):
+                self.forget(path)
+            return
         if isinstance(t, ast.Subscript) and not isinstance(t.slice, ast.Slice):
             o, i = self.keep(self.value(t.value), s, False), self.keep(self.value(t.slice), s, False)
             t2 = located(ast.Subscript(Holder(o, t.value), Holder(i, t.slice), ast.Load()), t)
@@ -655,8 +660,8 @@ class Body(Ctx):
             self.emit(f"boolean {flag} = true;", s)
         saved = dict(self.narrow)
         for x in ast.walk(s):
-            if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store):
-                self.narrow.pop(x.id, None)
+            if isinstance(x, (ast.Name, ast.Attribute)) and isinstance(x.ctx, ast.Store) and (path := self.path(x) or getattr(x, "id", None)):
+                self.forget(path)
         head()
         self.loops.append(("java", flag))
         self.stmts(s.body)

@@ -54,6 +54,8 @@ CASES = {
     "missing sky picture": ("W = mod.dimension(sky='stars')", 3, "there is no textures/sky/stars.png", "#ff8800"),
     "unknown like": ("B = mod.biome(like='plans')", 3, 'no biome "plans"', "plains"),
     "not a biome": ("X = mod.item('x')\nW = mod.dimension(biome=X)", 4, "takes a biome", "mod.biome"),
+    "liquid like what": ("mod.liquid('acid', like='milk')", 3, "like \"water\" or like \"lava\"", ""),
+    "liquid spreads too far": ("mod.liquid('acid', spread=9)", 3, "from 1 to 7", ""),
     "portal hole in shape": ("W = mod.dimension()\nmod.portal(W, frame='stone', shape=['#.', '##'])", 4, "all four sides", ""),
     "portal unknown letter": ("W = mod.dimension()\nmod.portal(W, frame='stone', shape=['###', '#.#', '#G#'])", 4, 'which block is "G"', "key"),
     "portal to nowhere": ("mod.portal('ruby', frame='stone')", 3, "there is no dimension", "nether"),

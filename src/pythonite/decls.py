@@ -2462,6 +2462,8 @@ class Decls:
             self.a.lang[f"item.{self.modid}.{egg}"] = f"{name} Spawn Egg"
             self.a.item_model(egg, self.a.texture("item", egg, lambda: icon(egg, color, "egg")))
             st.lines.append((0, f"pythonite.rt.Mods.item({q(egg)}, {q(tab)}, p -> p.{'spawnEgg' if self.before('26.4') else 'spawns'}({code}), net.minecraft.world.item.SpawnEggItem::new);", s.lineno))
+        elif color := a.node_of("color"):
+            raise CompileError("`color` is the color of the spawn egg, and this creature has spawn_egg=False", color, "remove color=, or spawn_egg=False")
         bar = a.const("boss_bar", "str")
         if bar is not None:
             colors = ("pink", "blue", "red", "green", "yellow", "purple", "white")
@@ -2488,7 +2490,7 @@ class Decls:
             st2.lines.append((0, f"pythonite.rt.EasyClient.entity_renderer({code}, c_ -> new pythonite.rt.PenRenderer(c_, {q(model)}, {size[0] / 2}));", s.lineno))
             self.pen_files()
             return
-        st2.lines.append((0, self.renderer(t, code, self.a.texture("entity", tex, bytes) if has or ":" in tex else None, m, c), s.lineno))
+        st2.lines.append((0, self.renderer(t, code, self.a.texture("entity", tex, bytes) if has or ":" in tex else None, m, c, tex), s.lineno))
 
     def pen_files(self):
         self.a.files[f"assets/{self.modid}/textures/pythonite/white.png"] = png([[(255, 255, 255, 255)] * 2] * 2)      # for light without a picture
@@ -2501,7 +2503,7 @@ class Decls:
                     return f"{java(T('class', x.name))}.{k}()"
         return "net.minecraft.world.entity.LivingEntity.createLivingAttributes()"
 
-    def renderer(self, t: T, code, texture, m, c):
+    def renderer(self, t: T, code, texture, m, c, name):
         """Uses the parent mob's own look; anything else looks like a person."""
         R = MC + "client/renderer/entity/"
         ctx = "net.minecraft.client.renderer.entity.EntityRendererProvider.Context"
@@ -2515,6 +2517,8 @@ class Decls:
             get = next((g for g in self.ix.find_methods(cls(n), "getTextureLocation") if not g.flags & ABSTRACT), None)
             if get:
                 return self.java_renderer(m, c, code, java(cls(n)), java(erase(get.params[0])), texture)
+        if texture is None and not (self.a.root / f"resources/assets/{self.modid}/textures/entity/{name}.png").exists():
+            self.a.zombies[f"textures/entity/{name}.png"] = c.name
         tex = texture or "minecraft:textures/entity/zombie/zombie.png"
         S, M = "net.minecraft.client.renderer.entity.state.HumanoidRenderState", "net.minecraft.client.model.HumanoidModel"
         base = f"net.minecraft.client.renderer.entity.HumanoidMobRenderer<{java(t)}, {S}, {M}<{S}>>"

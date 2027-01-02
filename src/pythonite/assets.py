@@ -108,6 +108,7 @@ class Assets:
         self.tags: dict[str, list] = {}
         self.sounds: dict[str, dict] = {}
         self.stand_ins: list[str] = []
+        self.zombies: dict[str, str] = {}      # missing picture -> the creature class that looks like a zombie without it
         self.game_jar: Path | None = None
         self.bb: dict[str, dict | None] = {}
 
@@ -153,7 +154,7 @@ class Assets:
                 pass
             elif p is None:
                 self.files[out] = make()
-                self.stand_ins.append(f"textures/{name}.png")
+                self.stand_ins.append(f"textures/{kind}/{name}.png")
             else:
                 b = p.read_bytes()
                 if b[:8] != b"\x89PNG\r\n\x1a\n":

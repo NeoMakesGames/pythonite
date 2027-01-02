@@ -375,4 +375,28 @@ def poisoned_apple(player: Player):
 
 `level` is 1 for the normal strength. The icon is `textures/bleeding.png`, 18 by 18 pixels.
 
+## Potions
+
+`mod.potion` makes an effect into a potion that players brew:
+
+```python
+@mod.effect(kind="beneficial", color=0x33CC66)
+def frog_legs(entity: LivingEntity, level: int):
+    entity.add_effect("jump_boost", 1.5, level=level + 1)
+
+
+FROG_POTION = mod.potion(frog_legs, reagent="lily_pad")
+```
+
+Brew an awkward potion with a lily pad and you have a Potion of Frog Legs that lasts 3 minutes. As with the game's own potions, redstone makes it last longer, glowstone dust makes it stronger, gunpowder makes it a splash potion and dragon's breath a lingering one. All of them are in the creative inventory, and so are arrows tipped with it.
+
+`seconds=` and `level=` change how long and how strong it is. `longer=False` and `stronger=False` leave out redstone and glowstone dust. With `base=FROG_POTION` another potion is brewed from this one. To give one away:
+
+```python
+@mod.item()
+def frog_toe(player: Player):
+    player.give(FROG_POTION.bottle())
+    player.give(FROG_POTION.stronger.splash())
+```
+
 Next: [The player's screen](09-screen.md)

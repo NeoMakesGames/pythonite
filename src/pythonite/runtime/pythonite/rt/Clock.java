@@ -42,11 +42,30 @@ public class Clock {
             try { j.run.run(); } catch (Throwable t) { Py.LOG.error("A delayed action failed", t); }
         }
     }
+    /**
+     * For a function that runs again and again: its error goes to the log, and the game keeps running.
+     * The same error is written again only after ten seconds, not twenty times a second.
+     */
+    static final class Safe {
+        private final String what;
+        private String last;
+        private long at;
+        Safe(String what) { this.what = what; }
+        void failed(Throwable t) {
+            String now = t.toString();
+            long time = System.nanoTime();
+            if (now.equals(last) && time - at < 10_000_000_000L) return;
+            last = now;
+            at = time;
+            Py.LOG.error(what + " failed", t);
+        }
+    }
     /** after(seconds, action) */
     public static void later(double seconds, Runnable r) { current().after(Math.round(seconds * 20), r); }
     /** Server timers made with @mod.every. */
     public static void every(int ticks, java.util.function.Consumer<MinecraftServer> r) {
         int n = Math.max(1, ticks);
-        ServerTickEvents.END_SERVER_TICK.register(s -> { if (s.getTickCount() % n == 0) r.accept(s); });
+        var safe = new Safe("A @mod.every function");
+        ServerTickEvents.END_SERVER_TICK.register(s -> { if (s.getTickCount() % n == 0) try { r.accept(s); } catch (Throwable t) { safe.failed(t); } });
     }
 }

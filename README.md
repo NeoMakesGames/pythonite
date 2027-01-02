@@ -30,6 +30,7 @@ That is a whole mod: a wand with its name, picture and cooldown, and a `/heal` c
 - **It is a real Fabric mod.** Your Python is compiled, so there is no Python in the game to slow it down. Players need Fabric Loader, the Fabric API and your jar, nothing else.
 - **Python packages work too.** Functions marked `@python` run in real Python next to the game, with NumPy or anything from PyPI.
 - **Your editor helps.** It completes all of Minecraft and tells you what methods and their parameters are for, in VS Code, PyCharm and any editor with a Python language server.
+- **No restarting for every change.** Save a file and `pythonite run` puts the new code, textures and recipes into the game that is open.
 - **Mistakes are found early.** Wrong names, types, item ids, and client code used on the server are errors when you build, with the line and a hint.
 
 ## Start

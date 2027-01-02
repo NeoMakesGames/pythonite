@@ -23,4 +23,4 @@ version = { attr = "pythonite.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-pythonite = ["*.pyi", "py.typed", "javatool/*", "notes/*.txt", "python/*", "runtime/pythonite/rt/*.java", "templates/**/*", "templates/**/.*"]
+pythonite = ["*.pyi", "py.typed", "javatool/*.java", "javatool/reload/*.java", "notes/*.txt", "python/*", "runtime/pythonite/rt/*.java", "templates/**/*", "templates/**/.*"]

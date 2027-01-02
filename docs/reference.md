@@ -14,7 +14,7 @@
 |---|---|
 | `pythonite new NAME` | makes an empty mod. It asks for the Minecraft versions; `--mc 26.1,26.4` answers beforehand |
 | `pythonite template [WHICH] [NAME]` | makes a mod from a ready-made one: "Magic Wands", "Gem Tools", "Creatures", "Spell Book", "Meteor Wand", "Rune Forge", "Enchanted Gear" or "Crystal Boss". Alone, lists them in groups |
-| `pythonite run` | builds it and starts Minecraft with it (`--name Alex` changes the player's name) |
+| `pythonite run` | builds it, starts Minecraft with it and [reloads what you change](guide/01-first-mod.md#what-reloads-while-the-game-runs) (`--name Alex` changes the player's name, `--log` shows all of Minecraft's log) |
 | `pythonite build` | makes the jar in `build/`, or one for each Minecraft version |
 | `pythonite test` | runs the `@mod.test` functions in the game |
 | `pythonite install` | copies the jar to your Minecraft's `mods` folder (`--to FOLDER` for another one) |

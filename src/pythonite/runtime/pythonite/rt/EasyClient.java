@@ -42,14 +42,19 @@ public final class EasyClient {
 //#else
         var k = KeyMappingHelper.registerKeyMapping(new KeyMapping("key." + Mods.MOD + "." + name, InputConstants.Type.KEYBOARD, code, category));
 //#end
+        var safe = new Clock.Safe("A @mod.key function");
         ClientTickEvents.END_CLIENT_TICK.register(m -> {
             if (m.player == null) return;
-            if (hold) { if (k.isDown()) action.call(m.player); } else while (k.consumeClick()) action.call(m.player);
+            try {
+                if (hold) { if (k.isDown()) action.call(m.player); } else while (k.consumeClick()) action.call(m.player);
+            } catch (Throwable t) { safe.failed(t); }
         });
         return k;
     }
     public interface Hud { void call(GuiGraphicsExtractor gui, LocalPlayer player); }
-    public static void hud(String name, Hud h) {
+    public static void hud(String name, Hud hud) {
+        var safe = new Clock.Safe("A @mod.hud function");
+        Hud h = (gui, player) -> { try { hud.call(gui, player); } catch (Throwable t) { safe.failed(t); } };
 //#if < 26.4
         HudElementRegistry.addLast(Mods.id(name), (g, t) -> { var p = Minecraft.getInstance().player; if (p != null) h.call(g, p); });
 //#else
@@ -59,7 +64,8 @@ public final class EasyClient {
     public interface Tick { void call(LocalPlayer player); }
     public static void everyTick(int n, Tick t) {
         int[] i = {0};
-        ClientTickEvents.END_CLIENT_TICK.register(m -> { if (m.player != null && i[0]++ % n == 0) t.call(m.player); });
+        var safe = new Clock.Safe("A @mod.every function");
+        ClientTickEvents.END_CLIENT_TICK.register(m -> { if (m.player != null && i[0]++ % n == 0) try { t.call(m.player); } catch (Throwable e) { safe.failed(e); } });
     }
     public interface Handler { void call(LocalPlayer player, Object[] args); }
     public static void receive(Net.Channel c, Handler h) { ClientPlayNetworking.registerGlobalReceiver(c.type, (p, ctx) -> h.call(ctx.player(), p.args())); }

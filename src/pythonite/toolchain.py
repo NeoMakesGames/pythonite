@@ -293,6 +293,42 @@ class Toolchain:
             tmp.replace(out)
         return out
 
+    def reloader(self) -> tuple[Path, Path]:
+        """The Java agent and the little mod that let `pythonite run` change a game that is running."""
+        src = sorted((HERE / "javatool/reload").glob("*.java"))
+        out = self.home / "reload" / f"{self.key}-{digest(*src)}"
+        jars = out / "agent.jar", out / "mod.jar"
+        if all(x.exists() for x in jars):
+            return jars
+        tmp = out.with_name(f"{out.name}.{os.getpid()}.tmp")
+        shutil.rmtree(tmp, ignore_errors=True)
+        classes = tmp / "classes"
+        classes.mkdir(parents=True)
+        cp = os.pathsep.join(map(str, self.compile_path()))
+        (tmp / "javac.txt").write_text("\n".join(["-nowarn", "-proc:none", "-encoding", "UTF-8", "-d", quote(classes), "-cp", quote(cp), *map(quote, src)]), encoding="utf-8")
+        r = subprocess.run([str(self.java / "bin" / "javac"), f"@{tmp / 'javac.txt'}"], env=java_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.returncode:
+            raise PythoniteError("could not prepare reloading for this Minecraft version:\n" + r.stderr[:3000])
+        meta = {"schemaVersion": 1, "id": "pythonite-reload", "version": "1.0.0", "name": "Pythonite Reload", "environment": "*",
+                "entrypoints": {"preLaunch": ["pythonite.reload.Console"], "main": ["pythonite.reload.Reload"], "client": ["pythonite.reload.ReloadClient"]}}
+        with zipfile.ZipFile(tmp / "agent.jar", "w") as z:
+            z.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nPremain-Class: pythonite.reload.Agent\nCan-Redefine-Classes: true\n\n")
+            z.write(classes / "pythonite/reload/Agent.class", "pythonite/reload/Agent.class")
+        with zipfile.ZipFile(tmp / "mod.jar", "w") as z:
+            z.writestr("fabric.mod.json", json.dumps(meta))
+            for f in sorted(classes.rglob("*.class")):
+                if f.name != "Agent.class":
+                    z.write(f, f.relative_to(classes).as_posix())
+        shutil.rmtree(classes)
+        (tmp / "javac.txt").unlink()
+        try:
+            tmp.replace(out)
+        except OSError:
+            if not all(x.exists() for x in jars):
+                raise
+            shutil.rmtree(tmp, ignore_errors=True)      # another Pythonite was faster
+        return jars
+
     @property
     def key(self) -> str:
         rt = sorted((HERE / "runtime/pythonite/rt").glob("*.java"))

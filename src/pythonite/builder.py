@@ -22,7 +22,7 @@ class Built:
         self.jar, self.compiler = jar, compiler
 
 
-def build(p: Project, tc: Toolchain | None = None, testing=False) -> Built:
+def build(p: Project, tc: Toolchain | None = None, testing=False, reloading=False) -> Built:
     p = p.pick(tc and tc.mc)
     tc = tc or Toolchain(p.minecraft, p.loader, p.fabric_api)
     index, libs = tc.with_extras(p)
@@ -39,11 +39,12 @@ def build(p: Project, tc: Toolchain | None = None, testing=False) -> Built:
     base = c.base.replace(".", "/")
     # Pythonite's helpers go into the mod itself, under its own name, so mods never clash.
     tc.helpers(out / "helpers" / base / "rt", f"{c.base}.rt")
-    listing, maps = [], []
+    listing, maps, texts = [], [], {}
     for path, jf in files.items():
         t = src / f"{path}.java"
         t.parent.mkdir(parents=True, exist_ok=True)
-        t.write_text(c.tidy(jf), encoding="utf-8")
+        texts[path] = c.tidy(jf)
+        t.write_text(texts[path], encoding="utf-8")
         listing.append(str(t))
         maps.append(f"S\t{path.rpartition('/')[0]}/{jf.name}.java\t{jf.py}")
         maps += [f"{a}\t{b}" for a, b in jf.map]
@@ -59,14 +60,15 @@ def build(p: Project, tc: Toolchain | None = None, testing=False) -> Built:
     r = run_java(tc.java, ["-Xmx1g", "-cp", tc.tool, "PyTool", "build", out / "args.txt"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         raise java_errors(r, files, src, p)
-    since, problem = (p.minecraft, "") if testing else oldest(p, tc, classes, out / "access.txt")
+    since, problem = (p.minecraft, "") if testing or reloading else oldest(p, tc, classes, out / "access.txt")
     conf = replace(p, accepts=p.accepts if since == p.minecraft else f"~{since}")
     mods, plain = other_mods(libs), []
     for x in libs:
         if x not in mods:
             plain.append((f"META-INF/jars/{x.name}", wrapped(x)))
     res = c.resources(conf, mods.values(), [n for n, _ in plain])
-    jar = p.jar if not testing else p.build / "test/mod.jar"
+    jar = p.build / "test/mod.jar" if testing else p.build / "reload/mod.jar" if reloading else p.jar
+    jar.parent.mkdir(parents=True, exist_ok=True)
     tmp = jar.with_suffix(".tmp")
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
         for n in sorted({**{f.relative_to(classes).as_posix(): f for f in classes.rglob("*.class")}, **res}):
@@ -80,7 +82,7 @@ def build(p: Project, tc: Toolchain | None = None, testing=False) -> Built:
     except PermissionError:
         raise PythoniteError(f"{jar.name} is in use. Close Minecraft and build again.")
     b = Built(jar, c)
-    b.since, b.problem = since, problem
+    b.since, b.problem, b.java = since, problem, texts
     return b
 
 

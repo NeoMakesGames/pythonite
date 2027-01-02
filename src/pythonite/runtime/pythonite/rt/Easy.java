@@ -40,6 +40,14 @@ public final class Easy {
         throw new IllegalStateException(what + " only works on the server side");
     }
 
+    private static final Set<String> SKIPPED = new HashSet<>();
+    /** On the player's computer there is nothing to add: die(), tick() and others run there too, and the server's entity appears by itself. */
+    private static boolean onlyOnPlayersComputer(Level l, String what) {
+        if (!l.isClientSide()) return false;
+        if (SKIPPED.add(what)) System.out.println("[pythonite] " + what + " did nothing on the player's computer; the server does it. Check world.is_client to skip your own code there too.");
+        return true;
+    }
+
     // ---- players ------------------------------------------------------
     /** Shows a message in the player's chat. */
     public static void tell(Player p, Component message) { p.sendSystemMessage(message); }
@@ -215,14 +223,14 @@ public final class Easy {
 
     /** Fires a projectile where the entity looks: player.shoot("snowball", speed=2). */
     public static <T extends Entity> T shoot(LivingEntity e, EntityType<T> type, @Opt("1.5") double speed) {
-        var l = server(e.level(), "shoot()");
-        T shot = type.create(l, EntitySpawnReason.EVENT);
+        boolean client = onlyOnPlayersComputer(e.level(), "shoot()");
+        T shot = type.create(e.level(), EntitySpawnReason.EVENT);
         if (shot == null) throw new IllegalStateException("this entity can't be spawned here");
         var from = e.getEyePosition().add(e.getLookAngle().scale(0.6));
         shot.snapTo(from.x(), from.y() - 0.1, from.z(), e.getYRot(), e.getXRot());
         if (shot instanceof net.minecraft.world.entity.projectile.Projectile p) { p.setOwner(e); p.shoot(e.getLookAngle().x(), e.getLookAngle().y(), e.getLookAngle().z(), (float) speed, 0f); }
         else shot.setDeltaMovement(e.getLookAngle().scale(speed));
-        l.addFreshEntity(shot);
+        if (!client) server(e.level(), "shoot()").addFreshEntity(shot);
         return shot;
     }
 
@@ -244,16 +252,19 @@ public final class Easy {
     public static boolean is_air(BlockGetter w, BlockPos pos) { return w.getBlockState(pos).isAir(); }
     /** Spawns an entity and returns it. */
     public static <T extends Entity> T spawn(Level w, EntityType<T> type, Vec3 pos) {
-        var l = server(w, "spawn()");
-        T e = type.create(l, EntitySpawnReason.EVENT);
+        boolean client = onlyOnPlayersComputer(w, "spawn()");
+        T e = type.create(w, EntitySpawnReason.EVENT);
         if (e == null) throw new IllegalStateException("this entity can't be spawned here");
         e.snapTo(pos.x(), pos.y(), pos.z());
+        if (client) return e;       // yours to change, but not in the world
+        var l = server(w, "spawn()");
         if (e instanceof Mob m) m.finalizeSpawn(l, l.getCurrentDifficultyAt(BlockPos.containing(pos)), EntitySpawnReason.EVENT, null);
         l.addFreshEntity(e);
         return e;
     }
     /** Strikes lightning. harmless=True only shows it. */
     public static void strike_lightning(Level w, Vec3 pos, @Opt("false") boolean harmless) {
+        if (onlyOnPlayersComputer(w, "strike_lightning()")) return;
         var l = server(w, "strike_lightning()");
 //#if < 26.2
         var b = EntityType.LIGHTNING_BOLT.create(l, EntitySpawnReason.EVENT);

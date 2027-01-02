@@ -25,6 +25,7 @@ EFFECT, ATTRIBUTE = MC + "world/effect/MobEffect", MC + "world/entity/ai/attribu
 MUTABLE = cls(MC + "network/chat/MutableComponent")
 FUTURE, ITERABLE, COLLECTION = "java/util/concurrent/CompletableFuture", "java/lang/Iterable", "java/util/Collection"
 CLASS = "java/lang/Class"
+PARTICLE = MC + "core/particles/ParticleOptions"
 RANK = {n: i for i, n in enumerate(("byte", "short", "char", "int", "long", "float", "double"))}
 WHOLE = ("byte", "short", "int", "long")
 TUPLE = RT + "Py$T"
@@ -102,10 +103,28 @@ class Ctx:
         while c:
             if name in c.narrow:
                 return c.narrow[name]
-            if name in c.vars:
+            if name.partition(".")[0] in c.vars:
                 return None
             c = c.parent
         return None
+
+    def path(self, node) -> str | None:
+        """`hit.entity` for a variable, or an attribute of one: what isinstance() can tell something about."""
+        names_ = []
+        while isinstance(node, ast.Attribute):
+            names_.append(node.attr)
+            node = node.value
+        if not isinstance(node, ast.Name):
+            return None
+        v = self.lookup(node.id)
+        if v and v.fn or not v and not (names_ and self.this and self.func.node.args.args and node.id == self.func.node.args.args[0].arg):
+            return None
+        return ".".join([node.id, *reversed(names_)])
+
+    def forget(self, path: str):
+        """After a new value, what was known about it and its attributes no longer holds."""
+        for k in [k for k in self.narrow if k == path or k.startswith(path + ".")]:
+            del self.narrow[k]
 
     @property
     def this(self):
@@ -384,10 +403,9 @@ class Ctx:
             return self.checks(node.operand, not yes)
         if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And) == yes:
             return {k: t for v in node.values for k, t in self.checks(v, yes).items()}
-        if yes and isinstance(node, ast.Call) and getattr(node.func, "id", "") == "isinstance" and len(node.args) == 2 and isinstance(node.args[0], ast.Name) and not isinstance(node.args[1], ast.Tuple):
-            v = self.lookup(node.args[0].id)
-            if v and not v.fn:
-                return {node.args[0].id: box(self.prog.ann(node.args[1], self.mod))}
+        if yes and isinstance(node, ast.Call) and getattr(node.func, "id", "") == "isinstance" and len(node.args) == 2 and not isinstance(node.args[1], ast.Tuple):
+            if path := self.path(node.args[0]):
+                return {path: box(self.prog.ann(node.args[1], self.mod))}
         return {}
 
     # ------------------------------------------------------------------ simple expressions
@@ -512,7 +530,12 @@ class Ctx:
     # ------------------------------------------------------------------ attributes
 
     def x_Attribute(self, n, want):
-        return self.attr(self.expr(n.value), n.attr, n, want)
+        e = self.attr(self.expr(n.value), n.attr, n, want)
+        path = self.path(n) if e.kind == "value" else None
+        nt = self.narrowed(path) if path else None
+        if nt is not None and nt.name != e.type.name:
+            return E(f"(({java(nt)}) {e.p()})", nt, simple=True)
+        return e
 
     def attr(self, o: E, name, n, want=None) -> E:
         name = self.plain(name)
@@ -584,6 +607,8 @@ class Ctx:
     def named(self, e: E, t: T, node) -> E | None:
         """A game id written as text, checked now: "zombie" becomes EntityTypes.ZOMBIE."""
         key = t.args[0].name if t.name == HOLDER and t.args and t.args[0].name == EFFECT else ITEM if t.name == ITEMSTACK else BLOCK if t.name == STATE else t.name
+        if key == PARTICLE and e.type == STRING and isinstance(e.const, str):
+            return self.named_particle(e.const, node)
         if e.type != STRING or not isinstance(e.const, str) or e.const.startswith("#") or key not in self.REGISTRY:
             return None
         kind, holder = self.REGISTRY[key]
@@ -598,6 +623,22 @@ class Ctx:
         f = self.ix.get(MC + holder)
         f = f.fields.get(name.upper()) if f else None
         return E(f"{java(cls(MC + holder))}.{name.upper()}", f.type, simple=True) if f and f.static else None
+
+    def named_particle(self, text: str, node):
+        """Only a particle without options can be written as text, and this is checked now, not in the game."""
+        ns, _, name = text.rpartition(":")
+        types = self.ix.get(MC + "core/particles/ParticleTypes")
+        if ns not in ("", "minecraft") or not types:
+            return None
+        every = {k.lower(): f.type for k, f in types.fields.items() if f.static}
+        if name not in every:
+            raise CompileError(f"there is no particle called \"{text}\"", node, suggest(name, every))
+        t = every[name]
+        if simple(t.name) != "SimpleParticleType":
+            kind = simple(t.args[0].name) if t.args and t.args[0].kind == "class" else "ParticleOptions"
+            raise CompileError(f"the particle \"{text}\" needs extra options, so its name is not enough", node,
+                               f"make a {kind} for ParticleTypes.{name.upper()}, or use a simple particle such as \"flame\"")
+        return None
 
     def receiver(self, o: E, name, n) -> T:
         t = box(o.type)
@@ -1658,7 +1699,11 @@ class Ctx:
             return E(f"{PY}.{f}({e.code})", t)
         if not s.is_num:
             raise CompileError(f"{show(e.type)} can't become a number", a[0])
-        return e if e.type == t else E(f"(({t.name}) {e.p()})", t, simple=e.simple)
+        if e.type == t:
+            return e
+        if e.type.kind != "prim" and s != t:      # Java can't turn a Double into an int at once
+            return E(f"(({t.name}) ({s.name}) {e.p()})", t, simple=e.simple)
+        return E(f"(({t.name}) {e.p()})", t, simple=e.simple)
 
     def b_float(self, n, a, kw, need, want):
         return self.b_int(n, a, kw, need, want, "toFloat", DOUBLE)
@@ -1760,6 +1805,7 @@ class Ctx:
         for x in a[1].elts if isinstance(a[1], ast.Tuple) else [a[1]]:
             t = box(self.prog.ann(x, self.mod))
             self.touch(t.name, x)
+            self.user(t.name)       # a class of a file that comes later has no parents yet
             if e.type.kind == "prim" or not self.related(e.type, t):
                 raise CompileError(f"{show(e.type)} can never be a {show(t)}", n)
             self.need_class(t.name)

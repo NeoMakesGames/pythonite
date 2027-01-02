@@ -169,8 +169,9 @@ def do_build(p: Project, testing=False):
     if not testing:
         missing = b.compiler.assets.stand_ins
         if missing:
-            shown = ", ".join(missing[:6]) + (f" and {len(missing) - 6} more" if len(missing) > 6 else "")
-            say(f"Using stand-in pictures for {shown}")
+            say("Using stand-in pictures for:\n" + "\n".join(f"  {x}" for x in missing))
+        for picture, creature in b.compiler.assets.zombies.items():
+            say(f"{creature} looks like a zombie, because there is no {picture}")
         n = len(unhinted(b.compiler))
         if n:
             say(f"{n} parameter{'s have' if n > 1 else ' has'} no type hint, so editors can't complete {'them' if n > 1 else 'it'}. To add what is known: pythonite hints")

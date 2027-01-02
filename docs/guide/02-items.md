@@ -31,8 +31,12 @@ Save a PNG of 16 by 16 pixels as `textures/ruby.png`. Any pixel art program work
 Until you draw one, Pythonite makes a stand-in picture so that you can test, and tells you which ones are missing:
 
 ```
-Using stand-in pictures for textures/ruby.png, textures/magic_dust.png
+Using stand-in pictures for:
+  textures/item/ruby.png
+  textures/item/magic_dust.png
 ```
+
+Save your picture at that path. `textures/ruby.png` works too, but two different pictures can have the same name, such as the item and the worn layer of armor leggings, and the longer path tells them apart.
 
 ## Food
 

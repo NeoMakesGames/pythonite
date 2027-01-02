@@ -42,8 +42,11 @@ class Game:
     def has(self, kind, name) -> bool:
         return f"data/minecraft/{kind}/{name}.json" in self.names
 
+    def json(self, path):
+        return json.loads(self.jar.read(path))
+
     def read(self, kind, name):
-        return json.loads(self.jar.read(f"data/minecraft/{kind}/{name}.json"))
+        return self.json(f"data/minecraft/{kind}/{name}.json")
 
     def list(self, kind) -> list[str]:
         head = f"data/minecraft/{kind}/"

@@ -486,7 +486,7 @@ class Body(Ctx):
         if t.name.startswith(TUPLE):
             if int(t.name[-1]) != k:
                 raise CompileError(f"this has {t.name[-1]} values, but there are {k} names", n)
-            return [E(f"{e.code}.{'abcd'[i]}()", unbox(t.args[i]) if t.args else UNKNOWN) for i in range(k)]
+            return [E(f"{e.code}.{'abcde'[i]}()", unbox(t.args[i]) if t.args else UNKNOWN) for i in range(k)]
         if t.kind == "class":
             en, l = self.ix.as_super(t, "java/util/Map$Entry"), self.ix.as_super(t, LIST)
             if en and k == 2:

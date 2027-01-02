@@ -162,6 +162,18 @@ class Mod:
         """Four pieces: HELMET, CHEST, LEGS, BOOTS = mod.armor("ruby", defense=[3, 8, 6, 3])"""
     def block(self, id: str = ..., *, name: str = ..., texture: str | dict[str, str] = ..., model: str = ..., color: int = ..., hardness: float = 1.5, resistance: float = ..., tool: _t.Literal["pickaxe", "axe", "shovel", "hoe"] = ..., level: _t.Literal["stone", "iron", "diamond"] = ..., needs_tool: bool = ..., light: int = 0, sound: _t.Literal[#SOUNDS#] = "stone", transparent: bool = False, solid: bool = True, drops: _Ingredient | None = ..., drop_count: int = 1, entity: type[BlockEntity] = ..., tags: list[str] = ..., tab: str = ...) -> SimpleBlock:
         """A new block, with its item. Also a decorator: @mod.block() above a function that runs on right-click, or above a class that extends Block."""
+    def block_set(self, of: _Ingredient, *, name: str = ..., texture: str | dict[str, str] = ..., id: str = ..., recipe: bool = True, tab: str = "main") -> tuple[Block, Block, Block, Block, Block]:
+        """A slab, stairs, a fence, a wall and a door that match a block: SLAB, STAIRS, FENCE, WALL, DOOR = mod.block_set(RUBY_BLOCK)"""
+    def slab(self, of: _Ingredient, *, name: str = ..., texture: str | dict[str, str] = ..., id: str = ..., recipe: bool = True, tab: str = "main") -> Block:
+        """A half block that matches a block. mod.slab(RUBY_BLOCK)"""
+    def stairs(self, of: _Ingredient, *, name: str = ..., texture: str | dict[str, str] = ..., id: str = ..., recipe: bool = True, tab: str = "main") -> Block:
+        """Stairs that match a block. mod.stairs(RUBY_BLOCK)"""
+    def fence(self, of: _Ingredient, *, name: str = ..., texture: str | dict[str, str] = ..., id: str = ..., recipe: bool = True, tab: str = "main") -> Block:
+        """A fence that matches a block. mod.fence(RUBY_BLOCK)"""
+    def wall(self, of: _Ingredient, *, name: str = ..., texture: str | dict[str, str] = ..., id: str = ..., recipe: bool = True, tab: str = "main") -> Block:
+        """A wall that matches a block. mod.wall(RUBY_BLOCK)"""
+    def door(self, of: _Ingredient, *, name: str = ..., texture: str | dict[str, str] = ..., id: str = ..., recipe: bool = True, tab: str = "main", needs_redstone: bool = False) -> Block:
+        """A door that matches a block. Its pictures can be textures/<id>_top.png and _bottom.png."""
     def ore(self, block: _Ingredient, *, size: int = 8, per_chunk: int = 8, y: tuple[int, int] = (-64, 32), where: _t.Literal["overworld", "nether", "end"] = "overworld") -> None:
         """Makes a block appear underground in new chunks."""
     def biome(self, id: str = ..., *, like: str = "plains", sky: str | int = ..., fog: str | int = ..., water: str | int = ..., grass: str | int = ..., leaves: str | int = ..., terrain: _t.Literal["flat", "plains", "hills", "mountains", "plateau", "dunes", "ocean"] | _t.Callable[[Column], None] = ..., layers: list[_Ingredient | tuple[_Ingredient, int]] = ..., ores: list[_Ingredient | tuple[_Ingredient, int] | tuple[_Ingredient, int, tuple[int, int]]] = ..., decorations: list[ResourceKey[PlacedFeature] | str] = ..., structures: list[ResourceKey[Structure]] = ..., vegetation: bool = True, mobs: bool = True) -> ResourceKey[Biome]:

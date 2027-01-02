@@ -13,7 +13,7 @@ import struct
 from . import names as N
 from .assets import png, Assets, color_for, cube, icon, swirl
 from .versions import compare
-from . import advancements, trades, worldgen
+from . import advancements, sets, trades, worldgen
 from .errors import CompileError, suggest
 from .exprs import (BLOCK, BLOCKPOS, Ctx, ENTITYTYPE, HOLDER, IDENT, ITEM, ITEMSTACK, PY, RESULT, STATE, EFFECT, Holder, guard, located)
 from .index import (ABSTRACT, BOOL, DOUBLE, FINAL, INT, LIST, LONG, MAP, NULL, OBJECT, PRIVATE, PUBLIC, STATIC, STRING, UNKNOWN, VOID,
@@ -148,6 +148,7 @@ class Decls:
         self.lands: dict = {}         # "mod:biome" -> (Java for its shape, or None; its layers, or None)
         self.dimensions: set = set()  # and of each mod.dimension
         self.advancements: set = set()  # and of each mod.advancement
+        self.blocks: dict = {}         # "mod:name" -> what a slab, a door and so on of it need to know
         self.entities: dict = {}      # class -> "mod:name" of each @mod.entity
         self.homes: dict = {}          # "mod:dimension" -> the biomes of that dimension
         self.copies: dict = {}         # "mod:biome" -> the copies of it that dimensions made
@@ -389,7 +390,7 @@ class Decls:
     # ================================================================== mod.x
 
     CALLS = ("item", "block", "food", "sword", "pickaxe", "axe", "shovel", "hoe", "armor", "tool_material", "sound", "tab", "data", "shaped",
-             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal", "trade", "advancement", "enchantment", "plant", "scatter", "structure")
+             "shapeless", "smelt", "tag", "ore", "id", "loot", "dimension", "biome", "portal", "trade", "advancement", "enchantment", "plant", "scatter", "structure", *sets.KINDS, "block_set")
     DECORATORS = ("item", "block", "command", "key", "hud", "every", "config", "packet", "server_call", "client_call", "test", "effect", "enchantment", "entity", "container", "goal", "on", "advancement")
 
     def mod_attr(self, ctx, name, n) -> E:
@@ -642,6 +643,9 @@ class Decls:
 
     # ------------------------------------------------------------------ blocks
 
+    def stand_in_cube(self, name):
+        return cube(name, color_for(name))
+
     def m_block(self, ctx, node, kw, cname=None, plant=False):
         a = Args(self, ctx, node, kw, ["id"], "mod.block")
         n = self.path_name(a, node) if cname is None else cname[0]
@@ -686,6 +690,7 @@ class Decls:
         pic = lambda name: self.a.texture("block", name, lambda: cube(name, color, ore, glass))
         force = lambda t: {"force_translucent": True, "sprite": t} if glass else t
         model = None if plant else self.a.own_model(a.const("model", "str"), n)
+        faces = None          # the pictures of its sides, for slabs, stairs and so on
         if plant:
             name = self.const(ctx, tex, "str", "texture") if tex is not None else n
             picture = self.a.texture("block", name, lambda: icon(name, color, "flower"))
@@ -696,9 +701,12 @@ class Decls:
                 d = {k.value: self.const(ctx, v, "str", "texture") for k, v in zip(tex.keys, tex.values)}
                 if "side" not in d or set(d) - {"side", "top", "bottom"}:
                     raise CompileError('`texture` needs "side", and can have "top" and "bottom"', tex)
-                self.a.asset(f"models/block/{n}", {"parent": "minecraft:block/cube_bottom_top", "textures": {k: force(pic(d.get(k, d["side"]))) for k in ("side", "top", "bottom")}})
+                faces = {k: force(pic(d.get(k, d["side"]))) for k in ("side", "top", "bottom")}
+                self.a.asset(f"models/block/{n}", {"parent": "minecraft:block/cube_bottom_top", "textures": faces})
             else:
-                self.a.asset(f"models/block/{n}", {"parent": "minecraft:block/cube_all", "textures": {"all": force(pic(self.const(ctx, tex, "str", "texture") if tex is not None else n))}})
+                one = force(pic(self.const(ctx, tex, "str", "texture") if tex is not None else n))
+                faces = dict.fromkeys(("side", "top", "bottom"), one)
+                self.a.asset(f"models/block/{n}", {"parent": "minecraft:block/cube_all", "textures": {"all": one}})
             model = f"{self.modid}:block/{n}"
         self.a.asset(f"blockstates/{n}", {"variants": {"": {"model": model}}})
         if plant:
@@ -738,6 +746,8 @@ class Decls:
         if ent is not None:
             make = self.block_entity(ctx, n, ent, node)
         a.done()
+        if not plant:
+            self.blocks[rid] = sets.Parent(faces, tool, level, snd == "wood", snd == "metal", not (isinstance(d, ast.Constant) and d.value is None))
         code = f"pythonite.rt.Mods.block({q(n)}, {q(tab)}, p -> {{ {' '.join(p)} }}, {make})"
         if soil is not None:
             code = f"pythonite.rt.EasyPlant.on({code}, {', '.join(map(q, soil))})"
@@ -748,6 +758,24 @@ class Decls:
                     f"{be}.TYPE = pythonite.rt.Mods.blockEntity({q(n)}, {be}::new, b_); return b_; }})")
             self.ids[code] = rid
         return E(code, t)
+
+    def m_slab(self, ctx, node, kw):
+        return sets.part(self, "slab", ctx, node, kw)
+
+    def m_stairs(self, ctx, node, kw):
+        return sets.part(self, "stairs", ctx, node, kw)
+
+    def m_fence(self, ctx, node, kw):
+        return sets.part(self, "fence", ctx, node, kw)
+
+    def m_wall(self, ctx, node, kw):
+        return sets.part(self, "wall", ctx, node, kw)
+
+    def m_door(self, ctx, node, kw):
+        return sets.part(self, "door", ctx, node, kw)
+
+    def m_block_set(self, ctx, node, kw):
+        return sets.block_set(self, ctx, node, kw)
 
     def m_plant(self, ctx, node, kw, cname=None):
         return self.m_block(ctx, node, kw, cname, plant=True)

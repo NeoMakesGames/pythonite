@@ -9,7 +9,7 @@ from net.minecraft.world.item.enchantment import Enchantments
 from net.minecraft.world.entity import EquipmentSlot
 from net.minecraft.world.entity.projectile.arrow import Arrow
 from net.minecraft.tags import EnchantmentTags
-from net.minecraft.world.level.block.state.properties import BooleanProperty
+from net.minecraft.world.level.block.state.properties import BooleanProperty, BlockStateProperties, SlabType, DoubleBlockHalf
 from net.fabricmc.fabric.api.event.lifecycle.v1 import ServerTickEvents
 if MINECRAFT >= "26.4":
     from net.minecraft.world.level.block.sounds import BlockSoundSets
@@ -504,6 +504,60 @@ def blocks(test):
     assert w.get_signal(q, "up") == 15
     w.set_block(q, GLASS)
     assert w.get_state(q).get_light_emission() == 8
+
+
+MARBLE_BRICKS = mod.block(tool="pickaxe", level="stone")
+M_SLAB, M_STAIRS, M_FENCE, M_WALL, M_DOOR = mod.block_set(MARBLE_BRICKS)
+TIMBER = mod.block(tool="axe", sound="wood")
+TIMBER_FENCE = mod.fence(TIMBER)
+LOCKED_DOOR = mod.door(TIMBER, id="locked_door", needs_redstone=True)
+GLOW_SLAB = mod.slab("glowstone")
+GLASS_STAIRS = mod.stairs(Blocks.GLASS)
+
+
+def dropped(test: Test, state: BlockState) -> int:
+    pick = ItemStack(Items.DIAMOND_PICKAXE)
+    return sum(s.count for s in Block.get_drops(state, test.world, test.at(1, 2, 1), None, None, pick))
+
+
+@mod.test
+def block_sets(test):
+    w = test.world
+    assert str(M_SLAB.get_name().get_string()) == "Marble Brick Slab", M_SLAB.get_name().get_string()
+    # walls and fences join up, with their own kind and with the game's
+    w.set_block(test.at(1, 2, 1), M_WALL)
+    w.set_block(test.at(2, 2, 1), "cobblestone_wall")
+    assert "east=low" in str(w.get_state(test.at(1, 2, 1))), str(w.get_state(test.at(1, 2, 1)))
+    w.set_block(test.at(1, 2, 3), TIMBER_FENCE)
+    w.set_block(test.at(2, 2, 3), "oak_fence")
+    assert "east=true" in str(w.get_state(test.at(1, 2, 3))), str(w.get_state(test.at(1, 2, 3)))
+    w.set_block(test.at(1, 2, 5), M_FENCE)      # a stone fence doesn't join a wooden one
+    w.set_block(test.at(2, 2, 5), "oak_fence")
+    assert "east=false" in str(w.get_state(test.at(1, 2, 5))), str(w.get_state(test.at(1, 2, 5)))
+    # what they drop
+    for part in [M_SLAB, M_STAIRS, M_FENCE, M_WALL, M_DOOR, GLOW_SLAB, GLASS_STAIRS]:
+        assert dropped(test, part.default_block_state()) == 1, str(part)
+    double = M_SLAB.default_block_state().set_value(BlockStateProperties.SLAB_TYPE, SlabType.DOUBLE)
+    assert dropped(test, double) == 2, "a double slab"
+    upper = M_DOOR.default_block_state().set_value(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER)
+    assert dropped(test, upper) == 0, "the upper half"
+    assert M_SLAB.default_block_state().requires_correct_tool_for_drops()
+    assert ItemStack(Items.IRON_PICKAXE).is_correct_tool_for_drops(M_STAIRS.default_block_state())
+    assert GLOW_SLAB.default_block_state().get_light_emission() == 15
+    # doors open by hand, unless they need redstone
+    pl = test_player(test)
+    for door, opens in [(M_DOOR, True), (LOCKED_DOOR, False)]:
+        w.set_block(test.at(5, 2, 5), door)
+        test.use_block(BlockPos(5, 2, 5), pl)
+        state = str(w.get_state(test.at(5, 2, 5)))
+        assert ("open=true" in state) == opens, state
+        w.set_block(test.at(5, 2, 5), "air")
+    # recipes
+    known = [str(r.id().identifier()) for r in w.server.get_recipe_manager().get_recipes()]
+    for name in ["marble_brick_slab", "marble_brick_stairs", "marble_brick_fence", "marble_brick_wall", "marble_brick_door",
+                 "marble_brick_slab_from_stonecutting", "timber_fence", "glowstone_slab"]:
+        assert f"game:{name}" in known, name
+    assert "game:timber_fence_from_stonecutting" not in known
 
 
 @mod.test

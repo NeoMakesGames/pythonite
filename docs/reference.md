@@ -1,7 +1,7 @@
 # Reference
 
 - [Commands](#commands) · [pythonite.toml](#pythonitetoml)
-- [Content: `mod.item`](#moditem), [tools and armor](#tools-and-armor), [`mod.block`](#modblock), [`mod.entity`](#modentity), [`mod.effect`](#modeffect), [`mod.enchantment`](#modenchantment), [recipes, loot, trades, tags](#recipes-loot-trades-and-tags), [sounds, tabs, ids](#sounds-tabs-and-ids)
+- [Content: `mod.item`](#moditem), [tools and armor](#tools-and-armor), [`mod.block`](#modblock), [slabs, stairs and doors](#slabs-stairs-fences-walls-doors), [`mod.entity`](#modentity), [`mod.effect`](#modeffect), [`mod.enchantment`](#modenchantment), [recipes, loot, trades, tags](#recipes-loot-trades-and-tags), [sounds, tabs, ids](#sounds-tabs-and-ids)
 - [Behaviour: handlers](#handlers), [events](#events), [`mod.every`](#timers), [`mod.command`](#modcommand), [`mod.data`](#moddata), [`mod.container`](#modcontainer), [block entities](#block-entities), [`mod.config`](#modconfig)
 - [The client: HUD, keys, screens, calls](#the-client)
 - [Helpers on Minecraft's classes](#helpers), [functions](#functions), [conversions](#conversions)
@@ -101,6 +101,19 @@ Folders, all optional except `src/`: `src/` (with `main.py`; other files can be 
 | `entity` | a `BlockEntity` class of yours |
 
 `mod.ore(block, size=8, per_chunk=8, y=(-64, 32), where="overworld")` generates it underground; `where` can be `"nether"` or `"end"`.
+
+## Slabs, stairs, fences, walls, doors
+
+`mod.slab(of)`, `mod.stairs(of)`, `mod.fence(of)`, `mod.wall(of)` and `mod.door(of)` make a block that matches `of`, one of yours or a full block of the game. `mod.block_set(of)` makes all five and gives them in that order. [The guide](guide/03-blocks.md#slabs-stairs-fences-walls-and-doors)
+
+| Option | |
+|---|---|
+| `id` | by default the block's name and the kind: `ruby_block` gives `ruby_slab`. For `block_set`, the first part of the five ids |
+| `name` | the name in the game. For `block_set`, the first part of the five names |
+| `texture` | as in `mod.block`; by default the block's picture |
+| `recipe=True` | a crafting recipe, and a stonecutter recipe if the block is mined with a pickaxe |
+| `tab="main"` | creative tab |
+| `needs_redstone=False` | only for `mod.door`: it can't be opened by hand |
 
 ## mod.entity
 

@@ -14,6 +14,7 @@ public final class Py {
 
     public record T2<A, B>(A a, B b) { public String toString() { return "(" + repr(a) + ", " + repr(b) + ")"; } }
     public record T3<A, B, C>(A a, B b, C c) { public String toString() { return "(" + repr(a) + ", " + repr(b) + ", " + repr(c) + ")"; } }
+    public record T5<A, B, C, D, E>(A a, B b, C c, D d, E e) { public String toString() { return "(" + repr(a) + ", " + repr(b) + ", " + repr(c) + ", " + repr(d) + ", " + repr(e) + ")"; } }
     public record T4<A, B, C, D>(A a, B b, C c, D d) { public String toString() { return "(" + repr(a) + ", " + repr(b) + ", " + repr(c) + ", " + repr(d) + ")"; } }
 
     // ---- errors -------------------------------------------------------

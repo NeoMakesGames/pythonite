@@ -37,6 +37,85 @@ SHAPES = {
 }
 
 
+def pixels(data: bytes | None) -> list[list[tuple]] | None:
+    """The (r, g, b, a) rows of a PNG, as drawing programs write them; None for the rare kinds (16 bit, interlaced)."""
+    if not data or data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    chunks, i = {}, 8
+    while i + 8 <= len(data):
+        n, kind = struct.unpack(">I4s", data[i:i + 8])
+        chunks[kind] = chunks.get(kind, b"") + data[i + 8:i + 8 + n]
+        i += n + 12
+    w, h, depth, color, _, _, interlace = struct.unpack(">IIBBBBB", chunks[b"IHDR"])
+    if interlace or depth > 8:
+        return None
+    size = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color]
+    step, line = max(1, size * depth // 8), (w * size * depth + 7) // 8
+    raw, prior, rows = zlib.decompress(chunks[b"IDAT"]), bytes(line), []
+    plte, trns = chunks.get(b"PLTE", b""), chunks.get(b"tRNS", b"")
+    for y in range(h):
+        f, row = raw[y * (line + 1)], bytearray(raw[y * (line + 1) + 1:(y + 1) * (line + 1)])
+        for x in range(line):
+            left, up, corner = row[x - step] if x >= step else 0, prior[x], prior[x - step] if x >= step else 0
+            p = left + up - corner
+            paeth = min((left, up, corner), key=lambda v: abs(p - v))
+            row[x] = (row[x] + (0, left, up, (left + up) // 2, paeth)[f]) & 255
+        prior = row
+        values = row if depth == 8 else [(b >> (8 - depth - k)) & ((1 << depth) - 1) for b in row for k in range(0, 8, depth)]
+        out = []
+        for x in range(w):
+            v = values[x * size:(x + 1) * size]
+            if color == 3:
+                out.append((*plte[v[0] * 3:v[0] * 3 + 3], trns[v[0]] if v[0] < len(trns) else 255))
+                continue
+            if color in (0, 4):
+                g = v[0] * 255 // ((1 << depth) - 1)
+                out.append((g, g, g, v[1] if color == 4 else 255))
+            else:
+                out.append((*v, 255) if color == 2 else tuple(v))
+        rows.append(out)
+    return rows
+
+
+def sixteen(data: bytes | None, color: int) -> list[list[tuple]]:
+    """A block's picture as 16 x 16 pixels: its first frame, or a plain one in the color."""
+    p = pixels(data) or pixels(cube("door", color))
+    w = len(p[0])          # a moving picture has its frames below each other
+    return [[p[y * w // 16][x * w // 16] for x in range(16)] for y in range(16)]
+
+
+def door_picture(data: bytes | None, half: str, color: int) -> bytes:
+    """Half a door from a block's picture: a frame, then a window in the top half and a handle."""
+    p = [row[:] for row in sixteen(data, color)]
+    shade = lambda c, k: (*(min(255, round(v * k)) for v in c[:3]), c[3])
+    for y in range(16):
+        for x in range(16):
+            if x in (0, 15) or (y == 0 and half == "top") or (y == 15 and half == "bottom"):
+                p[y][x] = shade(p[y][x], .6)
+    if half == "top":
+        for y in range(3, 12):
+            for x in range(3, 13):
+                if x in (3, 12, 7, 8) or y in (3, 11):
+                    p[y][x] = shade(p[y][x], .6)
+                else:
+                    p[y][x] = (0, 0, 0, 0)
+    else:
+        for y in range(2, 14):
+            for x in range(3, 13):
+                if x in (3, 12) or y in (2, 13):
+                    p[y][x] = shade(p[y][x], .75)
+    y = 12 if half == "top" else 1
+    for x in (11, 12):
+        p[y][x], p[y + 1][x] = (224, 224, 224, 255), (150, 150, 150, 255)
+    return png(p)
+
+
+def door_icon(top: bytes | None, bottom: bytes | None, color: int) -> bytes:
+    """The two halves, small, side on in the middle of an item picture."""
+    whole = sixteen(top, color) + sixteen(bottom, color)
+    return png([[whole[y * 2 + 1][(x - 4) * 2] if 4 <= x < 12 else (0, 0, 0, 0) for x in range(16)] for y in range(16)])
+
+
 def shades(color: int):
     r, g, b = (color >> 16) & 255, (color >> 8) & 255, color & 255
     mix = lambda t, k: tuple(round(c + (t - c) * k) for c in (r, g, b)) + (255,)

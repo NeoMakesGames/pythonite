@@ -200,6 +200,15 @@ class GeneratorEntity(BlockEntity):
 GENERATOR = mod.block("cobble_generator", entity=GeneratorEntity, tool="pickaxe")
 ```
 
+### A building set in your own material
+
+```python
+MARBLE = mod.block(tool="pickaxe")
+SLAB, STAIRS, FENCE, WALL, DOOR = mod.block_set(MARBLE)
+```
+
+[More about sets](guide/03-blocks.md#slabs-stairs-fences-walls-and-doors)
+
 ### A crop-like block that grows
 
 ```python

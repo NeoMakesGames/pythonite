@@ -370,8 +370,8 @@ class Program:
                     raise CompileError("Callable supports up to 4 arguments", node)
                 return cls(f"{RT}Fn$A{len(ps)}", *ps) if r == VOID else cls(f"{RT}Fn$F{len(ps)}", *ps, box(r))
             if name in ("tuple", "Tuple"):
-                if not 2 <= len(args) <= 4:
-                    raise CompileError("tuples can have 2 to 4 values", node, "use a class with @dataclass for more")
+                if not 2 <= len(args) <= 5:
+                    raise CompileError("tuples can have 2 to 5 values", node, "use a class with @dataclass for more")
                 return cls(f"{RT}Py$T{len(args)}", *(box(self.ann(a, mod)) for a in args))
             base = self.ann(node.value, mod)
             return T("class", base.name, tuple(box(self.ann(a, mod)) for a in args))

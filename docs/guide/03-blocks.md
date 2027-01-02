@@ -35,6 +35,31 @@ mod.ore(RUBY_ORE, size=6, per_chunk=8, y=(-64, 32))
 
 `mod.ore` puts the ore underground in new parts of the world, here in veins of about 6 blocks, 8 times per chunk, between heights -64 and 32. A block with "ore" in its name also follows Fortune and Silk Touch when `drops` is another item.
 
+## Slabs, stairs, fences, walls and doors
+
+```python
+MARBLE = mod.block(tool="pickaxe")
+SLAB, STAIRS, FENCE, WALL, DOOR = mod.block_set(MARBLE)
+```
+
+That is five more blocks that look like marble, sound like it and are as hard: `marble_slab`, `marble_stairs`, `marble_fence`, `marble_wall` and `marble_door`. They behave like the game's own: two slabs make a full block, stairs turn corners, fences and walls join up, and doors open.
+
+Each has its crafting recipe, and what is made of a pickaxe block can be cut in a stonecutter too. Leave the recipes out with `recipe=False`.
+
+If you only want one kind, ask for it:
+
+```python
+STEEL_BLOCK = mod.block(tool="pickaxe", sound="metal")
+VAULT_DOOR = mod.door(STEEL_BLOCK, id="vault_door", needs_redstone=True)
+GLOW_STAIRS = mod.stairs("glowstone")      # blocks of the game work too
+```
+
+The name comes from the block: `ruby_block` gives `ruby_slab`, `marble_bricks` gives `marble_brick_slab` and `maple_planks` gives `maple_slab`. Change it with `id=` and `name=`.
+
+A door is drawn from the block's picture, with a window and a handle. To draw your own, save `textures/vault_door_top.png` and `textures/vault_door_bottom.png`, and `textures/vault_door.png` for the item. The other kinds take `texture=` if they should look different from the block.
+
+What you add with `on_use`, `on_step` and the like stays with the full block.
+
 ## Blocks that do things
 
 Like items, a function under `@mod.block()` runs on right-click:

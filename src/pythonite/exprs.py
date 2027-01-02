@@ -1607,7 +1607,7 @@ class Ctx:
             k = int(t.name[-1])
             if not isinstance(i.const, int) or not -k <= i.const < k:
                 raise CompileError(f"use a number from 0 to {k - 1} for this tuple", n.slice)
-            return E(f"{o.p()}.{'abcd'[i.const % k]}()", unbox(t.args[i.const % k]) if t.args else UNKNOWN)
+            return E(f"{o.p()}.{'abcde'[i.const % k]}()", unbox(t.args[i.const % k]) if t.args else UNKNOWN)
         if t == STRING or l:
             return E(f"{PY}.get({o.code}, {self.coerce(i, INT, n.slice, 'the index')})", STRING if t == STRING else l.args[0] if l.args else UNKNOWN)
         if t.kind == "array":

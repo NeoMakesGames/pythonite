@@ -20,6 +20,9 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.item.equipment.*;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.properties.BlockSetType;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.*;
 import net.minecraft.world.level.levelgen.GenerationStep;
@@ -49,6 +52,35 @@ public final class Mods {
         item(name, tab, x -> x.useBlockDescriptionPrefix(), x -> new BlockItem(b, x));
         return b;
     }
+    /** A slab, a fence and so on: as hard, loud and bright as the block it matches. */
+    public static Block part(String name, String tab, Block of, Consumer<BlockBehaviour.Properties> props, Function<BlockBehaviour.Properties, Block> make) {
+        return part(name, tab, of, props, make, BlockItem::new);
+    }
+    private static Block part(String name, String tab, Block of, Consumer<BlockBehaviour.Properties> props, Function<BlockBehaviour.Properties, Block> make,
+                              BiFunction<Block, Item.Properties, Item> held) {
+        var k = key(Registries.BLOCK, name);
+        var p = BlockBehaviour.Properties.ofLegacyCopy(of).setId(k);      // legacy: without its name and drops
+        props.accept(p);
+        Block b = Registry.register(BuiltInRegistries.BLOCK, k, make.apply(p));
+        item(name, tab, x -> x.useBlockDescriptionPrefix(), x -> held.apply(b, x));
+        return b;
+    }
+    public static Function<BlockBehaviour.Properties, Block> stairs(Block of) {
+        return p -> hidden(StairBlock.class, new Class<?>[] { BlockState.class, BlockBehaviour.Properties.class }, of.defaultBlockState(), p);
+    }
+    public static Block door(String name, String tab, Block of, Consumer<BlockBehaviour.Properties> props, BlockSetType set) {
+        return part(name, tab, of, props, p -> hidden(DoorBlock.class, new Class<?>[] { BlockSetType.class, BlockBehaviour.Properties.class }, set, p), DoubleHighBlockItem::new);
+    }
+    /** The game keeps these constructors for itself. A subclass would also reach them, but ties the jar to one patch of Minecraft. */
+    private static <T extends Block> T hidden(Class<T> type, Class<?>[] takes, Object... give) {
+        try {
+            var c = type.getDeclaredConstructor(takes);
+            c.setAccessible(true);
+            return c.newInstance(give);
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+    }
+    public static Block gameBlock(String id) { return BuiltInRegistries.BLOCK.getValue(Identifier.parse(id)); }
+
     /** Items whose tab is a vanilla tab go there; the rest go to this mod's own tabs. */
     public static void tabs(Map<String, Map.Entry<Component, Supplier<ItemStack>>> own) {
         TABS.forEach((tab, items) -> {

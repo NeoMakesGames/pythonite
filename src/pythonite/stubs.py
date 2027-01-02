@@ -462,7 +462,7 @@ def api(ix: Index, w: Writer) -> str:
             body += docstring(note.text, note.params, "    ")
     text = (Path(__file__).parent / "api.pyi").read_text(encoding="utf-8")
     text = text.replace("#EVENTS#", "\n".join(ev)).replace("#SOUNDS#", ", ".join(f'"{s}"' for s in SOUNDS))
-    for c in ("EasyItem", "EasyBlock", "EasyEnchantment"):
+    for c in ("EasyItem", "EasyBlock", "EasyLiquid", "EasyEnchantment"):
         for n, f in ix.get(N.RT + c).fields.items():
             text = text.replace(f"#{c}.{n}#", shown(ix.functional(f.type)) if n.startswith("on_") else "")
     head = HEAD + "\n".join(lines) + "\n" + "".join(f"import {u.replace('/', '.')}\n" for u in sorted(w.used) if not u.startswith("pythonite"))

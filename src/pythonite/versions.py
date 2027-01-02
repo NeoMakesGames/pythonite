@@ -28,11 +28,18 @@ def compare(mc: str, op: str, other: str) -> bool:
 
 def java_for(text: str, mc: str) -> str:
     """Keeps the parts of a Java helper that are for this version: //#if < 26.4, //#else, //#end. Lines keep their numbers."""
-    out, on = [], True
+    out, on, outer = [], True, []
     for l in text.split("\n"):
         w = l.split()
         if l.startswith("//#"):
-            on = compare(mc, w[1], w[2]) if w[0] == "//#if" else not on if w[0] == "//#else" else True
+            if w[0] == "//#if":
+                outer.append((on, compare(mc, w[1], w[2])))
+                on = all(outer[-1])
+            elif w[0] == "//#else":
+                around, this = outer[-1]
+                on = around and not this
+            else:
+                on = outer.pop()[0]
             out.append("")
         else:
             out.append(l if on else "")

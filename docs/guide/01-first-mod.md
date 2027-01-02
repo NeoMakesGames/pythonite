@@ -78,7 +78,7 @@ def lightning_wand(player: Player):
 
 ## Change something
 
-Close the game, change the code, and use `pythonite run` again. Make the wand explode things too:
+Leave the game open, change the code and save the file. Make the wand explode things too:
 
 <!-- alone -->
 ```python
@@ -91,7 +91,24 @@ def lightning_wand(player: Player, world: World):
         player.tell("&eBoom!")
 ```
 
+A moment later the chat says `Reloaded lightning_wand`, and the next right-click explodes. See [what reloads](#what-reloads-while-the-game-runs).
+
 `&e` in a text makes it yellow. The codes are the usual ones of Minecraft: `&c` red, `&a` green, `&b` aqua, `&l` bold, `&r` back to normal.
+
+## What reloads while the game runs
+
+`pythonite run` watches the mod's folder. When you save, it builds again and puts what changed into the game:
+
+| You change | What happens |
+|---|---|
+| the code inside a function or a method, and new functions that are not for `mod` | works at once. Variables keep their values |
+| textures, models, sounds, names, recipes, loot tables, tags, advancements | works at once. The game may blink while it loads pictures again |
+| biomes, dimensions, enchantments, villager trades | leave the world and join it again |
+| anything that happens once, as the game starts | restart: type `r` and press Enter in the terminal |
+
+What happens once is everything outside functions: a new item, block, creature or command, the numbers in a `@mod.` line such as `cooldown=0.5`, the parameters of a command, a new variable. So does a new method in a class, and a change to a `@python` function or a mixin. Pythonite says which it was, and the game keeps running the old code until you restart.
+
+Something that already started, such as a function that is waiting at `await`, finishes with the old code.
 
 ## If you make a mistake
 
@@ -104,7 +121,7 @@ src/main.py:11: error: Player has no `tel`
   hint: did you mean `tell`?
 ```
 
-Fix the line the arrow points at and try again.
+Fix the line the arrow points at and save again. While the game runs, the mistake is also said in the chat, and the game keeps the code it had.
 
 ## Your editor
 

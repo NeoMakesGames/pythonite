@@ -313,31 +313,81 @@ def mods_folder(p: Project, run: Path, jar: Path, tc, *more):
             (mods / n).unlink(missing_ok=True)
         except PermissionError:
             raise PythoniteError(f"{n} is in use. Close the Minecraft window from the last run first.")
-    shutil.copy2(jar, mods / jar.name)
-    mine.write_text(jar.name, encoding="utf-8")
+    if jar:
+        shutil.copy2(jar, mods / jar.name)
+    mine.write_text(jar.name if jar else "", encoding="utf-8")
     # The rest is used from where it is, instead of being copied into each project.
     return [f"-Dfabric.addMods={os.pathsep.join(map(str, [tc.fabric_api_jar, *other_mods([p.root / x for x in p.libraries]), *more]))}", f"-Dpythonite.envs={tc.home / 'envs'}"]
 
 
 def run(a):
-    """starts Minecraft with your mod"""
-    from .toolchain import java_env
+    """starts Minecraft with your mod, and puts your changes into it while it runs"""
     p = Project.find(Path.cwd()).pick(a.mc)
     toolchain(p).prepare()
     write_stubs(p)
     b, tc = do_build(p)
+    while play(a, p, b, tc):
+        p = Project.find(Path.cwd()).pick(a.mc)
+        toolchain(p).prepare()
+        b, tc = do_build(p)
+
+
+def play(a, p: Project, b, tc) -> bool:
+    """One start of the game. True: start it again."""
+    import queue
+    import threading
+    from .builder import build as make
+    from .reload import Watch
+    from .toolchain import java_env
     folder = p.run
-    props = mods_folder(p, folder, b.jar, tc)
+    watch = Watch(p, b)
+    agent, helper = tc.reloader()
+    # the mod is used from its folder, so that its files can change while the game runs
+    props = mods_folder(p, folder, None, tc, watch.mod, *watch.libraries, helper)
     shutil.rmtree(folder / "natives", ignore_errors=True)       # versions before 0.2 kept them here
     cmd = tc.client_command(folder, a.name)
-    cmd[1:1] = props
-    say(f"Starting Minecraft {p.minecraft}. Your changes appear after you run this again.")
-    r = subprocess.run(cmd, cwd=folder, env=java_env())
-    if r.returncode not in (0, 130, 143):
+    cmd[1:1] = [f"-javaagent:{agent}", f"-Dpythonite.reload={watch.folder.resolve()}", *props]
+    say(f"Starting Minecraft {p.minecraft}. Keep this open: when you save a file, the change goes into the game.")
+    game = subprocess.Popen(cmd, cwd=folder, env=java_env())
+    watch.alive = lambda: game.poll() is None
+    typed: queue.Queue = queue.Queue()
+    if sys.stdin:
+        threading.Thread(target=lambda: [typed.put(line.strip().lower()) for line in iter(sys.stdin.readline, "")], daemon=True).start()
+
+    def again():
+        now = Project.find(Path.cwd()).pick(a.mc)
+        return make(now, toolchain(now), reloading=True)
+
+    restart = False
+    try:
+        while game.poll() is None:
+            time.sleep(0.3)
+            if watch.changed():
+                told = watch.reload(again)
+                if told:
+                    say(f"[Pythonite] {told}")
+            if not typed.empty() and typed.get() == "r":
+                try:
+                    again()
+                except PythoniteError as e:
+                    say((e.render() if hasattr(e, "render") else f"error: {e}") + "\nFix this first, then type r again.")
+                    continue
+                say("[Pythonite] Restarting Minecraft")
+                restart = True
+                watch.ask(quit=True)
+                game.wait(120)
+    except KeyboardInterrupt:
+        game.wait(60)
+    finally:
+        if game.poll() is None:
+            game.kill()
+    r = game.returncode
+    if not restart and r not in (0, 130, 143, -2):
         crash = sorted((folder / "crash-reports").glob("*.txt"), key=lambda f: f.stat().st_mtime) if (folder / "crash-reports").exists() else []
         if crash and time.time() - crash[-1].stat().st_mtime < 120:
             raise PythoniteError(f"Minecraft crashed.\n{explain(crash[-1].read_text(encoding='utf-8', errors='replace'))}\nThe whole report: {crash[-1]}")
-        raise PythoniteError(f"Minecraft stopped with an error (code {r.returncode}). The log is in {folder / 'logs/latest.log'}")
+        raise PythoniteError(f"Minecraft stopped with an error (code {r}). The log is in {folder / 'logs/latest.log'}")
+    return restart
 
 
 def explain(text: str) -> str:

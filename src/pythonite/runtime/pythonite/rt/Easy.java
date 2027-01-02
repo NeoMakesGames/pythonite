@@ -7,6 +7,7 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.*;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.*;
@@ -150,12 +151,13 @@ public final class Easy {
                     l.getChunk(p.getX() >> 4, p.getZ() >> 4);
                     // from the sky down; under a roof, from below the roof
                     int top = l.dimensionType().hasCeiling() ? l.getMinY() + l.dimensionType().logicalHeight() - 2
-                        : l.getHeight(Heightmap.Types.MOTION_BLOCKING, p.getX(), p.getZ());
+                        : l.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getX(), p.getZ());
                     for (int y = top; y > l.getMinY(); y--) {
                         p.setY(y);
                         var under = l.getBlockState(p.below());
                         // under a roof only solid ground will do; under the sky, floating on water is fine too
                         if (under.isAir() || under.getFluidState().is(FluidTags.LAVA)) continue;
+                        if (!l.dimensionType().hasCeiling() && under.is(BlockTags.LOGS)) break;      // not on top of a tree
                         if (l.dimensionType().hasCeiling() && under.getCollisionShape(l, p.below()).isEmpty()) continue;
                         if (free(l, p) && free(l, p.above()) && !lavaNear(l, p)) return p.immutable();
                         if (!l.dimensionType().hasCeiling()) break;

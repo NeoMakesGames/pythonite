@@ -5,6 +5,11 @@ from pythonite.errors import CompileErrors
 
 HEAD = "from pythonite import *\nmod = Mod()\n"
 CASES = {
+    "potion without a reagent": ("L = mod.potion('luck')", 3, "needs `reagent`", ""),
+    "potion of no effect": ("L = mod.potion('lucky', reagent='emerald')", 3, 'no effect called "lucky"', "luck"),
+    "potion reagent taken": ("L = mod.potion('luck', reagent='rabbit_foot')", 3, "already brews something else", "another reagent"),
+    "two potions, one recipe": ("A = mod.potion('luck', reagent='emerald')\nB = mod.potion('glowing', reagent='emerald')", 4, "two potions are brewed", ""),
+    "potion from no potion": ("L = mod.potion('luck', reagent='emerald', base='awkard')", 3, 'no potion "awkard"', "awkward"),
     "misspelled method": ("@mod.item()\ndef a(player):\n    player.tel('x')", 5, "Player has no `tel`", "did you mean `tell`"),
     "misspelled name": ("RUBY = mod.item()\nmod.shapeless(RUBI, ['stick'])", 4, "`RUBI` is not defined", "RUBY"),
     "missing import": ("@mod.item()\ndef a(player):\n    x = AABB(player.block_pos)", 5, "`AABB` is not defined", "from net.minecraft.world.phys import AABB"),

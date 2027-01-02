@@ -235,6 +235,16 @@ every: Runs a function again and again.
 container: A window with slots, text, bars and buttons. The function runs on both sides; buttons do their work on the server, and shift-click works by itself.
   > @mod.container(title="Crusher")
   title: what the top of the window says; made from the function's name if you leave it out
+potion: A potion of an effect, brewed in a brewing stand. Redstone makes it longer, glowstone dust stronger, gunpowder a splash potion and dragon's breath a lingering one.
+  effect: your own @mod.effect, or one of the game's such as "glowing"
+  reagent: what goes in the top of the brewing stand, such as "emerald" or an item of your own
+  base: the potion in the bottles below: "awkward", "water" or a potion of your own
+  seconds: how long the effect lasts when drunk
+  level: how strong: 1 is the normal strength
+  longer: False means redstone does nothing to it
+  stronger: False means glowstone dust does nothing to it
+  id: its id, normally the name of the variable or of the effect
+  name: what comes after "Potion of", normally the name of the effect
 effect: A potion effect; the function (entity, level) runs while it lasts.
   id: its id, normally the function's name
   name: what players see

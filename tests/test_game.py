@@ -17,7 +17,7 @@ from pythonite.toolchain import java_env
 HERE = Path(__file__).parent
 
 
-@pytest.mark.parametrize("name", ["game", "lang", "ext"])
+@pytest.mark.parametrize("name", ["game", "lang", "ext", "liquids"])
 def test_mod(name, mc, tmp_path, monkeypatch):
     d = tmp_path / name
     shutil.copytree(HERE / "mods" / name, d)

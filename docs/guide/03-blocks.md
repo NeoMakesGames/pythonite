@@ -90,6 +90,29 @@ def sponge_wand(player: Player, world: World):
 
 You can write a game block as `"glass"` or `Blocks.GLASS`. A misspelled id is an error when you build, not a surprise in the game. To look for ids, use `pythonite find glass`.
 
+## Liquids
+
+Acid, molten metal, slime: one line makes a liquid that flows, with a bucket to carry it.
+
+```python
+ACID = mod.liquid("acid", color=0x60E020, damage=2, death="dissolved in acid")
+MOLTEN_IRON = mod.liquid("molten_iron", like="lava", color=0xFF8030, cools_into=Blocks.IRON_BLOCK)
+
+mod.shapeless(ACID.bucket, [Items.BUCKET, Items.SLIME_BALL])
+
+
+@ACID.on_touch
+def fizz(entity: Entity, world: World, pos: BlockPos):
+    if world.time % 5 == 0:
+        world.particles("smoke", entity.block_pos)
+```
+
+`like="water"` is the start: it runs seven blocks, and you can swim and drown in it. `like="lava"` is thick, glows and burns. Both can be changed, for example with `spread=2`, `light=10` or `fire=0`; all options are in the [reference](../reference.md#modliquid). `cools_into` is the block it hardens to when water touches it.
+
+While you have no pictures, Pythonite draws them in your `color`. For your own, save `textures/acid.png`, `textures/acid_flow.png` and `textures/acid_bucket.png`.
+
+A liquid is also a block, so `world.set_block(pos, ACID)` places it.
+
 ## Blocks with states
 
 A lamp that can be on or off is one block with two *states*. For this you write a class, the way the game does, so this is your first look at Minecraft's own code. It is fine to skip it and come back after [chapter 10](10-minecraft-classes.md).
